@@ -23,7 +23,7 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 | 코어 로직 | `src/porr_core/` | repertoire, sequence, slide_estimator, schemas |
 | 서버 | `server/app/` | FastAPI, routers/services/jobs/workers/storage |
 | 웹앱 | `apps/web/src/` | React + Vite |
-| DB | `weekly_repertoire.db` (SQLite) | lyrics_catalog + weekly_repertoire + songs(곡 마스터) ← song_tags + disliked_songs/disliked_song_votes 외 |
+| DB | `weekly_repertoire.db` (SQLite) | lyrics_catalog + weekly_repertoire + songs(곡 마스터) ← song_tags · song_aliases(합친 곡) + disliked_songs/disliked_song_votes 외 |
 
 ---
 
@@ -81,23 +81,29 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 **곡 관계도 (`/graph`)**
 - 데이터: `GET /api/graph`가 `song_usage_events` + `songs`를 읽는다 — 곡은 song_key로 묶고 이름은 songs 제목, 한 주에 같은 곡은 한 번
 - `react-force-graph-2d` — 노드 반지름: 사용 횟수 min-max 정규화의 제곱근 → 9~28 (면적 ∝ 사용 횟수)
-- 노드 색 = 최근 사용 순: 노드 `recency`(0..1, 서버가 마지막 사용 주를 최근 순으로 줄 세운 순위 — 같은 주는 같은 값; 로그인 사용자는 내 교회, 손님·기록 없는 교회는 전체 기록) → 앱 팔레트 primary-500(오래 전) → primary-300 → warning-500 → danger-500(최근)
+- 노드 색 = 최근 사용 순: 노드 `recency`(0..1, 서버가 마지막 사용 주를 최근 순으로 줄 세운 순위 — 같은 주는 같은 값; 로그인 사용자는 내 교회, 손님·기록 없는 교회는 전체 기록) → 회색 neutral-400(오래 전) → pink-300 → pink-500 → pink-600(최근, 진한 분홍)
 - hover 툴팁·클릭 카드에 D+N (마지막 사용 후 경과 일수) 표시 (로그인 사용자)
 - **고정 레이아웃 — 선이 교차하지 않게** (`lib/graphLayout.ts`, Web Worker `graphLayout.worker.ts` + `hooks/useGraphLayout.ts`): 곡 묶음(연결 요소)마다 d3로 넓게 펼친 뒤 충돌(선 교차·곡을 지나는 선·겹친 곡)에 얽힌 곡을 후보 자리로 옮겨 풀고, 실시간 레이아웃과 같은 힘(charge −20 `distanceMax` 260, 링크 거리 `rS + rT + 26/√w`, 충돌 `r + 7`, 중심 0.05 + 0.12·t)으로 충돌을 늘리지 않게 다듬은 뒤 묶음끼리 겹치지 않게 모은다. 노드 드래그·실시간 시뮬레이션 없음(`fx/fy` 고정, `cooldownTicks=0`), 확대·이동·hover·클릭은 그대로. 화면이 세로로 길면 90° 돌린다
 - 교차: 현재 데이터(36곡) 0개(이전 레이아웃 약 55개). 평면 그래프는 곡 50개 안팎까지 거의 항상 0, 100곡 넘으면 몇 개 남을 수 있음. 계산량은 검사 횟수로 제한(같은 데이터 → 같은 배치)
 - 레이블: 화면 px 고정(10~11.5px) + 흰 외곽선, 많이 쓰인 곡부터 배치하고 겹치면 생략 (확대하면 드러남)
 - 화면 맞춤: 노드 반지름 포함(`nodeRelSize=1`, `nodeVal=r²`), 여백 48px, 최대 2배 확대
 
-**가사 DB (`/lyrics`)**
-- 검색 / 추가 / Bugs Music 자동 다운로드
-- `POST /api/lyrics/bulk`: 가사 없이도 title+sequence 일괄 등록
+**가사 · 곡 검색 (`/app` 가사 검색 대화상자)**
+- `GET /api/lyrics/search`(`search_songs`)는 가사 DB와 songs(곡 마스터)를 함께 찾는다 — 가사·레파토리가 없어도 악보·태그로 등록된 곡이 나온다 ('가사 없음' 배지, `source='song'`). 곡당 1건, 띄어쓰기 무시, 합친 곡의 옛 이름으로도 찾고, 제목이 검색어로 시작하는 곡 → 가사 있는 곡 순
+- Legacy `GET /lyrics/search`는 예전대로 `lyrics_catalog`만 찾는다
+- Bugs Music 가사 다운로드(`POST /api/lyrics/download`), `POST /api/lyrics/bulk`: 가사 없이도 title+sequence 일괄 등록
 
 **곡 마스터 (`songs`)**
 - 곡 하나 = 한 행: `song_key` PK (`normalize_song_key`: NFC → 한국어 제목 → 소문자, **띄어쓰기·밑줄 무시** — '거룩 영원히' = '거룩영원히'), `display_title`, `source` (sheet / repertoire / lyrics / tag)
 - 악보(`sheet_files.song_key`)·가사(`lyrics_catalog.song_key`)·태그·사용 기록이 모두 songs를 가리키고, **곡 제목은 songs에서** 가져온다 (악보 목록 `song_title`, 가사 `song_title`)
 - 곡 이름 = 레파토리에서 가장 많이 쓴 표기 → 띄어쓰기가 많은 표기 → 최근 표기 (`refresh_song_titles`). 레파토리에 없는 곡은 처음 등록된 이름
 - 악보 이름에서 곡 이름만: '피아노'·'반주용'·'Intro' 같은 꼬리, 파일 이름의 '_C' 조성 표기와 밑줄을 뺀다 (`sheet_song_title`)
-- 서버 시작 시(`_migrate_link_songs`): 같은 키가 된 곡 합치기 → 악보·가사 연결 → `song_usage_events`를 `weekly_repertoire`와 맞추기 → 곡 이름 갱신. 쓰기 경로는 `song_service.ensure_song()`
+- 서버 시작 시(`_migrate_link_songs`): 같은 키가 된 곡 합치기 → 합친 곡(별칭) 다시 적용 → 악보·가사 연결 → `song_usage_events`를 `weekly_repertoire`와 맞추기 → 곡 이름 갱신. 쓰기 경로는 `song_service.ensure_song()`
+- **곡 합치기** (`merge_song`): 옛 곡의 악보·가사·태그·사용 기록을 합칠 곡으로 옮기고 옛 곡을 지운 뒤, `song_aliases`(alias_key PK → song_key)에 옛 이름을 남긴다. 이후 옛 이름으로 들어오는 쓰기(`ensure_song`)와 조회(`resolve_song_key`, `song_key_for_title`)는 합친 곡으로 간다
+- 행사용 악보 묶음(`sheet_files.is_event_only=1`)은 곡이 아니다 — song_key NULL, 악보로만 등록됐던 곡은 지운다 (`remove_orphan_sheet_songs`)
+- 곡의 악보(`GET /api/sheets/by-title`)는 `get_sheets_for_title` — 제목 키 또는 song_key로 찾아 합친 곡의 옛 이름 악보도 나온다
+- 일괄 작업 CLI `tools/song_db.py --data-dir DIR`: `merge 합칠곡 옛이름...`, `exclude-event-sheets`, `missing-lyrics`, `fetch-lyrics --out FILE`(Bugs에서 찾기만, DB는 안 씀) → `apply-lyrics FILE`, `apply-tags FILE`(`{곡: [태그]}` JSON)
+- Bugs 가사 찾기(`server/app/services/bugs_lyrics.py`): 정규화한 제목이 같은 곡만, Inst/MR 제외, 가사에 찬양 단어가 있는지 확인, 메들리('+')는 곡마다 찾아 이어 붙임, 요청 간격 1초
 
 **노래 태그**
 - 곡 제목 기준 전역 태그 (`song_tags`, 키 = `normalize_song_key`)
@@ -116,6 +122,8 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 - 같은 영상(URL 형태 무관, 11자 video id 기준)은 교회당 1건 — 다시 등록하면 싫어요 1표로 처리, 1인 1표
 - 썸네일 → 클릭 시 임베드 플레이어 (한 번에 하나), 퍼가기 금지 영상은 YouTube 링크로 대체
 - 제목/채널은 서버가 YouTube oEmbed로 조회 (서버가 video id로 만든 URL만 요청). 삭제는 등록자·관리자
+- 카드 / 목록 보기 전환 (목록은 작은 썸네일 한 줄, 재생하면 아래로 펼침) — 선택은 브라우저에 기억 (`porr.dislikes.view`)
+- 색은 다른 탭과 같은 primary/neutral 팔레트 (danger는 오류·삭제에만)
 
 ---
 
@@ -127,7 +135,7 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 GET    /api/health
 GET    /api/templates
 POST   /api/templates
-GET    /api/lyrics/search?q=&limit=
+GET    /api/lyrics/search?q=&limit=      # 가사 DB + 곡 목록 (가사 없는 곡도)
 GET    /api/lyrics/by-title?title=
 POST   /api/lyrics
 POST   /api/lyrics/bulk
@@ -197,10 +205,10 @@ lib/
 pages/
   AppPage.tsx      3-panel 작업 화면
   HistoryPage.tsx  이력 (달력/목록 뷰, HistoryEntryModal, WeekCard)
-  LyricsPage.tsx   가사 DB
   GraphPage.tsx    곡 관계도
-  TemplatesPage.tsx
-  DislikePage.tsx  이 노래 싫어요 (랭킹 + 임베드 + 링크 추가)
+  DrivePage.tsx    악보
+  AdminPage.tsx    관리자 (사용자·비밀번호)
+  DislikePage.tsx  이 노래 싫어요 (랭킹 + 임베드 + 링크 추가, 카드/목록 보기)
 
 store/
   projectStore.ts  Zustand (songs, selectedSongId, templateId, settings)
@@ -229,6 +237,8 @@ types/
 | PPT 템플릿 오픈 | `build_integrated_pptx()`가 `template_path`를 임시 디렉터리에 복사한 뒤 복사본만 `Presentation()`으로 연다 | 서버 저장 템플릿(공유/Google Drive 동기화 대상)을 job 워커가 직접 읽는 경로가 있어, 원본 잠금·동시 수정 문제 방지 |
 | 송리스트 카드 렌더링 | `songlist_renderer`(Pillow)가 1순위, 실패·미지원 템플릿이면 COM → LibreOffice | LibreOffice는 Canva가 넣은 내장 글꼴(EOT)과 네온/글로우를 그리지 못함. 네온 수치는 Canva PNG와 픽셀 비교로 맞춤 |
 | 곡 마스터 | 곡 하위 데이터는 `songs(song_key)`를 외래키로 참조, 곡 등록은 `ensure_song()` (ON CONFLICT DO NOTHING) | 악보·레파토리·태그가 같은 곡 키를 공유. 태그 편집이 악보·레파토리 곡 이름을 바꾸지 않음 |
+| 곡 합치기 | `song_aliases`에 옛 이름 → 합친 곡을 저장(외래키 없음), 쓰기·조회가 별칭을 따라간다 | 악보 이름은 서버 시작·Drive 동기화 때마다 다시 연결되므로, 합친 결과가 유지되려면 결정을 따로 저장해야 함. 외래키가 없어야 곡이 지워지거나 다시 만들어져도 결정이 남음 |
+| 곡 검색 | 웹 검색은 `search_songs`(가사 DB + songs), Legacy `/lyrics/search`는 그대로 | 가사·레파토리 없는 곡도 찾게. 예전 데스크톱 앱이 받는 응답 형식은 유지 |
 | SQLite 외래키 | 외래키를 쓰는 서비스의 연결에서 `PRAGMA foreign_keys = ON` (현재 `song_tag_service`) | SQLite는 연결마다 꺼져 있음. 켜지 않은 연결로 들어간 고아 태그는 서버 시작 시 부모 곡을 만들어 보정 |
 | 인덱스 | PK와 같은 열의 인덱스는 만들지 않고, 행 단위 조회 열에는 인덱스 (`_migrate_tune_indexes`, `test_db_migration.py`가 검사) | 중복 인덱스는 쓰기만 느리게 하고, 인덱스 없는 조회는 매번 전체 스캔 |
 
