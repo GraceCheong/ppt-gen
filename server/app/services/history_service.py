@@ -7,6 +7,7 @@ import sqlite3
 
 from server.app.services.db import history_db_path
 from server.app.services.lyrics_service import normalize_sequence, normalize_lyrics_title
+from server.app.services.song_service import SOURCE_REPERTOIRE, ensure_song
 
 
 def week_end_saturday(source_date: datetime.date) -> datetime.date:
@@ -300,7 +301,7 @@ def _sync_usage_events(
     week_end_date: str,
     sequence_entries: list[tuple[str, str]],
 ) -> None:
-    """이력 저장/수정 시 song_usage_events를 동기화한다."""
+    """이력 저장/수정 시 song_usage_events를 동기화하고, 새 곡은 songs에 등록한다."""
     now = datetime.datetime.now(datetime.timezone.utc).isoformat()
     conn.execute(
         "DELETE FROM song_usage_events WHERE church = ? AND week_end_date = ?",
@@ -310,13 +311,14 @@ def _sync_usage_events(
         title = title.strip()
         if not title:
             continue
+        song_key = ensure_song(conn, title, SOURCE_REPERTOIRE, now) or title.lower()
         conn.execute(
             """
             INSERT INTO song_usage_events
                 (church, week_end_date, song_key, title, used_date, created_at)
             VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (church, week_end_date, title.lower(), title, week_end_date, now),
+            (church, week_end_date, song_key, title, week_end_date, now),
         )
 
 

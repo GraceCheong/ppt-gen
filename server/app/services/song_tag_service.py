@@ -14,7 +14,9 @@ from typing import Iterator
 
 # 모듈 참조로 호출해야 테스트에서 db.history_db_path 하나만 바꿔도 반영된다.
 from server.app.services import db as _db
-from server.app.services.lyrics_service import split_display_title
+# normalize_song_key는 곡 마스터(songs)의 키 규칙 — 기존 호출부를 위해 이 모듈에서도 그대로 노출한다.
+from server.app.services.song_service import clean_title as _clean_title
+from server.app.services.song_service import normalize_song_key  # noqa: F401
 
 MAX_TAG_LEN = 20
 MAX_TAGS_PER_SONG = 15
@@ -41,22 +43,6 @@ def _connect() -> Iterator[sqlite3.Connection]:
 
 def _now_iso() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
-
-
-def _clean_title(title: str) -> str:
-    text = unicodedata.normalize("NFC", str(title or ""))
-    return re.sub(r"\s+", " ", text).strip()
-
-
-def normalize_song_key(title: str) -> str:
-    """곡 식별 키 — NFC → 한국어 제목 파트 → 공백 정리 → 소문자.
-
-    '주의 은혜라, Your Grace'와 '주의  은혜라'는 같은 키('주의 은혜라')가 된다.
-    lyrics_catalog.title_key(한국어 파트 소문자)와 sheet_files.song_title_key
-    (NFC + 공백 정리 + 소문자)가 서로 달라도 같은 곡으로 묶기 위한 공통 키다.
-    """
-    korean, _ = split_display_title(_clean_title(title))
-    return re.sub(r"\s+", " ", korean).strip().lower()
 
 
 def normalize_tag(raw: str) -> str:

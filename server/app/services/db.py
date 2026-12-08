@@ -77,6 +77,7 @@ def init_history_db() -> None:
         _migrate_create_churches_table(conn)
         _migrate_add_user_email(conn)
         _migrate_create_password_reset_requests(conn)
+        _migrate_create_songs(conn)
         _migrate_create_song_tags(conn)
         _migrate_create_dislike_tables(conn)
         conn.commit()
@@ -410,6 +411,33 @@ def _migrate_create_password_reset_requests(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_prr_user ON password_reset_requests(user_id)"
     )
+
+
+def _migrate_create_songs(conn: sqlite3.Connection) -> None:
+    """곡(SONG) 마스터 생성 — 악보 드라이브·레파토리 곡명으로 채운다 (시작할 때마다 빠진 곡만 추가).
+
+    song_usage_events.song_key도 같은 곡 키(normalize_song_key)로 맞춘다 — 예전에는 title.lower()였다.
+    """
+    from server.app.services.song_service import backfill_songs, normalize_song_key
+
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS songs (
+            song_key TEXT PRIMARY KEY,
+            display_title TEXT NOT NULL,
+            source TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
+    backfill_songs(conn)
+    for row_id, song_key, title in conn.execute(
+        "SELECT id, song_key, title FROM song_usage_events"
+    ).fetchall():
+        canonical = normalize_song_key(title)
+        if canonical and canonical != song_key:
+            conn.execute("UPDATE song_usage_events SET song_key = ? WHERE id = ?", (canonical, row_id))
 
 
 def _migrate_create_song_tags(conn: sqlite3.Connection) -> None:

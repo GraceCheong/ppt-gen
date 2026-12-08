@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from server.app.config import SHEET_DRIVE_DIR, SHEET_THUMB_DIR, SUPER_USERS
 from server.app.services.db import history_db_path
+from server.app.services.song_service import SOURCE_SHEET, ensure_song
 
 
 # ── 헬퍼 ────────────────────────────────────────────────────────────────────────
@@ -242,6 +243,7 @@ def upload_sheet(
                 subtitle.strip(),
             ),
         )
+        ensure_song(conn, display_title, SOURCE_SHEET, now)
         conn.commit()
 
         row = conn.execute(
@@ -342,6 +344,8 @@ def update_sheet_meta(
             f"UPDATE sheet_files SET {', '.join(updates)} WHERE id = ?",
             params,
         )
+        if display_title is not None:
+            ensure_song(conn, display_title, SOURCE_SHEET)
         conn.commit()
 
     updated = get_sheet(file_id)
