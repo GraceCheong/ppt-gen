@@ -77,6 +77,8 @@ def init_history_db() -> None:
         _migrate_create_churches_table(conn)
         _migrate_add_user_email(conn)
         _migrate_create_password_reset_requests(conn)
+        _migrate_create_song_tags(conn)
+        _migrate_create_dislike_tables(conn)
         conn.commit()
 
 
@@ -407,6 +409,65 @@ def _migrate_create_password_reset_requests(conn: sqlite3.Connection) -> None:
     )
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_prr_user ON password_reset_requests(user_id)"
+    )
+
+
+def _migrate_create_song_tags(conn: sqlite3.Connection) -> None:
+    """곡별 태그 테이블 생성 — 전 교회 공용 (lyrics_catalog·악보 드라이브와 같은 범위).
+
+    song_key는 song_tag_service.normalize_song_key(title) 결과다.
+    tag는 COLLATE NOCASE라 'CCM'과 'ccm'이 같은 곡에 중복 저장되지 않는다.
+    """
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS song_tags (
+            song_key TEXT NOT NULL,
+            tag TEXT NOT NULL COLLATE NOCASE,
+            display_title TEXT NOT NULL DEFAULT '',
+            created_by TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (song_key, tag)
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_song_tags_tag ON song_tags(tag)")
+
+
+def _migrate_create_dislike_tables(conn: sqlite3.Connection) -> None:
+    """'이 노래 싫어요' 게시판 테이블 생성 — 교회별로 분리된다.
+
+    disliked_songs: (church, video_id) 유니크 — 같은 영상은 교회당 한 번만 등록.
+    disliked_song_votes: (song_id, user_id) PK — 사용자당 곡별 싫어요 1표.
+    """
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS disliked_songs (
+            id TEXT PRIMARY KEY,
+            church TEXT NOT NULL,
+            video_id TEXT NOT NULL,
+            source TEXT NOT NULL DEFAULT 'youtube',
+            url TEXT NOT NULL,
+            title TEXT NOT NULL DEFAULT '',
+            author TEXT NOT NULL DEFAULT '',
+            embeddable INTEGER NOT NULL DEFAULT 1,
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE (church, video_id)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS disliked_song_votes (
+            song_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (song_id, user_id)
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_disliked_song_votes_user ON disliked_song_votes(user_id)"
     )
 
 

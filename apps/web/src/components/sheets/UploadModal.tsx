@@ -1,8 +1,19 @@
 import { useRef, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, X } from 'lucide-react'
 import { uploadSheet } from '../../api/sheets'
 import type { UploadConflict } from '../../api/sheets'
+import {
+  applyTagDelta,
+  diffTags,
+  fetchAllTags,
+  fetchSongTags,
+  patchSongTags,
+  tagKeys,
+  type TagDelta,
+} from '../../api/tags'
+import { useDebouncedValue } from '../../hooks/useDebouncedValue'
+import { TagInput } from '../tags/TagInput'
 
 export const BASE_NOTES = ['C', 'D', 'E', 'F', 'G', 'A', 'B']
 
@@ -55,8 +66,25 @@ export function UploadModal({
   const [conflict, setConflict] = useState<UploadConflict | null>(null)
   const [error, setError] = useState('')
   const [uploading, setUploading] = useState(false)
+  // 태그는 '서버 태그 + 사용자 변경분(add/remove)'으로 보여준다.
+  // 제목이 바뀌어 서버 태그가 다시 로드돼도 사용자가 고친 내용은 유지되고, 못 본 태그는 지우지 않는다.
+  const [tagDelta, setTagDelta] = useState<TagDelta>({ add: [], remove: [] })
 
   const qc = useQueryClient()
+  const debouncedTitle = useDebouncedValue(title.trim(), 400)
+  const { data: titleTags } = useQuery({
+    queryKey: tagKeys.song(debouncedTitle),
+    queryFn: () => fetchSongTags(debouncedTitle),
+    enabled: !!debouncedTitle,
+    staleTime: 30_000,
+  })
+  const { data: allTags } = useQuery({
+    queryKey: tagKeys.all,
+    queryFn: () => fetchAllTags(),
+    staleTime: 60_000,
+  })
+  const serverTags = titleTags?.tags ?? []
+  const shownTags = applyTagDelta(serverTags, tagDelta)
   const fileInputRefs = useRef<Map<string, HTMLInputElement>>(new Map())
 
   function setPageFile(id: string, file: File | null) {
@@ -114,9 +142,26 @@ export function UploadModal({
     onClose()
   }
 
-  function handleSubmit() {
+  async function handleSubmit() {
     if (!title.trim()) { setError('악보 제목을 입력하세요.'); return }
     if (pages.every(p => !p.file)) { setError('파일을 하나 이상 선택하세요.'); return }
+
+    // 태그를 먼저 저장한다 — 실패(개수 초과 등)하면 업로드 전에 멈춰서 바로 고칠 수 있게 한다.
+    if (tagDelta.add.length || tagDelta.remove.length) {
+      setError('')
+      setUploading(true)
+      try {
+        const saved = await patchSongTags(title.trim(), tagDelta)
+        qc.setQueryData(tagKeys.song(title.trim()), saved)
+        setTagDelta({ add: [], remove: [] })
+        qc.invalidateQueries({ queryKey: tagKeys.songPrefix })
+        qc.invalidateQueries({ queryKey: tagKeys.all })
+      } catch (e: unknown) {
+        setError(`태그 저장 실패: ${e instanceof Error ? e.message : '알 수 없는 오류'}`)
+        setUploading(false)
+        return
+      }
+    }
     uploadAll('error')
   }
 
@@ -219,6 +264,20 @@ export function UploadModal({
                 {uiToKeyFields(baseNote, suffix).key_mode === 'minor' ? 'm' : ''}
               </span>
             </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-neutral-600 mb-1 block">
+              태그 <span className="text-neutral-400 font-normal">(선택 · 같은 제목의 곡에 공통 적용)</span>
+            </label>
+            <TagInput
+              value={shownTags}
+              onChange={next => setTagDelta(diffTags(serverTags, next))}
+              suggestions={allTags}
+              disabled={uploading}
+              commitOnBlur
+              placeholder="예: 경배, 빠른곡 (Enter로 추가)"
+            />
           </div>
         </div>
 

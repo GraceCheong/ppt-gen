@@ -2,7 +2,7 @@
 # PO,RR 구현 메모
 
 > 코드를 읽어도 알 수 없는 **결정 이유**와 **함정**만 기록한다.
-> 마지막 업데이트: 2026-09-10
+> 마지막 업데이트: 2026-12-07
 
 ---
 
@@ -42,6 +42,22 @@ SQLite는 `ALTER TABLE ... DROP PRIMARY KEY`를 지원하지 않는다. `weekly_
 
 관련 환경변수: `PORR_SMTP_HOST/PORT/USER/PASSWORD/FROM/USE_TLS`, `PORR_PUBLIC_BASE_URL`(승인 링크의 base URL), `PORR_PASSWORD_RESET_TTL_HOURS`.
 
+### 노래 태그 — 전역 + delta PATCH (2026-12)
+
+태그는 가사 DB·악보처럼 교회와 무관한 곡 정보라 전역으로 둔다. 키는 `lyrics_catalog`와 `sheet_files`의 제목 키를 잇기 위해 `normalize_song_key()`(NFC → `split_display_title` 한국어 부분 → 공백 정리 → 소문자)로 만든다. 저장은 전체 교체가 아니라 `{add, remove}` delta다 — 편집기와 업로드 창이 각자 오래된 목록을 들고 있어도 서로의 태그를 지우지 않는다. 곡당 15개 제한은 트랜잭션 안에서 검사하고 넘으면 롤백한다. 악보 업로드 창은 태그를 **업로드보다 먼저** 저장하고, 실패하면 업로드를 시작하지 않는다(태그가 저장된 줄 알고 넘어가는 일을 막기 위함).
+
+### "이 노래 싫어요" — 교회 범위, 1인 1표, 서버 oEmbed (2026-12)
+
+- 목록·투표·삭제는 세션의 `auth.church` 범위다. 다른 교회 항목은 모두 404.
+- 같은 영상은 URL 형태(`youtu.be`, `music.youtube.com`, `shorts` …)와 무관하게 11자 video id로 교회당 1건(`UNIQUE(church, video_id)`). 이미 있는 영상을 다시 등록하면 새 글 대신 싫어요 1표로 처리한다.
+- 투표 PK `(song_id, user_id)` → 1인 1표, PUT/DELETE는 멱등.
+- 제목·채널은 서버가 YouTube oEmbed로 조회한다. 요청 URL은 서버가 video id로 직접 조립한다(사용자가 보낸 URL로는 요청하지 않음 — SSRF 방지). 401/403 → 퍼가기 금지(`embeddable=0`, 링크로 대체), 400/404 → 없는 영상으로 거절, 그 밖의 오류·오프라인 → 메타 없이 등록.
+- 목록은 썸네일만 보여 주고 클릭한 곡만 iframe으로 바꾼다 — 플레이어가 영상마다 무거워서 목록 전체를 임베드하면 페이지가 느려지고 여러 곡이 동시에 재생된다.
+
+### 그래프 레이아웃 수치 — 오프라인 시뮬레이션으로 결정 (2026-12)
+
+브라우저 없이 `d3-force-3d`(force-graph와 같은 엔진)로 합성 셋리스트 데이터(51~382곡, 고립된 곡 묶음 포함)를 돌려 이전/새 설정을 비교했다. 이전 설정은 노드 겹침이 많고(186곡 88쌍, 382곡 302쌍) alpha 0.025에서 멈춰 덜 수렴했으며, 다른 곡과 이어지지 않은 곡 묶음이 있으면 −50 반발력에 밀려 멀리 날아가 화면 맞춤 배율이 0.24까지 떨어졌다(노드 반지름 약 2px). 새 설정은 겹침 0, 배율 0.7~1.25, 많이 쓰인 곡이 중앙에 모인다. `forceCollide` 반복 2회는 틱당 비용이 커서(382곡 기준 틱당 약 7ms) 1회로 줄였다.
+
 ---
 
 ## 함정
@@ -66,6 +82,14 @@ from argon2.exceptions import VerifyMismatchError, VerificationError, InvalidHas
 ### `lyrics_catalog` 빈 가사 upsert
 
 빈 가사로 upsert하면 기존 가사가 날아간다. `lyrics_service.py`의 upsert SQL에 `CASE WHEN excluded.lyrics != '' THEN excluded.lyrics ELSE lyrics_catalog.lyrics END` 조건이 있어야 기존 가사를 보존한다.
+
+### force-graph가 link 객체를 직접 바꾼다
+
+`graphData.links`로 넘긴 객체의 `source/target` 문자열이 시뮬레이션 시작 후 노드 객체로 바뀐다(d3 `forceLink` 동작). 쿼리 캐시의 원본 edge를 그대로 넘기면 (1) 필터("최소 공동 수록 횟수")를 바꿀 때 `connected.has(id)`가 모두 실패해 곡이 전부 사라지고 (2) `l.source === selected.id` 비교가 실패해 이웃 강조·"주요 연결 곡"이 비었다. `filterGraph()`에서 사본을 넘기고, 끝점은 `linkId()`로 읽는다.
+
+### 그래프 force 설정 effect 타이밍
+
+`ForceGraph2D`는 컨테이너 크기(`dim`)를 잰 뒤에 렌더된다. force 설정 effect가 `[nodes, links]`에만 의존하면 첫 실행 때 `graphRef.current`가 없어 그냥 끝나고, 데이터가 바뀌기 전까지 다시 실행되지 않는다(이전 코드에서 충돌 force가 첫 화면에 적용되지 않던 원인). `ready = dim !== null`을 deps에 넣는다.
 
 ### CORS — 개발 시에만 필요
 

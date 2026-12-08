@@ -136,6 +136,10 @@ GET  /api/jobs/{job_id}/download
 | 담당자 관리 | `CalendarView.tsx`, `history.py` | 인도자·반주자·기도자 upsert |
 | 곡 관계도 | `GraphPage.tsx` | ForceGraph2D, 동적 색상, D+N |
 | 노래 DB 자동 저장 | `lyrics.py`, `history.py` | 이력 저장 시 자동 upsert |
+| 노래 태그 | `TagInput`, `SongTagsField`, `UploadModal`, `LyricsEditorPanel` | `/api/songs/tags` delta PATCH, 곡 제목 기준 전역 태그 |
+| 이 노래 싫어요 | `DislikePage.tsx`, `Header.tsx`, `App.tsx` | `/dislikes` 탭 — 교회별 싫어요 랭킹 + YouTube 임베드 |
+| 진행 순서 입력 정리 | `SequenceInput.tsx` | 프리셋·마지막 파트 삭제 버튼 제거 (텍스트 입력 + 파트 배지) |
+| 곡 관계도 레이아웃 | `GraphPage.tsx` | 반발력↓·노드↑·많이 쓰인 곡 중앙·레이블 겹침 생략, link 객체 변형 버그 수정 |
 
 ### 서버 API 추가
 
@@ -149,6 +153,14 @@ POST /auth/password-reset/request                       ← 비밀번호 찾기 
 GET  /auth/admin/password-reset/{token}                 ← 관리자 승인/거절 확인 화면 (HTML)
 POST /auth/admin/password-reset/{token}/approve         ← 관리자 승인
 POST /auth/admin/password-reset/{token}/reject          ← 관리자 거절
+GET    /api/tags?q=&limit=                              ← 태그 목록 (공개)
+GET    /api/songs/tags?title=                           ← 곡 태그 (공개)
+PATCH  /api/songs/tags                                  ← {title, add, remove} delta (로그인)
+GET    /api/dislikes                                    ← 내 교회 싫어요 랭킹 (로그인, 이하 동일)
+POST   /api/dislikes                                    ← {url, title?} 등록 / 이미 있으면 1표
+PUT    /api/dislikes/{id}/vote                          ← 싫어요 (멱등)
+DELETE /api/dislikes/{id}/vote                          ← 싫어요 취소 (멱등)
+DELETE /api/dislikes/{id}                               ← 삭제 (등록자·관리자)
 ```
 
 ### DB 변경
@@ -163,6 +175,10 @@ POST /auth/admin/password-reset/{token}/reject          ← 관리자 거절
 
 **신규 테이블:**
 - `password_reset_requests` — token_hash(PK), user_id, status(pending/approved/rejected/expired), requested_at, decided_at, expires_at
+- `song_tags` — (song_key, tag COLLATE NOCASE) PK, display_title, created_by, created_at. 인덱스 `idx_song_tags_tag`
+- `disliked_songs` — id(PK), church, video_id, source(youtube/youtube_music), url, title, author, embeddable, created_by, created_at, `UNIQUE(church, video_id)`
+- `disliked_song_votes` — (song_id, user_id) PK, created_at. 인덱스 `idx_disliked_song_votes_user`
+- 모두 `init_history_db()`의 `CREATE TABLE IF NOT EXISTS` 마이그레이션 (기존 테이블 변경 없음)
 
 **`lyrics_catalog` upsert 정책 변경:**
 - 빈 가사로 upsert 시 기존 가사 보존 (`CASE WHEN excluded.lyrics != '' THEN ...`)
@@ -187,8 +203,10 @@ POST /auth/admin/password-reset/{token}/reject          ← 관리자 거절
 
 ### 그래프 컴포넌트 (`GraphPage.tsx`)
 - `graphData = useMemo(() => ({ nodes, links }), [nodes, links])` — 레퍼런스 고정 필수
-- `d3Force('link').distance(38)` — `useEffect([nodes, links])`에서 적용
-- `warmupTicks={80}` — 첫 렌더 전 pre-시뮬
+- force-graph는 link 객체의 `source/target`을 노드 객체로 직접 바꾼다 → `filterGraph()`가 문자열 id 사본을 넘기고, 끝점은 항상 `linkId()`/`endpointId()`로 읽는다
+- force 설정(charge·link·collision·x·y)은 `useEffect([ready, nodes, links, …])` 한 곳에서 하고 `d3ReheatSimulation()` — `ready`(캔버스 마운트) 전에 실행되면 적용되지 않는다
+- `warmupTicks={30}`(동기 계산 — 많으면 화면이 멈춤) + `cooldownTicks={250}`, `d3AlphaDecay={0.03}`
+- 수치를 바꿀 때는 오프라인 d3 시뮬레이션으로 노드 겹침 수·화면 맞춤 배율·노드 화면 크기를 비교한다 (근거: `docs/PLAN_song-tags_dislike-board.md` §5.5)
 
 ### 주차 계산
 - `isoWeekNum(dateStr)` — `CalendarView.tsx`에서 export
@@ -239,6 +257,7 @@ c:\dev\ppt-gen\
 | 템플릿 미리보기 | 썸네일 API + 웹 표시 |
 | 릴리스 파이프라인 | GitHub Actions: Tauri 빌드 + 서명 + 배포 |
 | 그래프 클러스터 필터 | 특정 곡군만 표시 |
+| 태그 활용 | 셋리스트 카드 태그 표시, 그래프·가사 검색 태그 필터, 이력 등록 모달 태그 입력 |
 
 ---
 

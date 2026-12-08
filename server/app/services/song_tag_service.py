@@ -1,0 +1,177 @@
+"""곡별 태그 서비스 — 전 교회 공용.
+
+lyrics_catalog·악보 드라이브처럼 곡 메타데이터는 교회 구분 없이 공유한다.
+곡은 제목 문자열로 식별하며, normalize_song_key()로 가사 DB 키와 악보 드라이브 키를 모두 수용한다.
+"""
+from __future__ import annotations
+
+import datetime
+import re
+import sqlite3
+import unicodedata
+from contextlib import contextmanager
+from typing import Iterator
+
+# 모듈 참조로 호출해야 테스트에서 db.history_db_path 하나만 바꿔도 반영된다.
+from server.app.services import db as _db
+from server.app.services.lyrics_service import split_display_title
+
+MAX_TAG_LEN = 20
+MAX_TAGS_PER_SONG = 15
+MAX_TITLE_LEN = 200
+MAX_DELTA_ITEMS = 50
+
+
+class TagValidationError(ValueError):
+    """사용자 입력 오류 — API 레이어에서 400으로 변환한다."""
+
+
+@contextmanager
+def _connect() -> Iterator[sqlite3.Connection]:
+    conn = sqlite3.connect(_db.history_db_path())
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _now_iso() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def _clean_title(title: str) -> str:
+    text = unicodedata.normalize("NFC", str(title or ""))
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def normalize_song_key(title: str) -> str:
+    """곡 식별 키 — NFC → 한국어 제목 파트 → 공백 정리 → 소문자.
+
+    '주의 은혜라, Your Grace'와 '주의  은혜라'는 같은 키('주의 은혜라')가 된다.
+    lyrics_catalog.title_key(한국어 파트 소문자)와 sheet_files.song_title_key
+    (NFC + 공백 정리 + 소문자)가 서로 달라도 같은 곡으로 묶기 위한 공통 키다.
+    """
+    korean, _ = split_display_title(_clean_title(title))
+    return re.sub(r"\s+", " ", korean).strip().lower()
+
+
+def normalize_tag(raw: str) -> str:
+    """태그 정규화 — NFC, 쉼표·연속 공백 → 공백 1개, 제어문자 제거, 앞쪽 '#' 제거."""
+    text = unicodedata.normalize("NFC", str(raw or "")).replace(",", " ")
+    text = re.sub(r"\s+", " ", text)
+    text = "".join(ch for ch in text if ch.isprintable())
+    return text.strip().lstrip("#").strip()
+
+
+def _nocase(text: str) -> str:
+    """SQLite COLLATE NOCASE와 같은 비교 키 (ASCII 대소문자만 무시)."""
+    return "".join(ch.lower() if "A" <= ch <= "Z" else ch for ch in text)
+
+
+def _clean_tag_list(values: object, field: str) -> list[str]:
+    if values is None:
+        return []
+    if not isinstance(values, (list, tuple)):
+        raise TagValidationError(f"{field}는 배열이어야 합니다.")
+    if len(values) > MAX_DELTA_ITEMS:
+        raise TagValidationError(f"{field}는 한 번에 최대 {MAX_DELTA_ITEMS}개까지 보낼 수 있습니다.")
+    seen: set[str] = set()
+    result: list[str] = []
+    for value in values:
+        tag = normalize_tag(str(value) if value is not None else "")
+        if not tag:
+            continue
+        if len(tag) > MAX_TAG_LEN:
+            raise TagValidationError(f"태그는 {MAX_TAG_LEN}자 이하로 입력해 주세요: {tag[:MAX_TAG_LEN]}…")
+        key = _nocase(tag)
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(tag)
+    return result
+
+
+def _tags_by_key(conn: sqlite3.Connection, song_key: str) -> list[str]:
+    rows = conn.execute(
+        "SELECT tag FROM song_tags WHERE song_key = ? ORDER BY rowid",
+        (song_key,),
+    ).fetchall()
+    return [r[0] for r in rows]
+
+
+def get_song_tags(title: str) -> list[str]:
+    """곡 제목의 태그 목록 (등록 순)."""
+    song_key = normalize_song_key(title)
+    if not song_key:
+        return []
+    with _connect() as conn:
+        return _tags_by_key(conn, song_key)
+
+
+def list_all_tags(q: str = "", limit: int = 100) -> list[dict]:
+    """전체 태그와 사용 곡 수 — 자동완성 추천용 (사용 많은 순)."""
+    limit = max(1, min(int(limit), 200))
+    query = normalize_tag(q)
+    sql = "SELECT tag, COUNT(*) AS cnt FROM song_tags"
+    params: list[object] = []
+    if query:
+        sql += " WHERE tag LIKE ? ESCAPE '\\'"
+        escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        params.append(f"%{escaped}%")
+    sql += " GROUP BY tag ORDER BY cnt DESC, tag COLLATE NOCASE ASC LIMIT ?"
+    params.append(limit)
+    with _connect() as conn:
+        rows = conn.execute(sql, params).fetchall()
+    return [{"tag": tag, "count": cnt} for tag, cnt in rows]
+
+
+def patch_song_tags(
+    title: str,
+    add: object = None,
+    remove: object = None,
+    user_id: str = "",
+) -> list[str]:
+    """태그를 증분 수정한다 (remove 먼저, 그다음 add). 결과 태그 목록을 반환한다.
+
+    전체 교체(PUT) 대신 증분 방식을 쓰는 이유: 업로드 모달처럼 기존 태그를 아직 못 불러온
+    화면에서 저장해도, 사용자가 보지 못한 태그가 지워지지 않는다. 동시 편집에도 안전하다.
+    """
+    display_title = _clean_title(title)
+    if not display_title:
+        raise TagValidationError("곡 제목(title)은 필수입니다.")
+    if len(display_title) > MAX_TITLE_LEN:
+        raise TagValidationError(f"곡 제목은 {MAX_TITLE_LEN}자 이하여야 합니다.")
+    song_key = normalize_song_key(display_title)
+    if not song_key:
+        raise TagValidationError("곡 제목(title)은 필수입니다.")
+
+    add_tags = _clean_tag_list(add, "add")
+    remove_tags = _clean_tag_list(remove, "remove")
+    now = _now_iso()
+
+    with _connect() as conn:
+        for tag in remove_tags:
+            # tag 컬럼이 NOCASE라 대소문자 구분 없이 지워진다
+            conn.execute("DELETE FROM song_tags WHERE song_key = ? AND tag = ?", (song_key, tag))
+        for tag in add_tags:
+            conn.execute(
+                "INSERT OR IGNORE INTO song_tags (song_key, tag, display_title, created_by, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (song_key, tag, display_title, user_id or "", now),
+            )
+        count = conn.execute(
+            "SELECT COUNT(*) FROM song_tags WHERE song_key = ?", (song_key,)
+        ).fetchone()[0]
+        if count > MAX_TAGS_PER_SONG:
+            # _connect()가 예외를 받으면 롤백한다
+            raise TagValidationError(f"태그는 곡당 최대 {MAX_TAGS_PER_SONG}개까지 등록할 수 있습니다.")
+        if add_tags:
+            conn.execute(
+                "UPDATE song_tags SET display_title = ? WHERE song_key = ?",
+                (display_title, song_key),
+            )
+        return _tags_by_key(conn, song_key)
