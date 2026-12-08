@@ -430,3 +430,31 @@ def test_search_songs_finds_songs_without_lyrics(db, monkeypatch):
     # 제목이 검색어로 시작하는 곡이 먼저
     lyrics_service.upsert_lyrics_catalog("영원한 사랑", "영원히", "manual")
     assert [r["song_title"] for r in lyrics_service.search_songs("영원")] == ["영원한 사랑", "거룩 영원히"]
+
+
+def test_merged_song_uses_its_own_lyrics_before_the_old_names(db, monkeypatch):
+    """옛 이름으로 받은 가사(다른 곡일 수 있음)보다 합친 곡 자기 이름의 가사가 먼저 — 옛 이름 행이 더 최근이어도."""
+    import server.app.services.db as db_mod
+    import server.app.services.lyrics_service as lyrics_service
+    from server.app.services.song_service import ensure_song, merge_song
+    monkeypatch.setattr(lyrics_service, "history_db_path", lambda: db)
+    db_mod.init_history_db()
+    lyrics_service.upsert_lyrics_catalog("사랑하는 자야 일어나 함께 가자", "매일 나를 부르시는 주님", "history")
+    lyrics_service.upsert_lyrics_catalog("사랑하는 자야", "여기에 내가 있단다", "bugs")  # 더 최근
+    lyrics_service.upsert_lyrics_catalog("마음의 예배(찬양의 열기)", "찬양의 열기 모두 끝나면", "bugs")
+    with sqlite3.connect(db) as conn:
+        ensure_song(conn, "마음의 예배", "repertoire")
+        merge_song(conn, "사랑하는 자야 일어나 함께 가자", "사랑하는 자야")
+        merge_song(conn, "마음의 예배", "마음의 예배(찬양의 열기)")
+        conn.commit()
+
+    for title in ("사랑하는 자야", "사랑하는 자야 일어나 함께 가자", "사랑하는자야"):
+        assert lyrics_service.lookup_lyrics_by_title(title)["lyrics"] == "매일 나를 부르시는 주님", title
+    [found] = lyrics_service.search_songs("사랑하는 자야")
+    assert (found["song_title"], found["lyrics"]) == ("사랑하는 자야 일어나 함께 가자", "매일 나를 부르시는 주님")
+
+    # 합친 곡에 자기 가사가 없으면 옛 이름의 가사를 쓴다
+    for title in ("마음의 예배", "마음의 예배(찬양의 열기)"):
+        assert lyrics_service.lookup_lyrics_by_title(title)["lyrics"] == "찬양의 열기 모두 끝나면", title
+    [heart] = lyrics_service.search_songs("마음의 예배")
+    assert (heart["song_title"], heart["lyrics"]) == ("마음의 예배", "찬양의 열기 모두 끝나면")

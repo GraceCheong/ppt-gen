@@ -87,7 +87,7 @@ def search_lyrics_catalog(query: str, limit: int = 10) -> list[dict]:
 def search_songs(query: str, limit: int = 10) -> list[dict]:
     """웹 곡 검색 — 가사 DB와 곡 마스터(songs)에서 찾는다. 가사·레파토리가 없는 곡(악보만 있는 곡 등)도 나온다.
 
-    - 곡 하나에 결과 하나: 같은 곡의 가사 행이 여럿이면 가사가 있는 최근 행을 쓴다.
+    - 곡 하나에 결과 하나: 같은 곡의 가사 행이 여럿이면 가사가 있는 행 → 곡 자기 이름의 행 → 최근 행 순으로 고른다.
     - 띄어쓰기를 무시하고('주님의선하심' → '주님의 선하심'), 합친 곡의 옛 이름으로도 찾는다.
     - 순서: 제목이 검색어로 시작하는 곡 → 나머지, 각각 가사가 있는 곡(최근 순) → 가사가 없는 곡(이름 순).
     가사 DB에 없는 곡은 source='song', 가사·진행 순서는 빈 값으로 준다.
@@ -137,8 +137,7 @@ def search_songs(query: str, limit: int = 10) -> list[dict]:
         item = _catalog_row_to_dict(row)
         song = row["song_key"] or f"title:{row['display_title']}"
         if song in index_by_song:
-            kept = results[index_by_song[song]]
-            if not (kept["lyrics"] or "").strip() and (item["lyrics"] or "").strip():
+            if _lyrics_preference(item) > _lyrics_preference(results[index_by_song[song]]):
                 results[index_by_song[song]] = item
             continue
         index_by_song[song] = len(results)
@@ -180,30 +179,56 @@ def list_recent_lyrics_catalog(limit: int = 50) -> list[dict]:
     return [_catalog_row_to_dict(row) for row in rows]
 
 
+def _lyrics_preference(item: dict) -> tuple[bool, bool]:
+    """같은 곡의 가사 행 고르기 — 가사가 있는 행, 그중 곡 자기 이름의 행이 먼저.
+
+    곡을 합치면 옛 이름으로 저장된 가사 행도 그 곡을 가리킨다. 옛 이름으로 받은 다른 곡의 가사일 수 있어
+    곡 자기 이름의 가사가 있으면 그것을 쓴다.
+    """
+    from server.app.services.song_service import normalize_song_key
+
+    own = bool(item["song_key"]) and normalize_song_key(item["title"]) == item["song_key"]
+    return bool((item["lyrics"] or "").strip()), own
+
+
+def _song_lyrics(conn: sqlite3.Connection, song_key: str) -> dict | None:
+    rows = conn.execute(
+        f"SELECT {_CATALOG_COLUMNS} FROM {_CATALOG_FROM} WHERE l.song_key = ? ORDER BY l.updated_at_utc DESC",
+        (song_key,),
+    ).fetchall()
+    return max((_catalog_row_to_dict(row) for row in rows), key=_lyrics_preference, default=None)  # 동점이면 최근 행
+
+
 def lookup_lyrics_by_title(title: str) -> dict | None:
-    """한국어 제목 → 같은 곡(띄어쓰기 등 표기만 다른 제목, 합친 곡의 옛 이름) → 영어 제목 순으로 찾는다."""
-    from server.app.services.song_service import song_key_for_title
+    """한국어 제목 → 같은 곡(띄어쓰기 등 표기만 다른 제목) → 영어 제목 순으로 찾는다.
+
+    합친 곡의 옛 이름이면 합친 곡의 가사를 준다 (옛 이름으로 저장된 행은 그 곡에 다른 가사가 없을 때만).
+    """
+    from server.app.services.song_service import normalize_song_key, song_key_for_title
 
     title_key = normalize_lyrics_title(title)
     db_path = history_db_path()
     with sqlite3.connect(db_path) as conn:
         conn.row_factory = sqlite3.Row
+        song_key = song_key_for_title(conn, title)
+        if song_key and song_key != normalize_song_key(title):  # 합친 곡의 옛 이름
+            found = _song_lyrics(conn, song_key)
+            if found is not None:
+                return found
         row = conn.execute(
             f"SELECT {_CATALOG_COLUMNS} FROM {_CATALOG_FROM} WHERE l.title_key = ?",
             (title_key,),
         ).fetchone()
-        song_key = song_key_for_title(conn, title)
-        if row is None and song_key:
-            row = conn.execute(
-                f"SELECT {_CATALOG_COLUMNS} FROM {_CATALOG_FROM} WHERE l.song_key = ? "
-                "ORDER BY l.updated_at_utc DESC LIMIT 1",
-                (song_key,),
-            ).fetchone()
-        if row is None:
-            row = conn.execute(
-                f"SELECT {_CATALOG_COLUMNS} FROM {_CATALOG_FROM} WHERE LOWER(l.english_title) = ?",
-                (title.strip().lower(),),
-            ).fetchone()
+        if row is not None:
+            return _catalog_row_to_dict(row)
+        if song_key:
+            found = _song_lyrics(conn, song_key)
+            if found is not None:
+                return found
+        row = conn.execute(
+            f"SELECT {_CATALOG_COLUMNS} FROM {_CATALOG_FROM} WHERE LOWER(l.english_title) = ?",
+            (title.strip().lower(),),
+        ).fetchone()
     return _catalog_row_to_dict(row) if row is not None else None
 
 
