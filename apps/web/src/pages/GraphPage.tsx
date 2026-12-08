@@ -78,14 +78,14 @@ const LINK_DIM_ALPHA   = 0.06 // 딤 처리 링크 투명도
 
 const SELECTED_LINKS_LIMIT = 6  // 상세 카드에 표시할 연결 곡 최대 수
 
-// ── 색상 — 최근에 쓴 곡일수록 붉고, 오래 전에 쓴 곡일수록 파랗다 ─────────────
-// 앱 팔레트(index.css @theme)의 색: primary-500 → primary-300 → warning-500 → danger-500
+// ── 색상 — 최근에 쓴 곡일수록 진한 분홍, 오래 전에 쓴 곡일수록 회색 ─────────────
+// 회색은 앱 팔레트(index.css @theme)의 neutral-400, 분홍은 Tailwind 기본 팔레트의 pink-300/500/600
 
 const RECENCY_STOPS = [
-  [0x47, 0x85, 0xb9], // primary-500 — 가장 오래 전
-  [0xa3, 0xc6, 0xe1], // primary-300
-  [0xf5, 0x9e, 0x0b], // warning-500
-  [0xef, 0x44, 0x44], // danger-500 — 가장 최근
+  [0xa1, 0xa1, 0xaa], // neutral-400 — 가장 오래 전
+  [0xf9, 0xa8, 0xd4], // pink-300
+  [0xec, 0x48, 0x99], // pink-500
+  [0xdb, 0x27, 0x77], // pink-600 — 가장 최근
 ] as const
 
 const RECENCY_GRADIENT = `linear-gradient(to right, ${RECENCY_STOPS.map(c => `rgb(${c.join(',')})`).join(', ')})`
@@ -495,7 +495,7 @@ export function GraphPage() {
             <span>찬양 콘티 그래프</span>
           </div>
           <p className="text-[10px] text-neutral-400 mt-0.5">
-            같은 셋리스트에 함께 쓴 곡끼리 선으로 이어집니다. 최근에 쓴 곡일수록 붉은색, 오래 전에 쓴 곡일수록 파란색입니다. 휠로 확대하고 드래그로 이동하세요.
+            같은 셋리스트에 함께 쓴 곡끼리 선으로 이어집니다. 최근에 쓴 곡일수록 진한 분홍색, 오래 전에 쓴 곡일수록 회색입니다. 휠로 확대하고 드래그로 이동하세요.
           </p>
         </div>
 
