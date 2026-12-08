@@ -38,9 +38,8 @@ const NODE_RING_ACTIVE_PX = 2.5  // hover/선택 노드 테두리 (화면 px)
 
 // 레이블 — 화면 px 기준이라 줌과 무관하게 같은 크기. 겹치면 사용 횟수가 적은 곡부터 생략
 const LABEL_MAX_CHARS     = 15   // 레이블 최대 글자 수
-const LABEL_FONT_PX       = 11   // 기본 글자 크기
+const LABEL_FONT_PX       = 10   // 기본 글자 크기 (이전 11)
 const LABEL_FONT_BOOST_PX = 1.5  // 가장 많이 쓰인 곡의 추가 글자 크기
-const LABEL_GAP_PX        = 3    // 노드 하단과 레이블 간격
 const LABEL_BOX_PAD_PX    = 2    // 레이블끼리 최소 간격
 const LABEL_HALO_PX       = 3    // 레이블 흰 외곽선 두께
 
@@ -289,7 +288,7 @@ function GraphCanvas({ nodes, links }: { nodes: GraphNode[]; links: GraphEdge[] 
   // 레이블 우선순위 — 많이 쓰인 곡부터 (겹치는 자리는 뒤쪽 곡의 레이블을 생략)
   const labelOrder = useMemo(() => [...nodes].sort((a, b) => b.weight - a.weight), [nodes])
 
-  // 레이블 오버레이 (노드 아래). 글자 크기는 화면 px 고정 → 확대할수록 생략되던 레이블이 드러난다
+  // 레이블 오버레이 (노드 중앙). 글자 크기는 화면 px 고정 → 확대할수록 생략되던 레이블이 드러난다
   const renderLabels = useCallback((ctx: CanvasRenderingContext2D, globalScale: number) => {
     const placed: [number, number, number, number][] = []
     const drawn = new Set<string>()
@@ -305,9 +304,10 @@ function GraphCanvas({ nodes, links }: { nodes: GraphNode[]; links: GraphEdge[] 
       ctx.font = `${isSel || isHov ? 'bold ' : ''}${fontPx}px sans-serif`
       const label = truncateLabel(n.id)
       const halfW = ctx.measureText(label).width / 2
+      const halfH = fontPx / 2
       const x = n.x
-      const y = n.y + radius(n.weight) + (isSel || isHov ? NODE_HOVER_BONUS : 0) + LABEL_GAP_PX / globalScale
-      const box: [number, number, number, number] = [x - halfW - pad, y - pad, x + halfW + pad, y + fontPx + pad]
+      const y = n.y
+      const box: [number, number, number, number] = [x - halfW - pad, y - halfH - pad, x + halfW + pad, y + halfH + pad]
       if (!always && placed.some(p => box[0] < p[2] && box[2] > p[0] && box[1] < p[3] && box[3] > p[1])) return
       placed.push(box)
       drawn.add(n.id)
@@ -318,7 +318,7 @@ function GraphCanvas({ nodes, links }: { nodes: GraphNode[]; links: GraphEdge[] 
 
     ctx.save()
     ctx.textAlign = 'center'
-    ctx.textBaseline = 'top'
+    ctx.textBaseline = 'middle'
     ctx.lineJoin = 'round'
     ctx.lineWidth = LABEL_HALO_PX / globalScale
     ctx.strokeStyle = 'rgba(255,255,255,0.9)'
@@ -327,7 +327,7 @@ function GraphCanvas({ nodes, links }: { nodes: GraphNode[]; links: GraphEdge[] 
     if (neighborIds) for (const n of labelOrder) if (neighborIds.has(n.id)) draw(n, false)
     for (const n of labelOrder) draw(n, false)
     ctx.restore()
-  }, [labelOrder, neighborIds, selected?.id, hovered?.id, norm, radius])
+  }, [labelOrder, neighborIds, selected?.id, hovered?.id, norm])
 
   return (
     <div ref={containerRef} className="relative flex-1 min-h-0 overflow-hidden bg-neutral-50/10">
