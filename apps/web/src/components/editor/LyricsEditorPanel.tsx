@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useProjectStore } from '../../store/projectStore'
 import { SequenceInput } from './SequenceInput'
+import { SongTagsField } from '../tags/SongTagsField'
 import { downloadLyrics } from '../../api/lyrics'
 import { fetchSheetsByTitle, downloadSheetFile } from '../../api/sheets'
 import type { SheetFile } from '../../api/sheets'
@@ -95,6 +96,9 @@ export function LyricsEditorPanel() {
           title={TIPS.editor.title}
         />
       </div>
+
+      {/* 태그 — 곡이 바뀌면 입력 상태를 초기화하도록 song.id로 key 지정 */}
+      <SongTagsField key={songId} title={song.title} />
 
       {/* 진행 순서 */}
       <div className="flex flex-col gap-1.5">

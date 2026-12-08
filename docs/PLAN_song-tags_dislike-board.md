@@ -171,7 +171,7 @@ Migrations: `_migrate_create_song_tags(conn)`, `_migrate_create_dislike_tables(c
 - `api/tags.ts`, `api/dislikes.ts`, `lib/youtube.ts` (URL parser mirror), `hooks/useDebouncedValue.ts`.
 - `components/tags/TagInput.tsx` — controlled chip input: Enter/`,` commit, paste splitting, IME guard, suggestions dropdown (mouse + ↑/↓/Enter/Esc), optional `commitOnBlur`, `readOnly` mode.
 - `components/tags/SongTagsField.tsx` — live editor for `/app` (debounced title, optimistic PATCH per change, read-only for guests). Keyed by song id.
-- `UploadModal.tsx` — "태그 (선택)" field: prefilled from server for the typed title until edited; after all pages upload successfully, sends the add/remove delta (only if edited). Tag failure does not undo the upload; it shows an inline error.
+- `UploadModal.tsx` — "태그 (선택 · 같은 제목의 곡에 공통 적용)" field: prefilled from the server for the typed (debounced) title; edits are kept as an add/remove delta against the server tags. *As built:* on submit the delta is PATCHed **before** the upload starts (only if edited); if the tag save fails, the upload is not started and the dialog shows "태그 저장 실패: …" so the user can retry. (Tags first, so a user never leaves the dialog believing tags were saved when they were not.)
 - `pages/DislikePage.tsx` (lazy route `/dislikes`) — header + "링크 추가" modal with live preview; ranked list with rank badge (top-3 accent), facade player (one active at a time), title/channel/source badge, submitter + date, dislike toggle with count (optimistic), external link, delete (creator/admin). Empty/loading/error states consistent with other pages.
 - `Header.tsx` — new tab `ThumbsDown` "이 노래 싫어요" (user only). `App.tsx` route.
 
@@ -180,6 +180,27 @@ Migrations: `_migrate_create_song_tags(conn)`, `_migrate_create_dislike_tables(c
 - `SequenceInput.tsx`: remove `PRESETS` buttons and remove-last button (and `CornerUpLeft` import).
 - `GraphPage.tsx`: items G1–G5 above; constants documented at the top of the file.
 
+**As built — graph (values tuned by the headless simulation; they supersede the G2–G5 targets):**
+
+- G1: all forces are configured in one effect keyed on `ready` (`dim !== null`, i.e. the canvas is mounted) plus the data, followed by `d3ReheatSimulation()`.
+- G6 (found while implementing): force-graph's `forceLink` overwrites `link.source/target` with node objects **in place**, and the query-cache edges were passed directly. Effects: changing "최소 공동 수록 횟수" emptied the graph (`connected.has(id)` never matched), and clicking a node found no neighbours (`l.source === id`), so the neighbour highlight and "주요 연결 곡" card were empty. Fix: `filterGraph()` hands force-graph fresh link copies with string ids; every endpoint read goes through `linkId()`. Verified by replaying the old/new `filterGraph` source through d3's link force.
+- Node radius `9 + 19·√t` (t = min-max normalised usage; 9…28). Charge −18 with `distanceMax(260)` (was −50, unbounded). Link distance `rS + rT + 26/√w`. Collision `r + 7`, 1 iteration (2 iterations ≈ +1.6 ms/tick at 382 nodes). `forceX/forceY` strength `0.05 + 0.12·t` — keeps disconnected clusters on screen and puts the most-used songs in the middle.
+- Warmup 30 ticks (synchronous) + cooldown 250 ticks, `alphaDecay 0.03` → settles at alpha ≈ 2e-4 (old: stopped at 0.025).
+- Links: width `0.8 + 0.7·√(w−1)` screen px (max 4, was up to 50); alpha `0.16 + 0.07·√(w−1)` (max 0.55).
+- Labels: screen-constant 11–12.5 px with a white halo; placed greedily by usage and skipped when they would overlap (more appear when zooming in). Selected/hovered always shown; neighbours of the selection next.
+- Fit: radius-aware bbox (`nodeRelSize=1`, `nodeVal=r²`), padding 48 px, max zoom 2 (small graphs no longer blow up).
+
+Simulation results (synthetic setlists, 1100×650 canvas, old = −50 charge / default link / no collision as it actually ran):
+
+| Dataset (songs / links) | Old: overlaps · fit zoom · node radius on screen (median / max) | New: overlaps · fit zoom · node radius on screen (median / max) |
+|---|---|---|
+| medium (186 / 1473) | 88 · 1.24 · 9.9 / 18.5 px | 0 · 0.91 · 10.5 / 25.6 px |
+| large (382 / 3931) | 302 · 0.84 · 8.0 / 12.6 px | 0 · 0.70 · 7.7 / 19.6 px |
+| with 4 isolated clusters (211 / 1528) | 98 · **0.24** · **1.9** / 3.6 px | 0 · 0.86 · 9.9 / 24.1 px |
+| medium, min co-occurrence 2 (90 / 274) | 71 · 1.43 · 17.9 / 21.5 px | 0 · 1.25 · 16.6 / 34.9 px |
+
+Cost per tick (Node.js, 382 songs): old ≈ 2.3 ms, new ≈ 5 ms.
+
 ### 5.6 Tests & verification
 
 - `tests/test_song_tag_service.py`, `tests/test_dislike_service.py`, `tests/test_tags_dislikes_api.py`, migration assertions.
@@ -187,6 +208,7 @@ Migrations: `_migrate_create_song_tags(conn)`, `_migrate_create_dislike_tables(c
 - `npm run build` passes; ESLint error count per touched file not increased.
 - Graph: headless d3 simulation (old vs new constants) on synthetic data — overlap count, settled alpha, bounding box.
 - Not verifiable here: real-browser rendering (no headless browser installed), Tauri embed behaviour.
+- *Results:* pytest 241 passed, 4 failed — the same 4 fail on a clean export of the checkpoint commit (pre-existing: graph cache, slide estimator, 2× sheet service). `npm run build` OK. ESLint: no new issues in touched files (`LyricsEditorPanel.tsx` keeps its pre-existing `set-state-in-effect` error). Graph simulation: see §5.5.
 
 ### 5.7 Docs
 

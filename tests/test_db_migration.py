@@ -152,3 +152,64 @@ def test_wal_mode_enabled(db):
     with sqlite3.connect(db) as conn:
         mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
     assert mode == "wal"
+
+
+# ── 곡 태그 / 싫어요 게시판 테이블 ─────────────────────────────────────────────
+
+def test_song_tags_schema(db):
+    assert "song_tags" in _tables(db)
+    cols = _columns(db, "song_tags")
+    for required in ("song_key", "tag", "display_title", "created_by", "created_at"):
+        assert required in cols, f"missing column: {required}"
+
+
+def test_song_tags_unique_is_case_insensitive(db):
+    """tag 컬럼은 COLLATE NOCASE — 같은 곡에 'CCM'과 'ccm'을 함께 저장할 수 없다."""
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "INSERT INTO song_tags (song_key, tag, created_at) VALUES ('곡', 'CCM', 'now')"
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO song_tags (song_key, tag, created_at) VALUES ('곡', 'ccm', 'now')"
+            )
+
+
+def test_dislike_tables_schema(db):
+    tables = _tables(db)
+    assert "disliked_songs" in tables
+    assert "disliked_song_votes" in tables
+    for required in ("id", "church", "video_id", "source", "url", "title", "author",
+                     "embeddable", "created_by", "created_at"):
+        assert required in _columns(db, "disliked_songs"), f"missing column: {required}"
+    for required in ("song_id", "user_id", "created_at"):
+        assert required in _columns(db, "disliked_song_votes"), f"missing column: {required}"
+
+
+def test_disliked_songs_unique_per_church_video(db):
+    """같은 교회에 같은 영상은 한 번만, 다른 교회는 허용."""
+    insert = (
+        "INSERT INTO disliked_songs (id, church, video_id, url, created_by, created_at) "
+        "VALUES (?, ?, 'dQw4w9WgXcQ', 'u', 'me', 'now')"
+    )
+    with sqlite3.connect(db) as conn:
+        conn.execute(insert, ("1", "A교회"))
+        conn.execute(insert, ("2", "B교회"))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(insert, ("3", "A교회"))
+
+
+def test_new_tables_survive_reinit(db, monkeypatch):
+    """init_history_db() 재호출 시 태그·싫어요 데이터 보존."""
+    import server.app.services.db as db_mod
+    with sqlite3.connect(db) as conn:
+        conn.execute("INSERT INTO song_tags (song_key, tag, created_at) VALUES ('곡', '경배', 'now')")
+        conn.execute(
+            "INSERT INTO disliked_songs (id, church, video_id, url, created_by, created_at) "
+            "VALUES ('1', 'A교회', 'dQw4w9WgXcQ', 'u', 'me', 'now')"
+        )
+        conn.commit()
+    db_mod.init_history_db()
+    with sqlite3.connect(db) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM song_tags").fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM disliked_songs").fetchone()[0] == 1

@@ -25,7 +25,7 @@ Tauri Desktop (apps/desktop/) — v2, local sidecar 포함
 | 서버 | `server/app/` | FastAPI, routers/services/jobs/workers/storage |
 | 웹앱 | `apps/web/src/` | React + Vite |
 | 데스크톱 | `apps/desktop/` | Tauri v2 |
-| DB | `weekly_repertoire.db` (SQLite) | lyrics_catalog + weekly_repertoire |
+| DB | `weekly_repertoire.db` (SQLite) | lyrics_catalog + weekly_repertoire + song_tags + disliked_songs/disliked_song_votes 외 |
 
 ---
 
@@ -68,7 +68,7 @@ Tauri Desktop (apps/desktop/) — v2, local sidecar 포함
 
 **셋리스트 패널**
 - dnd-kit 드래그 정렬 + 모바일 ▲▼ 버튼 (`SetlistPanel`, `SongCard`)
-- 가사 편집기, 진행 순서 입력
+- 가사 편집기, 진행 순서 입력 (텍스트 입력 + 파트 배지 — 클릭해 파트를 붙이던 프리셋/삭제 버튼은 제거)
 
 **DeckPanel**
 - 슬라이드당 줄 수 / 글자 수 설정 (`type="text" inputMode="numeric"`, blur 시 검증)
@@ -81,15 +81,28 @@ Tauri Desktop (apps/desktop/) — v2, local sidecar 포함
 - 이력 저장·수정 시 자동으로 `lyrics_catalog`에 upsert
 
 **곡 관계도 (`/graph`)**
-- `react-force-graph-2d` — 노드 크기: 사용 횟수 비례
+- `react-force-graph-2d` — 노드 반지름: 사용 횟수 min-max 정규화의 제곱근 → 9~28 (면적 ∝ 사용 횟수)
 - 동적 노드 색상: min-max 정규화 → blue-300 → indigo-500 → violet-700
 - 클릭 시 D+N (마지막 사용 후 경과 일수) 표시
-- 링크 거리: D3 기본값 × 1.25 (`useEffect`로 데이터 변경 시 적용)
+- 레이아웃 (오프라인 d3 시뮬레이션으로 튜닝): charge −18 (`distanceMax` 260), 링크 거리 `rS + rT + 26/√w`, 충돌 `r + 7`, `forceX/forceY` 0.05 + 0.12·t (많이 쓰인 곡일수록 중앙)
+- 레이블: 화면 px 고정(11~12.5px) + 흰 외곽선, 많이 쓰인 곡부터 배치하고 겹치면 생략 (확대하면 드러남)
+- 화면 맞춤: 노드 반지름 포함(`nodeRelSize=1`, `nodeVal=r²`), 여백 48px, 최대 2배 확대
 - `graphData`를 `useMemo`로 고정 — hover 시 시뮬 리셋 방지
 
 **가사 DB (`/lyrics`)**
 - 검색 / 추가 / Bugs Music 자동 다운로드
 - `POST /api/lyrics/bulk`: 가사 없이도 title+sequence 일괄 등록
+
+**노래 태그**
+- 곡 제목 기준 전역 태그 (`song_tags`, 키 = `normalize_song_key`: NFC → 한국어 제목 → 공백 정리 → 소문자)
+- `/app` 가사 편집기(`SongTagsField`, 로그인 사용자만 편집)와 악보 업로드(`UploadModal`)에서 추가/삭제
+- 저장은 add/remove **delta** PATCH — 화면에 없는 다른 사람의 태그를 덮어쓰지 않음. 태그 최대 20자, 곡당 15개
+
+**이 노래 싫어요 (`/dislikes`, 로그인 사용자 탭)**
+- YouTube / YouTube Music 링크 등록 → 교회별 싫어요 랭킹 (동점은 같은 순위 1,2,2,4 · 먼저 등록된 곡이 위)
+- 같은 영상(URL 형태 무관, 11자 video id 기준)은 교회당 1건 — 다시 등록하면 싫어요 1표로 처리, 1인 1표
+- 썸네일 → 클릭 시 임베드 플레이어 (한 번에 하나), 퍼가기 금지 영상은 YouTube 링크로 대체
+- 제목/채널은 서버가 YouTube oEmbed로 조회 (서버가 video id로 만든 URL만 요청). 삭제는 등록자·관리자
 
 ---
 
@@ -115,6 +128,14 @@ POST   /api/exports/pptx
 POST   /api/exports/songlist-card
 GET    /api/jobs/{job_id}
 GET    /api/jobs/{job_id}/download
+GET    /api/tags?q=&limit=                   # 태그 목록 (사용 곡 수 순)
+GET    /api/songs/tags?title=                # 곡 태그
+PATCH  /api/songs/tags                       # {title, add, remove} — 로그인 필요
+GET    /api/dislikes                         # 내 교회 싫어요 랭킹 — 로그인 필요 (이하 동일)
+POST   /api/dislikes                         # {url, title?} 등록 (이미 있으면 싫어요 1표)
+PUT    /api/dislikes/{id}/vote               # 싫어요
+DELETE /api/dislikes/{id}/vote               # 싫어요 취소
+DELETE /api/dislikes/{id}                    # 삭제 — 등록자·관리자
 ```
 
 ### Legacy GUI용
@@ -141,6 +162,8 @@ api/
   exports.ts       createPptxJob, createSonglistJob
   jobs.ts          pollJob
   templates.ts     fetchTemplates
+  tags.ts          fetchAllTags, fetchSongTags, patchSongTags (add/remove delta)
+  dislikes.ts      fetchDislikes, createDislike, setDislikeVote, deleteDislike
 
 components/
   deck/            DeckPanel, TemplateSelect, TemplatePreview, Checklist, JobProgressDialog
@@ -149,6 +172,13 @@ components/
   layout/          RootLayout, Header, BottomNav
   lyrics/          LyricsSearchDialog
   setlist/         SetlistPanel, SongCard (▲▼ + drag handle)
+  tags/            TagInput (칩 입력 + 자동완성), SongTagsField (/app 편집기 태그)
+
+hooks/
+  useDebouncedValue.ts
+
+lib/
+  youtube.ts       YouTube URL 파서(서버와 같은 규칙), 썸네일·임베드 URL
 
 pages/
   AppPage.tsx      3-panel 작업 화면
@@ -156,6 +186,7 @@ pages/
   LyricsPage.tsx   가사 DB
   GraphPage.tsx    곡 관계도
   TemplatesPage.tsx
+  DislikePage.tsx  이 노래 싫어요 (랭킹 + 임베드 + 링크 추가)
 
 store/
   projectStore.ts  Zustand (songs, selectedSongId, templateId, settings)
@@ -177,6 +208,10 @@ types/
 | 그래프 데이터 | `useMemo(() => ({ nodes, links }), [nodes, links])` | hover state 변경 시 시뮬 리셋 방지 |
 | 노래 DB upsert | 빈 가사로 upsert 시 기존 가사 보존 | `lyrics_service.py` CASE 조건 |
 | Windows 로그 | asyncio WinError 10054 필터링 | `server/app/main.py` logging.Filter |
+| 그래프 link 객체 | `filterGraph()`가 문자열 id 사본을 넘기고, 끝점은 `linkId()`로 읽는다 | force-graph(d3 forceLink)가 link의 source/target을 노드 객체로 직접 덮어씀 → 원본을 넘기면 필터 변경 시 곡이 모두 사라지고 이웃 강조가 깨짐 |
+| 그래프 force 설정 | `ready`(캔버스 마운트) + 데이터 변경 시 한 effect에서 설정 후 reheat | 마운트 전에 실행되면 force가 적용되지 않음 |
+| 태그 저장 | add/remove delta PATCH, 키는 `normalize_song_key` | 전체 교체 방식은 다른 화면·사용자가 추가한 태그를 지움 |
+| 싫어요 게시판 | 교회 범위(`auth.church`), 영상당 1건·1인 1표, oEmbed는 서버가 만든 URL만 요청 | 교회 간 데이터 분리, 중복·어뷰징 방지, SSRF 방지 |
 | PPT 템플릿 오픈 | `build_integrated_pptx()`가 `template_path`를 임시 디렉터리에 복사한 뒤 복사본만 `Presentation()`으로 연다 | 서버 저장 템플릿(공유/Google Drive 동기화 대상)을 job 워커가 직접 읽는 경로가 있어, 원본 잠금·동시 수정 문제 방지 |
 
 ---
@@ -188,3 +223,4 @@ types/
 - **템플릿 미리보기** — 썸네일 이미지 생성 API + 웹 UI
 - **릴리스 파이프라인** — GitHub Actions: Tauri 앱 빌드 + 서명 + 배포
 - **그래프 클러스터 필터** — 특정 곡군만 표시
+- **태그 활용** — 셋리스트 카드에 태그 표시, 그래프·가사 검색 태그 필터, 이력 등록 모달에서 태그 입력
