@@ -96,6 +96,25 @@ def test_find_lyrics_skips_other_titles_instrumentals_and_pop_songs(monkeypatch)
     assert _track_url("10") not in log and _track_url("11") not in log
 
 
+
+def test_tracks_without_lyrics_do_not_use_up_the_candidates(monkeypatch):
+    _no_sleep(monkeypatch)
+    rows = [("주님의 시선", f"합창단{i}", str(30 + i)) for i in range(4)] + [("주님의 시선", "찬양팀", "40")]
+    pages = {_search_url("주님의 시선"): _search_body(*rows), _track_url("40"): _track_body("주님의 시선이 머문 곳\n주님 사랑해\n주님을 찬양해")}
+    log: list[str] = []
+    match = find_lyrics("주님의 시선", fetch=_fetcher(pages, log), delay=0)
+    assert match is not None and match.artist == "찬양팀"
+
+    # 그래도 곡 정보는 검색어 하나에 MAX_CHECKS곡까지만 연다
+    many = [("주님의 시선", f"합창단{i}", str(50 + i)) for i in range(12)]
+    log = []
+    assert find_lyrics("주님의 시선", fetch=_fetcher({_search_url("주님의 시선"): _search_body(*many)}, log), delay=0) is None
+    assert sum("/meta/v1/track/" in url for url in log) == flo_lyrics.MAX_CHECKS
+
+
+def test_yhwh_counts_as_a_worship_word():
+    assert looks_like_worship("내가 여호와의 집에 영원히 살겠네\n여호와는 나의 목자\n여호와를 찬양")
+
 def test_find_lyrics_tries_title_without_brackets(monkeypatch):
     _no_sleep(monkeypatch)
     pages = {

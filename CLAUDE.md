@@ -101,8 +101,8 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 - **곡 합치기** (`merge_song`): 옛 곡의 악보·가사·태그·사용 기록을 합칠 곡으로 옮기고 옛 곡을 지운 뒤, `song_aliases`(alias_key PK → song_key)에 옛 이름을 남긴다. 이후 옛 이름으로 들어오는 쓰기(`ensure_song`)와 조회(`resolve_song_key`, `song_key_for_title`)는 합친 곡으로 간다
 - 행사용 악보 묶음(`sheet_files.is_event_only=1`)은 곡이 아니다 — song_key NULL, 악보로만 등록됐던 곡은 지운다 (`remove_orphan_sheet_songs`)
 - 곡의 악보(`GET /api/sheets/by-title`)는 `get_sheets_for_title` — 제목 키 또는 song_key로 찾아 합친 곡의 옛 이름 악보도 나온다
-- 일괄 작업 CLI `tools/song_db.py --data-dir DIR`: `merge 합칠곡 옛이름...`, `exclude-event-sheets`, `missing-lyrics`, `fetch-lyrics --out FILE`(FLO에서 찾기만, DB는 안 씀) → `apply-lyrics FILE`, `apply-tags FILE`(`{곡: [태그]}` JSON)
-- FLO 가사 찾기(`server/app/services/flo_lyrics.py` — FLO 웹이 쓰는 JSON API, 공개 API 아님): 정규화한 제목이 같은 곡만, Inst/MR 제외, 가사에 찬양 단어가 있는지 확인, 메들리('+')는 곡마다 찾아 이어 붙임, 일괄 작업은 요청 간격 1초. 받은 가사는 source='flo' (예전 Bugs 가사는 'bugs', 우선순위 manual > history > flo·bugs). 2026-12 벅스가 쿠키 확인 장치(첫 요청에 429)로 프로그램 요청을 막아 FLO로 바꿈
+- 일괄 작업 CLI `tools/song_db.py --data-dir DIR`: `merge 합칠곡 옛이름...`, `exclude-event-sheets`, `missing-lyrics`, `fetch-lyrics --out FILE`(FLO에서 찾기만, DB는 안 씀 — 제목만 같은 다른 곡이 있으니 악보와 맞춰 본 뒤) → `apply-lyrics FILE`, `apply-tags FILE`(`{곡: [태그]}` JSON)
+- FLO 가사 찾기(`server/app/services/flo_lyrics.py` — FLO 웹이 쓰는 JSON API, 공개 API 아님): 정규화한 제목이 같은 곡만, Inst/MR 제외, 가사 없는 음반(합창·연주)은 건너뛰고 가사 있는 곡 3개까지(검색어당 최대 8곡 열람), 가사에 찬양 단어가 있는지 확인, 메들리('+')는 곡마다 찾아 이어 붙임, 일괄 작업은 요청 간격 1초. 받은 가사는 source='flo' (예전 Bugs 가사는 'bugs', 우선순위 manual > history > flo·bugs). 2026-12 벅스가 쿠키 확인 장치(첫 요청에 429)로 프로그램 요청을 막아 FLO로 바꿈
 
 **노래 태그**
 - 곡 제목 기준 전역 태그 (`song_tags`, 키 = `normalize_song_key`)

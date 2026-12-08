@@ -26,10 +26,11 @@ HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                   "(KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36"
 }
-MAX_CANDIDATES = 3  # 제목이 같은 검색 결과 중 가사를 확인해 볼 곡 수
+MAX_CANDIDATES = 3  # 제목이 같은 검색 결과 중 가사를 확인해 볼 곡 수 (가사가 없는 곡은 세지 않는다)
+MAX_CHECKS = 8      # 그래도 검색어 하나에 곡 정보를 열어 보는 건 이만큼까지 — FLO에는 가사 없는 합창·연주 음반이 많다
 
 # 찬양 가사 판별 — 강한 낱말은 대중가요에 거의 안 나오고, 약한 낱말은 함께 나올 때만 센다
-_STRONG_WORDS = ("주님", "하나님", "예수", "그리스도", "성령", "십자가", "보혈", "할렐루야", "호산나",
+_STRONG_WORDS = ("주님", "하나님", "여호와", "예수", "그리스도", "성령", "십자가", "보혈", "할렐루야", "호산나",
                  "찬양", "경배", "lord", "jesus", "god", "hallelujah", "christ")
 _WEAK_WORDS = ("은혜", "구원", "예배", "아멘", "찬송", "평강", "어린양", "주의", "주를", "주께", "주여",
                "아버지", "holy", "spirit", "savior", "saviour", "worship", "praise", "grace")
@@ -149,11 +150,18 @@ def find_lyrics(title: str, fetch: Fetch = http_get_json, delay: float = 1.0) ->
         time.sleep(delay)
         same = [t for t in results
                 if title_key(t.title) == wanted and not _INSTRUMENTAL_RE.search(t.title) and t.track_id not in tried]
-        for track in same[:MAX_CANDIDATES]:
+        checked = with_lyrics = 0
+        for track in same:
+            if with_lyrics >= MAX_CANDIDATES or checked >= MAX_CHECKS:
+                break
             tried.add(track.track_id)
             lyrics = _track_lyrics(track, fetch)
             time.sleep(delay)
-            if lyrics and looks_like_worship(lyrics):
+            checked += 1
+            if not lyrics:
+                continue
+            with_lyrics += 1
+            if looks_like_worship(lyrics):
                 return LyricsMatch(track.title, track.artist, PAGE_URL.format(track_id=track.track_id), lyrics)
     return None
 

@@ -8,6 +8,8 @@
   python tools/song_db.py --data-dir DIR apply-tags tags.json [--by auto-lyrics]            # {"곡 제목": ["태그", ...]}
 
 --data-dir: history/weekly_repertoire.db가 있는 데이터 폴더 (서버의 PORR_DATA_DIR). 쓰기 전에 DB를 백업할 것.
+fetch-lyrics 결과는 apply-lyrics 전에 사람이 확인할 것 — FLO에는 제목만 같은 다른 곡이 있다
+(2026-12 악보와 맞춰 보니 57곡 중 2곡이 다른 곡). 틀린 곡은 결과 파일에서 지우거나 found를 false로 바꾼다.
 """
 from __future__ import annotations
 
