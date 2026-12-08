@@ -213,3 +213,40 @@ def test_graph_reads_usage_events_and_song_titles(tmp_path, monkeypatch):
     assert nodes["거룩 영원히"]["lastUsed"]["date"] == "2026-12-05"
     edges = {(e["source"], e["target"]) for e in result["edges"]}
     assert tuple(sorted(("거룩 영원히", "주님 말씀하시면"))) in edges
+
+
+# ── 최근 사용 순위 (그래프 색) ─────────────────────────────────────────────────
+
+def test_recency_ranks_last_used_weeks():
+    """가장 최근 주 = 1, 가장 오래된 주 = 0, 사이는 순위대로 고르게. 같은 주에 쓴 곡은 같은 값."""
+    # 1주: A B / 2주: C / 3주: D E / 4주: A  → 마지막 사용: B 1주, C 2주, D·E 3주, A 4주
+    result = _graph(_make_usage(["A", "B"], ["C"], ["D", "E"], ["A"]))
+    rec = {n["id"]: n["recency"] for n in result["nodes"]}
+    assert rec["A"] == 1.0
+    assert rec["D"] == rec["E"] == pytest.approx(2 / 3, abs=1e-4)
+    assert rec["C"] == pytest.approx(1 / 3, abs=1e-4)
+    assert rec["B"] == 0.0
+
+
+def test_recency_single_week_is_hot():
+    result = _graph(_make_usage(["A", "B"]))
+    assert {n["recency"] for n in result["nodes"]} == {1.0}
+
+
+def test_recency_uses_own_church_for_users():
+    """로그인 사용자는 내 교회 기록 기준 — 내 교회에서 쓰지 않은 곡은 0 (가장 오래된 쪽)."""
+    from server.app.models.auth import AuthContext
+    usage = _make_usage(["A"], ["B"], church="내교회") + _make_usage(["C"], church="다른교회", base_date="2025-03-01")
+    auth = AuthContext(mode="user", user_id="u1", church="내교회", nickname="닉")
+    rec = {n["id"]: n["recency"] for n in _graph(usage, auth)["nodes"]}
+    assert rec == {"A": 0.0, "B": 1.0, "C": 0.0}
+    # 손님은 전체 기록 기준 — 다른 교회가 가장 최근에 쓴 C가 1
+    guest = {n["id"]: n["recency"] for n in _graph(usage)["nodes"]}
+    assert guest == {"A": 0.0, "B": 0.5, "C": 1.0}
+
+
+def test_recency_falls_back_to_all_churches_when_own_church_has_no_usage():
+    from server.app.models.auth import AuthContext
+    auth = AuthContext(mode="user", user_id="u1", church="새교회", nickname="닉")
+    rec = {n["id"]: n["recency"] for n in _graph(_make_usage(["A"], ["B"], church="다른교회"), auth)["nodes"]}
+    assert rec == {"A": 0.0, "B": 1.0}

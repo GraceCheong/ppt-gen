@@ -10,6 +10,7 @@ export interface GraphNode {
   id: string
   weight: number
   lastUsed: LastUsed
+  recency?: number // 최근 사용 순위 0..1 (1 = 가장 최근 주) — 노드 색
 }
 
 export interface GraphEdge {

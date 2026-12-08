@@ -83,12 +83,12 @@ Tauri Desktop (apps/desktop/) — v2, local sidecar 포함
 **곡 관계도 (`/graph`)**
 - 데이터: `GET /api/graph`가 `song_usage_events` + `songs`를 읽는다 — 곡은 song_key로 묶고 이름은 songs 제목, 한 주에 같은 곡은 한 번
 - `react-force-graph-2d` — 노드 반지름: 사용 횟수 min-max 정규화의 제곱근 → 9~28 (면적 ∝ 사용 횟수)
-- 동적 노드 색상: min-max 정규화 → blue-300 → indigo-500 → violet-700
-- 클릭 시 D+N (마지막 사용 후 경과 일수) 표시
-- 레이아웃 (오프라인 d3 시뮬레이션으로 튜닝): charge −18 (`distanceMax` 260), 링크 거리 `rS + rT + 26/√w`, 충돌 `r + 7`, `forceX/forceY` 0.05 + 0.12·t (많이 쓰인 곡일수록 중앙)
-- 레이블: 화면 px 고정(11~12.5px) + 흰 외곽선, 많이 쓰인 곡부터 배치하고 겹치면 생략 (확대하면 드러남)
+- 노드 색 = 최근 사용 순: 노드 `recency`(0..1, 서버가 마지막 사용 주를 최근 순으로 줄 세운 순위 — 같은 주는 같은 값; 로그인 사용자는 내 교회, 손님·기록 없는 교회는 전체 기록) → 앱 팔레트 primary-500(오래 전) → primary-300 → warning-500 → danger-500(최근)
+- hover 툴팁·클릭 카드에 D+N (마지막 사용 후 경과 일수) 표시 (로그인 사용자)
+- **고정 레이아웃 — 선이 교차하지 않게** (`lib/graphLayout.ts`, Web Worker `graphLayout.worker.ts` + `hooks/useGraphLayout.ts`): 곡 묶음(연결 요소)마다 d3로 넓게 펼친 뒤 충돌(선 교차·곡을 지나는 선·겹친 곡)에 얽힌 곡을 후보 자리로 옮겨 풀고, 실시간 레이아웃과 같은 힘(charge −20 `distanceMax` 260, 링크 거리 `rS + rT + 26/√w`, 충돌 `r + 7`, 중심 0.05 + 0.12·t)으로 충돌을 늘리지 않게 다듬은 뒤 묶음끼리 겹치지 않게 모은다. 노드 드래그·실시간 시뮬레이션 없음(`fx/fy` 고정, `cooldownTicks=0`), 확대·이동·hover·클릭은 그대로. 화면이 세로로 길면 90° 돌린다
+- 교차: 현재 데이터(36곡) 0개(이전 레이아웃 약 55개). 평면 그래프는 곡 50개 안팎까지 거의 항상 0, 100곡 넘으면 몇 개 남을 수 있음. 계산량은 검사 횟수로 제한(같은 데이터 → 같은 배치)
+- 레이블: 화면 px 고정(10~11.5px) + 흰 외곽선, 많이 쓰인 곡부터 배치하고 겹치면 생략 (확대하면 드러남)
 - 화면 맞춤: 노드 반지름 포함(`nodeRelSize=1`, `nodeVal=r²`), 여백 48px, 최대 2배 확대
-- `graphData`를 `useMemo`로 고정 — hover 시 시뮬 리셋 방지
 
 **가사 DB (`/lyrics`)**
 - 검색 / 추가 / Bugs Music 자동 다운로드
@@ -194,6 +194,7 @@ hooks/
 
 lib/
   youtube.ts       YouTube URL 파서(서버와 같은 규칙), 썸네일·임베드 URL
+  graphLayout.ts   곡 관계도 고정 레이아웃 (선 교차 없애기) — graphLayout.worker.ts에서 실행
 
 pages/
   AppPage.tsx      3-panel 작업 화면
@@ -220,11 +221,11 @@ types/
 | 날짜 처리 | `getFullYear()/getMonth()/getDate()` (toISOString 금지) | UTC+9 오프셋 버그 |
 | 시퀀스 정규화 | `onChange`에서 raw 유지, `onBlur`에서 정규화 | 입력 중 `-` / 공백 입력 가능하도록 |
 | ISO 주차 | `isoWeekNum()` — `CalendarView.tsx`에서 export, `HistoryPage.tsx`에서 import | 공통 사용 |
-| 그래프 데이터 | `useMemo(() => ({ nodes, links }), [nodes, links])` | hover state 변경 시 시뮬 리셋 방지 |
+| 그래프 레이아웃 | 실시간 force 시뮬레이션 대신 미리 계산한 고정 좌표(`fx/fy`), Web Worker에서 계산 | 실시간 레이아웃은 선이 수십 개 교차(36곡 기준 약 55개). 교차를 없애려면 배치를 고정해야 하고, 곡이 많으면 계산이 수백 ms라 화면 스레드를 막지 않게 |
 | 노래 DB upsert | 빈 가사로 upsert 시 기존 가사 보존 | `lyrics_service.py` CASE 조건 |
 | Windows 로그 | asyncio WinError 10054 필터링 | `server/app/main.py` logging.Filter |
-| 그래프 link 객체 | `filterGraph()`가 문자열 id 사본을 넘기고, 끝점은 `linkId()`로 읽는다 | force-graph(d3 forceLink)가 link의 source/target을 노드 객체로 직접 덮어씀 → 원본을 넘기면 필터 변경 시 곡이 모두 사라지고 이웃 강조가 깨짐 |
-| 그래프 force 설정 | `ready`(캔버스 마운트) + 데이터 변경 시 한 effect에서 설정 후 reheat | 마운트 전에 실행되면 force가 적용되지 않음 |
+| 그래프 link 객체 | `graphData`를 만들 때마다 문자열 id link 사본을 넘기고, 끝점은 `linkId()`로 읽는다 | force-graph(d3 forceLink)가 link의 source/target을 노드 객체로 직접 덮어씀 → 원본을 넘기면 필터 변경 시 곡이 모두 사라지고 이웃 강조가 깨짐 |
+| 그래프 레이블 | 좌표가 있는 `graphData.nodes`(배치된 사본)로 그린다 | force-graph에 넘긴 노드는 사본이라 props의 원본 노드에는 x/y가 없음 |
 | 태그 저장 | add/remove delta PATCH, 키는 `normalize_song_key` | 전체 교체 방식은 다른 화면·사용자가 추가한 태그를 지움 |
 | 싫어요 게시판 | 교회 범위(`auth.church`), 영상당 1건·1인 1표, oEmbed는 서버가 만든 URL만 요청 | 교회 간 데이터 분리, 중복·어뷰징 방지, SSRF 방지 |
 | PPT 템플릿 오픈 | `build_integrated_pptx()`가 `template_path`를 임시 디렉터리에 복사한 뒤 복사본만 `Presentation()`으로 연다 | 서버 저장 템플릿(공유/Google Drive 동기화 대상)을 job 워커가 직접 읽는 경로가 있어, 원본 잠금·동시 수정 문제 방지 |

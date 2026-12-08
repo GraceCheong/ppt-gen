@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import ForceGraph2D from 'react-force-graph-2d'
-// @ts-expect-error — d3-force-3d는 force-graph 내부에서 사용하는 패키지이며 타입 선언이 없음
-import { forceCollide, forceX, forceY } from 'd3-force-3d'
 import { fetchGraph, type GraphNode, type GraphEdge } from '../api/graph'
+import { useGraphLayout } from '../hooks/useGraphLayout'
+import type { LayoutForces, LayoutLink, LayoutNode } from '../lib/graphLayout'
 import { TIPS } from '../constants/tooltips'
 import { GitFork, X, AlertCircle, Loader2 } from 'lucide-react'
 
@@ -43,20 +43,19 @@ const LABEL_FONT_BOOST_PX = 1.5  // 가장 많이 쓰인 곡의 추가 글자 �
 const LABEL_BOX_PAD_PX    = 2    // 레이블끼리 최소 간격
 const LABEL_HALO_PX       = 3    // 레이블 흰 외곽선 두께
 
-// 레이아웃 force
+// 레이아웃 — 선이 교차하지 않도록 미리 계산한 고정 배치 (lib/graphLayout.ts). 간격을 정하는 힘은 이전 실시간 레이아웃과 같다
 const CHARGE_STRENGTH      = -20   // ManyBody 반발력 (이전 -18)
-const CHARGE_DISTANCE_MAX  = 260   // 이보다 먼 노드끼리는 밀어내지 않음 → 따로 떨어진 곡 묶음이 멀리 날아가지 않음
+const CHARGE_DISTANCE_MAX  = 260   // 이보다 먼 노드끼리는 밀어내지 않음
 const LINK_GAP             = 26    // 링크 길이 = 두 노드 반지름 합 + LINK_GAP / √(공동 수록 횟수)
 const COLLISION_PAD        = 7     // 노드 사이 최소 여백 → 링크가 보이도록
-const COLLISION_ITERATIONS = 1     // forceCollide 반복 횟수 (2면 틱당 비용이 크게 늘어남)
 const CENTER_STRENGTH      = 0.05  // 중심으로 당기는 힘 (forceX/forceY)
 const CENTER_HUB_BONUS     = 0.12  // 많이 쓰인 곡일수록 중심 쪽으로 더 당김
-
-// 시뮬레이션
-const WARMUP_TICKS   = 30    // 첫 화면 전 동기 계산 틱 — 많으면 화면이 잠시 멈춤
-const COOLDOWN_TICKS = 250
-const ALPHA_DECAY    = 0.03  // d3 기본 0.0228보다 조금 빠르게 → COOLDOWN_TICKS 안에 수렴
-const VELOCITY_DECAY = 0.4   // 높을수록 드래그 후 빠르게 안정됨 (d3 기본값 0.4)
+const LAYOUT_FORCES: LayoutForces = {
+  chargeStrength: CHARGE_STRENGTH,
+  chargeDistanceMax: CHARGE_DISTANCE_MAX,
+  collisionPad: COLLISION_PAD,
+}
+const PORTRAIT_RATIO = 1.1 // 화면이 이만큼 세로로 길면 배치를 90° 돌려 세로로 길게
 
 // 화면 맞춤
 const ZOOM_DURATION = 400  // 화면 맞춤 애니메이션 (ms)
@@ -79,23 +78,28 @@ const LINK_DIM_ALPHA   = 0.06 // 딤 처리 링크 투명도
 
 const SELECTED_LINKS_LIMIT = 6  // 상세 카드에 표시할 연결 곡 최대 수
 
-// ── 색상 스케일 (저빈도 → 고빈도) ────────────────────────────────────────────
+// ── 색상 — 최근에 쓴 곡일수록 붉고, 오래 전에 쓴 곡일수록 파랗다 ─────────────
+// 앱 팔레트(index.css @theme)의 색: primary-500 → primary-300 → warning-500 → danger-500
 
-const COLOR_STOPS = [
-  [147, 197, 253],
-  [99,  102, 241],
-  [109,  40, 217],
+const RECENCY_STOPS = [
+  [0x47, 0x85, 0xb9], // primary-500 — 가장 오래 전
+  [0xa3, 0xc6, 0xe1], // primary-300
+  [0xf5, 0x9e, 0x0b], // warning-500
+  [0xef, 0x44, 0x44], // danger-500 — 가장 최근
 ] as const
 
-function lerpColor(t: number): string {
+const RECENCY_GRADIENT = `linear-gradient(to right, ${RECENCY_STOPS.map(c => `rgb(${c.join(',')})`).join(', ')})`
+
+/** 최근 사용 순위(0 = 가장 오래 전, 1 = 가장 최근) → 색 */
+function recencyColor(t: number): string {
   t = Math.max(0, Math.min(1, t))
-  const [from, to, s] = t <= 0.5
-    ? [COLOR_STOPS[0], COLOR_STOPS[1], t * 2]
-    : [COLOR_STOPS[1], COLOR_STOPS[2], (t - 0.5) * 2]
-  const r = Math.round(from[0] + (to[0] - from[0]) * s)
-  const g = Math.round(from[1] + (to[1] - from[1]) * s)
-  const b = Math.round(from[2] + (to[2] - from[2]) * s)
-  return `rgb(${r},${g},${b})`
+  const last = RECENCY_STOPS.length - 1
+  const seg = Math.min(last - 1, Math.floor(t * last))
+  const s = t * last - seg
+  const from = RECENCY_STOPS[seg]
+  const to = RECENCY_STOPS[seg + 1]
+  const c = (i: number) => Math.round(from[i] + (to[i] - from[i]) * s)
+  return `rgb(${c(0)},${c(1)},${c(2)})`
 }
 
 // ── 순수 유틸 — 컴포넌트 외부에 정의 ─────────────────────────────────────────
@@ -149,10 +153,6 @@ function GraphCanvas({ nodes, links }: { nodes: GraphNode[]; links: GraphEdge[] 
   const [dim, setDim] = useState<{ w: number; h: number } | null>(null)
   const [hovered, setHovered] = useState<GraphNode | null>(null)
   const [selected, setSelected] = useState<GraphNode | null>(null)
-  const ready = dim !== null // ForceGraph2D가 마운트되어 graphRef를 쓸 수 있는 상태
-
-  // nodes/links 레퍼런스가 바뀌어도 graphData 객체는 안정적으로 유지 → hover 시 시뮬 리셋 방지
-  const graphData = useMemo(() => ({ nodes, links }), [nodes, links])
 
   // 컨테이너 크기 관찰
   useEffect(() => {
@@ -179,7 +179,39 @@ function GraphCanvas({ nodes, links }: { nodes: GraphNode[]; links: GraphEdge[] 
 
   const norm = useCallback((weight: number) => weightNorm(weight, minW, maxW), [minW, maxW])
   const radius = useCallback((weight: number) => nodeRadius(norm(weight)), [norm])
-  const nodeColor = useCallback((weight: number) => lerpColor(norm(weight)), [norm])
+
+  // 고정 레이아웃 입력 — 원 크기·중심으로 당기는 힘·선 길이는 이전 실시간 레이아웃과 같은 규칙
+  const layoutNodes = useMemo<LayoutNode[]>(
+    () => nodes.map(n => ({ id: n.id, r: radius(n.weight), pull: CENTER_STRENGTH + CENTER_HUB_BONUS * norm(n.weight) })),
+    [nodes, radius, norm],
+  )
+  const layoutLinks = useMemo<LayoutLink[]>(() => {
+    const weightOf = new Map(nodes.map(n => [n.id, n.weight]))
+    return links.map(l => {
+      const [source, target] = linkId(l as ResolvedLink)
+      const length = radius(weightOf.get(source) ?? minW) + radius(weightOf.get(target) ?? minW)
+        + LINK_GAP / Math.sqrt(Math.max(1, l.weight))
+      return { source, target, length }
+    })
+  }, [nodes, links, radius, minW])
+  const layout = useGraphLayout(layoutNodes, layoutLinks, LAYOUT_FORCES)
+  const portrait = dim !== null && dim.h > dim.w * PORTRAIT_RATIO
+
+  // 계산된 자리에 고정(fx/fy)한 그래프 데이터 — 끌어서 옮기거나 다시 시뮬레이션하지 않는다.
+  // force-graph가 link의 source/target을 노드 객체로 바꾸므로 link도 매번 문자열 id 사본을 넘긴다.
+  const graphData = useMemo(() => {
+    if (!layout) return null
+    const placed = nodes.map(n => {
+      const p = layout.positions.get(n.id) ?? { x: 0, y: 0 }
+      const [x, y] = portrait ? [-p.y, p.x] : [p.x, p.y]
+      return { ...n, x, y, fx: x, fy: y }
+    })
+    const copies = links.map(l => {
+      const [source, target] = linkId(l as ResolvedLink)
+      return { source, target, weight: l.weight }
+    })
+    return { nodes: placed, links: copies }
+  }, [layout, nodes, links, portrait])
 
   // 화면 맞춤 — 노드 반지름까지 포함한 영역 기준(nodeVal), 곡이 적을 때는 FIT_MAX_ZOOM까지만 확대
   const fitView = useCallback(() => {
@@ -205,27 +237,10 @@ function GraphCanvas({ nodes, links }: { nodes: GraphNode[]; links: GraphEdge[] 
     fitView()
   }, [fitView])
 
-  // 레이아웃 force 설정 + 재가열 — ForceGraph2D 마운트 직후(ready)와 데이터(필터) 변경 시 실행.
-  // (이전에는 마운트 전에만 실행돼 collision force가 첫 화면에 적용되지 않았다)
+  // 새 배치(필터 변경 등)는 그려진 뒤(onEngineStop) 화면에 맞춘다
   useEffect(() => {
-    const g = graphRef.current
-    if (!ready || !g) return
-    const endR = (end: GraphNode | string) => (typeof end === 'object' ? radius(end.weight) : NODE_R_MIN)
-    g.d3Force('charge')?.strength(CHARGE_STRENGTH).distanceMax(CHARGE_DISTANCE_MAX)
-    g.d3Force('link')?.distance((l: ResolvedLink) =>
-      endR(l.source) + endR(l.target) + LINK_GAP / Math.sqrt(Math.max(1, l.weight)),
-    )
-    g.d3Force(
-      'collision',
-      forceCollide((node: GraphNode) => radius(node.weight) + COLLISION_PAD).iterations(COLLISION_ITERATIONS),
-    )
-    // 따로 떨어진 곡 묶음도 화면 안에 모이도록 중심으로 당기고, 많이 쓰인 곡은 더 강하게 당겨 가운데에 둔다
-    const pull = (node: GraphNode) => CENTER_STRENGTH + CENTER_HUB_BONUS * norm(node.weight)
-    g.d3Force('x', forceX(0).strength(pull))
-    g.d3Force('y', forceY(0).strength(pull))
     fitDone.current = false
-    g.d3ReheatSimulation()
-  }, [ready, nodes, links, radius, norm])
+  }, [graphData])
 
   // 선택된 노드의 이웃 집합 (딤 처리 기준)
   const neighborIds = useMemo<Set<string> | null>(() => {
@@ -261,18 +276,14 @@ function GraphCanvas({ nodes, links }: { nodes: GraphNode[]; links: GraphEdge[] 
 
     ctx.beginPath()
     ctx.arc(node.x, node.y, radius(node.weight) + (active ? NODE_HOVER_BONUS : 0), 0, Math.PI * 2)
-    ctx.fillStyle = dimmed
-      ? 'rgba(200,200,215,0.3)'
-      : isSel  ? '#4f46e5'
-      : isHov  ? '#818cf8'
-      : nodeColor(node.weight)
+    ctx.fillStyle = dimmed ? 'rgba(200,200,215,0.3)' : recencyColor(node.recency ?? 0)
     ctx.fill()
 
-    // 흰 테두리 — 노드가 가까이 붙어 있어도 경계가 보이도록
-    ctx.strokeStyle = dimmed ? 'rgba(255,255,255,0.5)' : '#fff'
+    // 테두리 — 평소에는 흰색(노드가 가까이 붙어 있어도 경계가 보이도록), hover/선택은 진한 색 (채우기는 최근 사용 색 그대로)
+    ctx.strokeStyle = dimmed ? 'rgba(255,255,255,0.5)' : active ? '#27272a' : '#fff'
     ctx.lineWidth = (active ? NODE_RING_ACTIVE_PX : NODE_RING_PX) / globalScale
     ctx.stroke()
-  }, [neighborIds, selected?.id, hovered?.id, nodeColor, radius])
+  }, [neighborIds, selected?.id, hovered?.id, radius])
 
   const paintPointer = useCallback((raw: object, color: string, ctx: CanvasRenderingContext2D) => {
     const node = raw as GraphNode & { x: number; y: number }
@@ -285,8 +296,11 @@ function GraphCanvas({ nodes, links }: { nodes: GraphNode[]; links: GraphEdge[] 
   // getGraphBbox(화면 맞춤)가 실제 노드 반지름을 쓰도록 nodeRelSize=1, nodeVal=r²
   const nodeVal = useCallback((raw: object) => radius((raw as GraphNode).weight) ** 2, [radius])
 
-  // 레이블 우선순위 — 많이 쓰인 곡부터 (겹치는 자리는 뒤쪽 곡의 레이블을 생략)
-  const labelOrder = useMemo(() => [...nodes].sort((a, b) => b.weight - a.weight), [nodes])
+  // 레이블 우선순위 — 많이 쓰인 곡부터 (겹치는 자리는 뒤쪽 곡의 레이블을 생략). 좌표가 있는 배치된 노드를 쓴다
+  const labelOrder = useMemo<PositionedNode[]>(
+    () => (graphData ? [...graphData.nodes].sort((a, b) => b.weight - a.weight) : []),
+    [graphData],
+  )
 
   // 레이블 오버레이 (노드 중앙). 글자 크기는 화면 px 고정 → 확대할수록 생략되던 레이블이 드러난다
   const renderLabels = useCallback((ctx: CanvasRenderingContext2D, globalScale: number) => {
@@ -331,7 +345,13 @@ function GraphCanvas({ nodes, links }: { nodes: GraphNode[]; links: GraphEdge[] 
 
   return (
     <div ref={containerRef} className="relative flex-1 min-h-0 overflow-hidden bg-neutral-50/10">
-      {dim && (
+      {dim && !graphData && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-xs text-neutral-400 gap-2">
+          <Loader2 className="w-5 h-5 text-primary-500 animate-spin" />
+          <span>선이 겹치지 않게 배치하는 중...</span>
+        </div>
+      )}
+      {dim && graphData && (
         <ForceGraph2D
           ref={graphRef}
           width={dim.w}
@@ -366,23 +386,25 @@ function GraphCanvas({ nodes, links }: { nodes: GraphNode[]; links: GraphEdge[] 
               fitView()
             }
           }}
-          warmupTicks={WARMUP_TICKS}
-          cooldownTicks={COOLDOWN_TICKS}
-          d3AlphaDecay={ALPHA_DECAY}
-          d3VelocityDecay={VELOCITY_DECAY}
+          enableNodeDrag={false}
+          warmupTicks={0}
+          cooldownTicks={0}
           backgroundColor="#ffffff"
           onRenderFramePost={renderLabels}
         />
       )}
 
-      {/* 색상 범례 */}
-      {nodes.length > 1 && minW !== maxW && (
-        <div className="absolute top-4 right-4 flex items-center gap-2.5 bg-white/95 backdrop-blur-xs rounded-xl px-3.5 py-2 border border-neutral-200/60 shadow-md select-none">
-          <span className="text-[10px] font-bold text-neutral-400">{minW}회</span>
-          <div className="w-20 h-1.5 rounded-full" style={{
-            background: 'linear-gradient(to right, rgb(147,197,253), rgb(99,102,241), rgb(109,40,217))'
-          }} />
-          <span className="text-[10px] font-bold text-neutral-400">{maxW}회</span>
+      {/* 범례 — 색 = 최근 사용 순, 크기 = 사용 횟수 */}
+      {nodes.length > 1 && (
+        <div className="absolute top-4 right-4 flex flex-col items-center gap-1 bg-white/95 backdrop-blur-xs rounded-xl px-3.5 py-2 border border-neutral-200/60 shadow-md select-none">
+          <div className="flex items-center gap-2.5">
+            <span className="text-[10px] font-bold text-neutral-400">오래 전</span>
+            <div className="w-20 h-1.5 rounded-full" style={{ background: RECENCY_GRADIENT }} />
+            <span className="text-[10px] font-bold text-neutral-400">최근</span>
+          </div>
+          {minW !== maxW && (
+            <span className="text-[9px] text-neutral-400">원 크기 = 사용 횟수 ({minW}~{maxW}회)</span>
+          )}
         </div>
       )}
 
@@ -391,6 +413,9 @@ function GraphCanvas({ nodes, links }: { nodes: GraphNode[]; links: GraphEdge[] 
         <div className="absolute top-4 left-4 bg-neutral-900 text-white rounded-xl shadow-lg px-3.5 py-2.5 text-xs pointer-events-none border border-neutral-800/80 animate-in fade-in duration-100 select-none">
           <p className="font-bold">{hovered.id}</p>
           <p className="text-[10px] text-neutral-400 mt-0.5">총 {hovered.weight}회 예배에 사용됨</p>
+          {hovered.lastUsed.visible && hovered.lastUsed.dLabel && (
+            <p className="text-[10px] text-neutral-400">{hovered.lastUsed.dLabel} 마지막 사용</p>
+          )}
         </div>
       )}
 
@@ -470,7 +495,7 @@ export function GraphPage() {
             <span>찬양 콘티 그래프</span>
           </div>
           <p className="text-[10px] text-neutral-400 mt-0.5">
-            같은 셋리스트에 동시 편성된 횟수가 많을수록 긴밀하게 연결됩니다. 드래그나 휠 스크롤로 관계도를 탐색하세요.
+            같은 셋리스트에 함께 쓴 곡끼리 선으로 이어집니다. 최근에 쓴 곡일수록 붉은색, 오래 전에 쓴 곡일수록 파란색입니다. 휠로 확대하고 드래그로 이동하세요.
           </p>
         </div>
 

@@ -1,4 +1,4 @@
-"""그래프 데이터 API — 곡 사용 기록(song_usage_events) 기반, 교회별 lastUsed 포함.
+"""그래프 데이터 API — 곡 사용 기록(song_usage_events) 기반, 교회별 lastUsed·최근 사용 순위 포함.
 
 곡은 song_key로 묶고 이름은 곡 마스터(songs)의 제목을 쓴다 — '거룩 영원히'와 '거룩영원히'는 한 노드다.
 """
@@ -68,6 +68,17 @@ def _today_kst() -> datetime.date:
     return datetime.datetime.now(_KST).date()
 
 
+def _recency(last_used: dict[str, str], keys) -> dict[str, float]:
+    """최근 사용 순 → 0..1 (1 = 가장 최근 주, 0 = 가장 오래된 주·쓴 적 없음).
+
+    마지막으로 쓴 날짜를 최근 순으로 줄 세운 순위(같은 주에 쓴 곡은 같은 순위)를 고르게 나눈다.
+    """
+    dates = sorted(set(last_used.values()), reverse=True)
+    rank = {d: i for i, d in enumerate(dates)}
+    span = max(1, len(dates) - 1)
+    return {k: 1.0 - rank[last_used[k]] / span if k in last_used else 0.0 for k in keys}
+
+
 def _d_label(date_str: str) -> str:
     try:
         last = datetime.date.fromisoformat(date_str)
@@ -83,6 +94,7 @@ def get_graph(auth: AuthContext = Depends(get_optional_auth_context)):
     전체 교회의 곡 사용 기록으로 노드(곡)·엣지(같은 주에 함께 부른 곡)를 계산하고,
     로그인 사용자는 교회 기준 마지막 사용일을 포함해 반환한다.
     노드 weight = 사용한 주 수 (한 주에 같은 곡을 두 번 불러도 한 번).
+    노드 recency = 최근 사용 순위 0..1 (그래프 색) — 로그인 사용자는 내 교회 기록, 손님·기록이 없는 교회는 전체 기록 기준.
     """
     weeks = _get_usage()
 
@@ -90,6 +102,7 @@ def get_graph(auth: AuthContext = Depends(get_optional_auth_context)):
     node_weight: dict[str, int] = {}
     edge_weight: dict[tuple[str, str], int] = {}
     church_last_used: dict[str, str] = {}   # song_key → 최근 week_end_date (해당 교회)
+    all_last_used: dict[str, str] = {}      # song_key → 최근 week_end_date (전체)
 
     user_church = auth.church if auth.mode == "user" else None
 
@@ -103,6 +116,8 @@ def get_graph(auth: AuthContext = Depends(get_optional_auth_context)):
 
         for key in keys:
             node_weight[key] = node_weight.get(key, 0) + 1
+            if date_str > all_last_used.get(key, ""):
+                all_last_used[key] = date_str
             if user_church and week["church"] == user_church:
                 prev = church_last_used.get(key)
                 if not prev or date_str > prev:
@@ -112,6 +127,8 @@ def get_graph(auth: AuthContext = Depends(get_optional_auth_context)):
             for j in range(i + 1, len(keys)):
                 pair = tuple(sorted((titles[keys[i]], titles[keys[j]])))
                 edge_weight[pair] = edge_weight.get(pair, 0) + 1
+
+    recency = _recency(church_last_used or all_last_used, node_weight)
 
     nodes = []
     for key, weight in node_weight.items():
@@ -128,7 +145,12 @@ def get_graph(auth: AuthContext = Depends(get_optional_auth_context)):
         else:
             last_used = {"visible": False, "date": None, "dLabel": None}
 
-        nodes.append({"id": titles[key], "weight": weight, "lastUsed": last_used})
+        nodes.append({
+            "id": titles[key],
+            "weight": weight,
+            "lastUsed": last_used,
+            "recency": round(recency[key], 4),
+        })
 
     edges = [
         {"source": a, "target": b, "weight": w}

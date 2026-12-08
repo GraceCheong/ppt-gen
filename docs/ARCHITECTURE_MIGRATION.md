@@ -219,11 +219,12 @@ DELETE /api/dislikes/{id}                               ← 삭제 (등록자·�
 - 절대 git에 커밋하지 않음
 
 ### 그래프 컴포넌트 (`GraphPage.tsx`)
-- `graphData = useMemo(() => ({ nodes, links }), [nodes, links])` — 레퍼런스 고정 필수
-- force-graph는 link 객체의 `source/target`을 노드 객체로 직접 바꾼다 → `filterGraph()`가 문자열 id 사본을 넘기고, 끝점은 항상 `linkId()`/`endpointId()`로 읽는다
-- force 설정(charge·link·collision·x·y)은 `useEffect([ready, nodes, links, …])` 한 곳에서 하고 `d3ReheatSimulation()` — `ready`(캔버스 마운트) 전에 실행되면 적용되지 않는다
-- `warmupTicks={30}`(동기 계산 — 많으면 화면이 멈춤) + `cooldownTicks={250}`, `d3AlphaDecay={0.03}`
-- 수치를 바꿀 때는 오프라인 d3 시뮬레이션으로 노드 겹침 수·화면 맞춤 배율·노드 화면 크기를 비교한다 (근거: `docs/PLAN_song-tags_dislike-board.md` §5.5)
+- 배치는 고정 레이아웃: `lib/graphLayout.ts`의 `computeGraphLayout()`을 Web Worker(`lib/graphLayout.worker.ts`)에서 돌리고(`hooks/useGraphLayout.ts`, 워커를 못 쓰면 화면 스레드), 결과를 노드의 `x/y/fx/fy`로 넘긴다 — 선 교차를 없애기 위해 실시간 시뮬레이션·노드 드래그를 끔 (`cooldownTicks=0`, `enableNodeDrag=false`)
+  - 묶음(연결 요소)마다: d3로 넓게 펼침 → 충돌(선 교차·곡을 지나는 선·겹친 곡)에 얽힌 곡을 후보 자리로 옮겨 풀기(+ 흔들기, 재시도) → 실시간 레이아웃과 같은 힘으로 충돌을 늘리지 않게 다듬기 → 묶음끼리 겹치지 않게 모으기
+  - 계산량은 시간이 아니라 검사 횟수(`SEARCH_BUDGET`/`WORK_BUDGET`)로 제한 — 같은 데이터면 같은 배치
+  - 수치를 바꿀 때는 오프라인으로 교차 수를 비교한다: 실데이터(36곡 → 0개, 이전 약 55개)와 주당 3곡 합성 그래프(평면 32개 중 20개 0, 나머지 1~14개, 최대 약 1.1초)
+- `graphData`는 배치 결과가 나올 때만 만든다 — 노드·link 모두 사본 (force-graph가 link의 `source/target`을 노드 객체로 바꾸므로 문자열 id 사본, 끝점은 항상 `linkId()`/`endpointId()`로 읽는다). 레이블도 좌표가 있는 `graphData.nodes`로 그린다
+- 노드 색 = 서버가 주는 `recency`(최근 사용 순위 0..1) → 앱 팔레트 primary-500 → primary-300 → warning-500 → danger-500
 
 ### 주차 계산
 - `isoWeekNum(dateStr)` — `CalendarView.tsx`에서 export
