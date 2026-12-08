@@ -37,12 +37,21 @@ logs/
 *.tmp
 
 # Environment variables (contains secrets, never commit)
+# 서버가 읽는 곳은 env/.env 와 루트 .env — 키·비밀번호는 여기에만, .env.sample에는 빈 값만
 env/
+.env
+.env.*
+!.env.sample
 
-# Google OAuth token (런타임 생성, 커밋 금지)
+# Google OAuth token / Google 로그인 정보 (런타임 생성, 커밋 금지)
 token.json
 token*.json
 gdrive_token*.json
+.gdrive_oauth_token.json
+.google_auth.json
+
+# 서버 데이터 폴더 (DB·업로드 — 운영에서는 /home/ubuntu/ws/data 링크)
+/data
 
 # 루트 레벨 로그 파일
 *.log
