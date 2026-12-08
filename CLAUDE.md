@@ -29,7 +29,6 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 
 ## 환경 설정
 
-- **비밀번호**: `.env` → `PORR_EDIT_PASSWORD=***REMOVED***` (gitignore 됨, 커밋 절대 금지)
 - **서버 포트**: `8010` (`src/constants.py`의 `SERVER_PORT`)
 - **서버 실행**: Task Scheduler `PPTGenServer` (`docs/Service.md` 참고)
 

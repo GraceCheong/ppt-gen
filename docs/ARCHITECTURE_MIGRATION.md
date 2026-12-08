@@ -214,7 +214,7 @@ DELETE /api/dislikes/{id}                               ← 삭제 (등록자·�
 - 이유: 입력 중 `-` / 공백이 즉시 제거되는 버그 방지
 
 ### 비밀번호
-- `.env` 파일에만 저장 (`PORR_EDIT_PASSWORD=***REMOVED***`)
+- `.env` 파일의 `PORR_EDIT_PASSWORD`에만 저장 (값은 문서에도 적지 않음)
 - `server/app/config.py`에서 `os.environ.get()` 로드
 - 절대 git에 커밋하지 않음
 
