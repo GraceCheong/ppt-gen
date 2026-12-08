@@ -598,11 +598,11 @@ def _migrate_create_dislike_tables(conn: sqlite3.Connection) -> None:
 
 # ── 내부 헬퍼 ────────────────────────────────────────────────────────────────
 
-_SOURCE_PRIORITY = {"manual": 0, "history": 1, "bugs": 2}
+_SOURCE_PRIORITY = {"manual": 0, "history": 1, "flo": 2, "bugs": 2}  # flo·bugs = 음원 사이트에서 받은 가사
 
 
 def _merge_source(a: str, b: str) -> str:
-    """두 source 값 중 우선순위가 높은 것을 반환. manual > history > bugs."""
+    """두 source 값 중 우선순위가 높은 것을 반환. manual > history > flo·bugs."""
     return a if _SOURCE_PRIORITY.get(a, 99) <= _SOURCE_PRIORITY.get(b, 99) else b
 
 

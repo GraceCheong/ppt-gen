@@ -126,7 +126,7 @@ export function LyricsEditorPanel() {
               className="text-[11px] font-bold text-primary-500 hover:text-primary-600 disabled:text-neutral-300 transition-colors flex items-center gap-1 cursor-pointer"
             >
               <Download className="w-3 h-3" />
-              <span>{downloading ? '가사 검색 중...' : 'Bugs 음원 가사 자동 매칭'}</span>
+              <span>{downloading ? '가사 검색 중...' : 'FLO 음원 가사 자동 매칭'}</span>
             </button>
           </div>
         </div>

@@ -90,7 +90,7 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 **가사 · 곡 검색 (`/app` 가사 검색 대화상자)**
 - `GET /api/lyrics/search`(`search_songs`)는 가사 DB와 songs(곡 마스터)를 함께 찾는다 — 가사·레파토리가 없어도 악보·태그로 등록된 곡이 나온다 ('가사 없음' 배지, `source='song'`). 곡당 1건, 띄어쓰기 무시, 합친 곡의 옛 이름으로도 찾고, 제목이 검색어로 시작하는 곡 → 가사 있는 곡 순
 - Legacy `GET /lyrics/search`는 예전대로 `lyrics_catalog`만 찾는다
-- Bugs Music 가사 다운로드(`POST /api/lyrics/download`), `POST /api/lyrics/bulk`: 가사 없이도 title+sequence 일괄 등록
+- FLO 가사 다운로드(`POST /api/lyrics/download`, 편집기 'FLO 음원 가사 자동 매칭' — 찬양 가사를 먼저 찾고, 없으면 연주곡이 아닌 첫 결과), `POST /api/lyrics/bulk`: 가사 없이도 title+sequence 일괄 등록
 
 **곡 마스터 (`songs`)**
 - 곡 하나 = 한 행: `song_key` PK (`normalize_song_key`: NFC → 한국어 제목 → 소문자, **띄어쓰기·밑줄 무시** — '거룩 영원히' = '거룩영원히'), `display_title`, `source` (sheet / repertoire / lyrics / tag)
@@ -101,8 +101,8 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 - **곡 합치기** (`merge_song`): 옛 곡의 악보·가사·태그·사용 기록을 합칠 곡으로 옮기고 옛 곡을 지운 뒤, `song_aliases`(alias_key PK → song_key)에 옛 이름을 남긴다. 이후 옛 이름으로 들어오는 쓰기(`ensure_song`)와 조회(`resolve_song_key`, `song_key_for_title`)는 합친 곡으로 간다
 - 행사용 악보 묶음(`sheet_files.is_event_only=1`)은 곡이 아니다 — song_key NULL, 악보로만 등록됐던 곡은 지운다 (`remove_orphan_sheet_songs`)
 - 곡의 악보(`GET /api/sheets/by-title`)는 `get_sheets_for_title` — 제목 키 또는 song_key로 찾아 합친 곡의 옛 이름 악보도 나온다
-- 일괄 작업 CLI `tools/song_db.py --data-dir DIR`: `merge 합칠곡 옛이름...`, `exclude-event-sheets`, `missing-lyrics`, `fetch-lyrics --out FILE`(Bugs에서 찾기만, DB는 안 씀) → `apply-lyrics FILE`, `apply-tags FILE`(`{곡: [태그]}` JSON)
-- Bugs 가사 찾기(`server/app/services/bugs_lyrics.py`): 정규화한 제목이 같은 곡만, Inst/MR 제외, 가사에 찬양 단어가 있는지 확인, 메들리('+')는 곡마다 찾아 이어 붙임, 요청 간격 1초
+- 일괄 작업 CLI `tools/song_db.py --data-dir DIR`: `merge 합칠곡 옛이름...`, `exclude-event-sheets`, `missing-lyrics`, `fetch-lyrics --out FILE`(FLO에서 찾기만, DB는 안 씀) → `apply-lyrics FILE`, `apply-tags FILE`(`{곡: [태그]}` JSON)
+- FLO 가사 찾기(`server/app/services/flo_lyrics.py` — FLO 웹이 쓰는 JSON API, 공개 API 아님): 정규화한 제목이 같은 곡만, Inst/MR 제외, 가사에 찬양 단어가 있는지 확인, 메들리('+')는 곡마다 찾아 이어 붙임, 일괄 작업은 요청 간격 1초. 받은 가사는 source='flo' (예전 Bugs 가사는 'bugs', 우선순위 manual > history > flo·bugs). 2026-12 벅스가 쿠키 확인 장치(첫 요청에 429)로 프로그램 요청을 막아 FLO로 바꿈
 
 **노래 태그**
 - 곡 제목 기준 전역 태그 (`song_tags`, 키 = `normalize_song_key`)
@@ -246,7 +246,7 @@ types/
 ## 향후 작업 아이디어 (우선순위 없음)
 
 - **레파토리 붙여넣기** — `V1 한나의노래\nV2 사랑해요` 형식 → setlist 자동 구성 (웹)
-- **가사 자동 다운로드** (웹) — 곡 선택 시 Bugs 크롤러 연동 버튼
+- **가사 자동 다운로드** (웹) — 곡 선택 시 FLO 가사 찾기 자동 실행
 - **템플릿 미리보기** — 썸네일 이미지 생성 API + 웹 UI
 - **그래프 클러스터 필터** — 특정 곡군만 표시
 - **태그 활용** — 셋리스트 카드에 태그 표시, 그래프·가사 검색 태그 필터, 이력 등록 모달에서 태그 입력

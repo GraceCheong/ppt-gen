@@ -6,7 +6,7 @@ export interface LyricsCatalogItem {
   english_title?: string
   sequence: string
   lyrics?: string
-  /** manual · bugs · history — 'song'은 가사 DB에 없고 곡 목록(songs)에만 있는 곡 (검색 결과) */
+  /** manual · flo · bugs · history (flo·bugs = 음원 사이트에서 받은 가사) — 'song'은 가사 DB에 없고 곡 목록(songs)에만 있는 곡 (검색 결과) */
   source: string
   updated_at_utc: string
 }

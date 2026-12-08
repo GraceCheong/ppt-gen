@@ -3,7 +3,6 @@ import logging
 
 from fastapi import APIRouter, HTTPException, Request
 
-from auto_lyrics_downloader import fetch_lyrics_from_bugs
 from server.app.services.lyrics_service import (
     search_lyrics_catalog,
     search_songs,
@@ -12,6 +11,7 @@ from server.app.services.lyrics_service import (
     upsert_lyrics_catalog,
 )
 from server.app import state
+from server.app.services import flo_lyrics
 
 logger = logging.getLogger("ppt_gen.server")
 router = APIRouter()
@@ -89,7 +89,7 @@ async def upsert_lyrics(request: Request):
         raise HTTPException(400, detail="title은 필수입니다.")
     if not lyrics:
         raise HTTPException(400, detail="lyrics는 필수입니다.")
-    if source not in ("manual", "bugs", "history"):
+    if source not in ("manual", "flo", "bugs", "history"):
         source = "manual"
 
     try:
@@ -129,7 +129,7 @@ async def bulk_upsert_lyrics(request: Request):
 
 @router.post("/api/lyrics/download")
 async def download_lyrics(request: Request):
-    """Bugs Music에서 가사를 크롤링해 반환하고, 성공 시 카탈로그에 저장합니다."""
+    """FLO에서 가사를 찾아 반환하고, 찾으면 카탈로그에 저장합니다 (flo_lyrics.download_lyrics)."""
     data = await _parse_json_body(request)
 
     title = str(data.get("title") or "").strip()
@@ -138,7 +138,7 @@ async def download_lyrics(request: Request):
 
     try:
         loop = asyncio.get_running_loop()
-        lyrics = await loop.run_in_executor(state.executor, fetch_lyrics_from_bugs, title)
+        lyrics = await loop.run_in_executor(state.executor, flo_lyrics.download_lyrics, title)
     except Exception as e:
         raise HTTPException(500, detail=f"가사 다운로드 중 오류: {e}")
 
@@ -147,7 +147,7 @@ async def download_lyrics(request: Request):
 
     try:
         sequence = str(data.get("sequence") or "").strip()
-        upsert_lyrics_catalog(title, lyrics, source="bugs", sequence=sequence)
+        upsert_lyrics_catalog(title, lyrics, source="flo", sequence=sequence)
     except Exception as e:
         logger.warning("[lyrics/download] 카탈로그 저장 실패: %s", e)
 

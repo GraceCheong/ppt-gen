@@ -38,7 +38,7 @@ export const TIPS = {
 
   editor: {
     title:           '슬라이드 제목 슬라이드에 표시될 이름',
-    lyricsDownload:  'Bugs Music에서 가사를 자동으로 검색해 채웁니다',
+    lyricsDownload:  'FLO에서 가사를 자동으로 검색해 채웁니다',
     lyricsTextarea:  '절 구분자(V1, V2, C 등)를 빈 줄로 분리해 입력하세요',
     partNoLyrics:    (part: string) => `${part}: 가사 불필요 (클릭해서 필요로 변경)`,
     partHasLyrics:   (part: string) => `${part}: 가사 있음 (클릭해서 불필요로 표시)`,
