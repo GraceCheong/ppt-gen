@@ -39,7 +39,7 @@ TEMPLATE_SYNC_INTERVAL_SECONDS = 10 * 60
 GENERATOR_VERSION = "direct-python-pptx-v4"
 MAX_ERROR_REPORT_TEXT = 12000
 
-# HTTPS 모드 — True이면 쿠키에 secure=True 적용 (Tauri sidecar는 HTTP이므로 기본 False)
+# HTTPS 모드 — True이면 쿠키에 secure=True 적용 (로컬 HTTP 개발 서버를 위해 기본 False)
 HTTPS_MODE: bool = os.environ.get("PORR_HTTPS", "").lower() in ("1", "true", "yes")
 
 # CORS 허용 오리진 — 쉼표로 구분. 기본값은 Vite dev server

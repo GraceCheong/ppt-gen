@@ -8,15 +8,12 @@ import { useAuthStore } from './store/authStore'
 import { AppPage } from './pages/AppPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { AdminPage } from './pages/AdminPage'
-import { initServerResolution } from './api/serverConfig'
 import './index.css'
 
 // react-force-graph-2d가 크므로 관계도 페이지는 lazy load
 const GraphPage = lazy(() => import('./pages/GraphPage').then(m => ({ default: m.GraphPage })))
 const DrivePage = lazy(() => import('./pages/DrivePage').then(m => ({ default: m.DrivePage })))
 const DislikePage = lazy(() => import('./pages/DislikePage').then(m => ({ default: m.DislikePage })))
-
-initServerResolution()
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },

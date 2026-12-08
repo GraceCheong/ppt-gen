@@ -12,8 +12,6 @@
 build/
 dist/
 *.spec
-!LyricsToPPT.spec
-!tools/release/LyricsToPPT.spec
 
 # Python cache
 __pycache__/

@@ -1,6 +1,8 @@
 # PO,RR 아키텍처 마이그레이션 현황
 
 > **상태**: Phase 1–6 완료. 현재는 기능 추가 단계.
+>
+> **2026-12**: 데스크톱 앱(Phase 5 Tauri, Phase 6 사이드카)과 CustomTkinter/ttk GUI 코드를 삭제했다. UI는 React 웹앱 하나다. 이미 설치된 데스크톱 앱이 운영 서버를 부를 수 있어 Legacy API는 서버에 남겨 둔다. 아래 Phase 5–6은 기록으로만 남긴다.
 
 ---
 
@@ -16,9 +18,7 @@ Job 큐 / 변환 워커
 DB + 파일 저장소
 
 UI 계층:
-  1. React Web App (apps/web/)
-  2. Tauri Desktop (apps/desktop/)
-  3. CustomTkinter Legacy (src/main_ttk.py)
+  React Web App (apps/web/)  — 데스크톱 앱·GUI는 2026-12 삭제
 ```
 
 ---
@@ -105,7 +105,7 @@ GET  /api/jobs/{job_id}/download
 
 ---
 
-### ✅ Phase 5 — Tauri Desktop
+### ✅ Phase 5 — Tauri Desktop (2026-12 삭제)
 
 `apps/desktop/` — Tauri v2:
 
@@ -115,7 +115,7 @@ GET  /api/jobs/{job_id}/download
 
 ---
 
-### ✅ Phase 6 — Local FastAPI Sidecar
+### ✅ Phase 6 — Local FastAPI Sidecar (2026-12 삭제)
 
 - `server/porr_server_main.py` — 단독 실행 진입점
 - `tools/build_sidecar.py` — PyInstaller 패키징
@@ -251,26 +251,21 @@ DELETE /api/dislikes/{id}                               ← 삭제 (등록자·�
 ```
 c:\dev\ppt-gen\
 ├── apps/
-│   ├── web/          React + Vite 웹앱
-│   └── desktop/      Tauri v2 데스크톱
+│   └── web/          React + Vite 웹앱
 ├── server/
 │   ├── app/          FastAPI 앱 (main, api/, services/, jobs/, workers/, storage/)
-│   ├── convert_server.py         레거시 (호환용 유지)
-│   └── porr_server_main.py       sidecar 진입점
+│   └── convert_server.py         uvicorn 진입점 (server.convert_server:app)
 ├── src/
 │   ├── porr_core/    코어 로직
-│   ├── main_ttk.py   ttkbootstrap GUI (현재 주 GUI)
-│   ├── main.py       CustomTkinter GUI
 │   └── constants.py  SERVER_PORT 등
 ├── tools/
-│   └── build_sidecar.py
+│   └── song_db.py    곡 합치기 · 가사 다운로드 · 태그 일괄 작업
 ├── tests/
 ├── .env              PORR_EDIT_PASSWORD (gitignore)
 └── docs/
     ├── ARCHITECTURE_MIGRATION.md  (이 파일)
     ├── ImplementationMemory.md
-    ├── Service.md
-    └── Release.md
+    └── Service.md
 ```
 
 ---
@@ -282,7 +277,6 @@ c:\dev\ppt-gen\
 | 레파토리 붙여넣기 (웹) | `V1 한나의노래\nV2 사랑해요` 형식 → setlist 자동 구성 |
 | 가사 자동 다운로드 (웹) | 곡 선택 시 Bugs 크롤러 연동 버튼 |
 | 템플릿 미리보기 | 썸네일 API + 웹 표시 |
-| 릴리스 파이프라인 | GitHub Actions: Tauri 빌드 + 서명 + 배포 |
 | 그래프 클러스터 필터 | 특정 곡군만 표시 |
 | 태그 활용 | 셋리스트 카드 태그 표시, 그래프·가사 검색 태그 필터, 이력 등록 모달 태그 입력 |
 

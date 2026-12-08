@@ -1,25 +1,8 @@
 import { NavLink, useNavigate } from 'react-router-dom'
-import { useServerStatus } from '../../hooks/useServerStatus'
-import { isTauri } from '../../api/serverConfig'
-import { TIPS } from '../../constants/tooltips'
 import { useAuthStore } from '../../store/authStore'
-import { Presentation, Calendar, TrendingUp, LogOut, RefreshCw, UserCircle, Building2, User, Music, KeyRound, ShieldCheck, ThumbsDown } from 'lucide-react'
+import { Presentation, Calendar, TrendingUp, LogOut, UserCircle, Building2, User, Music, KeyRound, ShieldCheck, ThumbsDown } from 'lucide-react'
 import { useState, useRef, useEffect } from 'react'
 import { ChangePasswordModal } from '../auth/ChangePasswordModal'
-
-const MODE_LABEL: Record<string, string> = {
-  browser: '',
-  remote: '원격',
-  sidecar: '로컬',
-  offline: '오프라인',
-}
-
-const MODE_COLOR: Record<string, string> = {
-  browser: 'bg-success-500 ring-4 ring-success-500/20',
-  remote: 'bg-success-500 ring-4 ring-success-500/20',
-  sidecar: 'bg-primary-500 ring-4 ring-primary-500/20',
-  offline: 'bg-danger-500 ring-4 ring-danger-500/20',
-}
 
 const tabClass = ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all duration-200 select-none ${
@@ -29,20 +12,11 @@ const tabClass = ({ isActive }: { isActive: boolean }) =>
   }`
 
 export function Header() {
-  const { resolution, reconnect } = useServerStatus()
   const { mode, user, logout } = useAuthStore()
   const navigate = useNavigate()
   const [profileOpen, setProfileOpen] = useState(false)
   const profileRef = useRef<HTMLDivElement>(null)
   const [showChangePassword, setShowChangePassword] = useState(false)
-
-  const showStatus = isTauri()
-  const connecting = showStatus && resolution === null
-  const serverMode = resolution?.mode ?? 'offline'
-  const label = connecting ? '연결 중...' : MODE_LABEL[serverMode] ?? serverMode
-  const dotColor = connecting
-    ? 'bg-warning-500 animate-pulse ring-4 ring-warning-500/20'
-    : (MODE_COLOR[serverMode] ?? 'bg-neutral-400')
 
   async function handleLogout() {
     await logout()
@@ -164,23 +138,6 @@ export function Header() {
                   </button>
                 </div>
               </div>
-            )}
-          </div>
-        )}
-
-        {/* 서버 상태 (Tauri 전용) */}
-        {showStatus && (
-          <div className="flex items-center gap-2 bg-neutral-50 border border-neutral-200/60 rounded-full px-2.5 py-1">
-            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor}`} />
-            <span className="text-[10px] text-neutral-600 font-semibold">{label}</span>
-            {serverMode === 'offline' && !connecting && (
-              <button 
-                onClick={reconnect} 
-                title={TIPS.server.reconnect} 
-                className="text-[10px] text-primary-500 hover:text-primary-600 flex items-center justify-center p-0.5 hover:bg-neutral-100 rounded"
-              >
-                <RefreshCw className="w-2.5 h-2.5 animate-spin-slow" />
-              </button>
             )}
           </div>
         )}

@@ -93,7 +93,7 @@ from argon2.exceptions import VerifyMismatchError, VerificationError, InvalidHas
 
 ### CORS — 개발 시에만 필요
 
-Vite dev server(`localhost:5173`) ↔ FastAPI(`localhost:8010`) 간 크로스오리진이라 `credentials: 'include'`와 서버 측 CORSMiddleware가 필요하다. 프로덕션(Tauri sidecar 또는 동일 origin 배포)에서는 불필요하다.
+Vite dev server(`localhost:5173`) ↔ FastAPI(`localhost:8010`) 간 크로스오리진이라 `credentials: 'include'`와 서버 측 CORSMiddleware가 필요하다. 프로덕션(동일 origin 배포)에서는 불필요하다.
 
 ### COM 작업 실행 계정
 
@@ -130,10 +130,6 @@ Task Scheduler로 서버를 띄울 때 실행 계정이 COM(PowerPoint) 오브�
 - **그래프 클러스터 필터** — minEdge 슬라이더는 있지만 곡군(예: 찬양/경배/봉헌) 단위 분류 표시는 없다. `lyrics_catalog`에 태그 컬럼을 추가하면 연결 가능.
 
 - **이력 내보내기** — 월별/년별 이력을 CSV나 엑셀로 내보내는 기능이 없다. 인도자가 보고서 작성 시 유용.
-
-### Tauri
-
-- **세션 보안** — 현재 Tauri webview 쿠키로 세션을 유지한다. 보안이 중요해지면 Tauri의 OS keychain(tauri-plugin-stronghold) 또는 secure storage로 이전 검토.
 
 ---
 
