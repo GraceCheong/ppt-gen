@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useAuthStore } from '../../store/authStore'
-import { checkIdAvailable, fetchChurches } from '../../api/auth'
+import { checkIdAvailable, kakaoLoginUrl } from '../../api/auth'
+import { useChurchChoice } from '../../hooks/useChurchChoice'
+import { ChurchPicker } from './ChurchPicker'
+import { KakaoButton } from './KakaoButton'
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
@@ -9,12 +12,8 @@ interface SignupFormProps {
 }
 
 export function SignupForm({ onSwitchToLogin }: SignupFormProps) {
-  const { signup, enterGuestMode } = useAuthStore()
-
-  const [churches, setChurches] = useState<string[]>([])
-  const [churchMode, setChurchMode] = useState<'select' | 'new'>('select')
-  const [church, setChurch] = useState('')
-  const [newChurch, setNewChurch] = useState('')
+  const { signup, enterGuestMode, kakaoEnabled } = useAuthStore()
+  const churchChoice = useChurchChoice()
 
   const [nickname, setNickname] = useState('')
   const [id, setId] = useState('')
@@ -25,17 +24,7 @@ export function SignupForm({ onSwitchToLogin }: SignupFormProps) {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
-  useEffect(() => {
-    fetchChurches().then(list => {
-      setChurches(list)
-      if (list.length > 0) setChurch(list[0])
-    }).catch(() => {
-      // 목록 로딩 실패 시 직접 입력 모드로 전환
-      setChurchMode('new')
-    })
-  }, [])
-
-  const effectiveChurch = churchMode === 'new' ? newChurch.trim() : church
+  const effectiveChurch = churchChoice.value
 
   async function handleCheckId() {
     const trimmed = id.trim()
@@ -103,54 +92,16 @@ export function SignupForm({ onSwitchToLogin }: SignupFormProps) {
           <p className="text-xs text-neutral-400 mt-1">교회 계정을 만들어 예배 찬양 PPT를 관리하세요</p>
         </div>
 
+        {kakaoEnabled && (
+          <div className="mb-6">
+            <KakaoButton label="카카오로 가입하기" onClick={() => { window.location.href = kakaoLoginUrl() }} />
+            <p className="text-[10px] text-neutral-400 mt-1.5 text-center">아이디·비밀번호 없이 카카오 계정으로 가입하고 로그인합니다.</p>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-4">
 
-          {/* 교회 선택 */}
-          <div>
-            <label className="block text-xs font-semibold text-neutral-600 mb-1.5">교회 *</label>
-
-            {churchMode === 'select' ? (
-              <>
-                <select
-                  value={church}
-                  onChange={e => setChurch(e.target.value)}
-                  className="w-full border border-neutral-200 rounded-lg px-3 py-2 text-sm outline-none bg-neutral-50/50 hover:bg-neutral-50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all duration-200"
-                >
-                  {churches.map(c => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={() => { setChurchMode('new'); setNewChurch('') }}
-                  className="text-[10px] text-primary-500 hover:text-primary-700 mt-1.5 underline cursor-pointer"
-                >
-                  목록에 없는 교회라면 직접 입력
-                </button>
-              </>
-            ) : (
-              <>
-                <input
-                  type="text"
-                  autoFocus
-                  value={newChurch}
-                  onChange={e => setNewChurch(e.target.value)}
-                  placeholder="예: 서울중앙"
-                  className="w-full border border-neutral-200 rounded-lg px-3 py-2 text-sm outline-none bg-neutral-50/50 hover:bg-neutral-50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all duration-200 placeholder:text-neutral-400"
-                />
-                <p className="text-[10px] text-neutral-400 mt-1">'교회'를 제외한 교회명만 입력해 주세요.</p>
-                {churches.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => { setChurchMode('select'); setNewChurch('') }}
-                    className="text-[10px] text-primary-500 hover:text-primary-700 mt-0.5 underline cursor-pointer"
-                  >
-                    기존 교회 목록에서 선택
-                  </button>
-                )}
-              </>
-            )}
-          </div>
+          <ChurchPicker choice={churchChoice} />
 
           <div>
             <label className="block text-xs font-semibold text-neutral-600 mb-1.5">닉네임 *</label>

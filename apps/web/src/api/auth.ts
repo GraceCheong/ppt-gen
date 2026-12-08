@@ -6,11 +6,18 @@ export interface UserInfo {
   nickname: string
   email?: string
   is_admin?: boolean
+  /** false면 카카오로 가입한 계정 — 비밀번호가 없어 카카오로만 로그인한다 */
+  has_password?: boolean
+  login_method?: 'password' | 'kakao'
+  kakao_linked?: boolean
+  kakao_nickname?: string
 }
 
 export interface MeResponse {
   mode: 'guest' | 'user'
   user: UserInfo | null
+  /** 서버에 카카오 앱 키가 설정돼 있으면 true */
+  kakao_enabled?: boolean
 }
 
 export interface AdminUserInfo {
@@ -98,4 +105,31 @@ export async function adminResetPassword(
     { method: 'POST', body: JSON.stringify(newPw ? { new_pw: newPw } : {}) },
   )
   return { tempPassword: res.temp_password }
+}
+
+// ── 카카오 ───────────────────────────────────────────────────────────────────
+
+/** 카카오 로그인 주소 — 페이지를 이 주소로 옮기면 서버가 카카오 동의 화면으로 보낸다.
+ *  연동된 회원은 로그인 후 next로, 연동된 회원이 없으면 카카오 가입 화면(/signup/kakao)으로 돌아온다. */
+export function kakaoLoginUrl(next = '/app'): string {
+  return `/auth/kakao/login?next=${encodeURIComponent(next)}`
+}
+
+/** 로그인한 회원에 카카오 연동 시작 — 돌려받은 카카오 동의 화면 주소로 이동한다 (끝나면 /me?kakao=...). */
+export async function startKakaoLink(): Promise<string> {
+  const res = await apiFetch<{ url: string }>('/auth/kakao/link', { method: 'POST' })
+  return res.url
+}
+
+export async function unlinkKakao(): Promise<void> {
+  await apiFetch('/auth/kakao/link', { method: 'DELETE' })
+}
+
+/** 카카오 가입 대기 정보 (카카오 닉네임) — 없거나 만료되면 404 */
+export async function fetchKakaoSignup(): Promise<{ nickname: string; has_email: boolean }> {
+  return apiFetch('/auth/kakao/signup')
+}
+
+export async function apiKakaoSignup(payload: { church: string; nickname: string }): Promise<void> {
+  await apiFetch('/auth/kakao/signup', { method: 'POST', body: JSON.stringify(payload) })
 }

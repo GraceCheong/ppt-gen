@@ -107,7 +107,7 @@ def create_app() -> FastAPI:
     from fastapi.middleware.cors import CORSMiddleware
     from slowapi import _rate_limit_exceeded_handler
     from slowapi.errors import RateLimitExceeded
-    from server.app.api import health, lyrics, history, exports, errors, jobs, templates, auth, graph, sheets, tags, dislikes
+    from server.app.api import health, lyrics, history, exports, errors, jobs, templates, auth, graph, sheets, tags, dislikes, kakao_auth
     from server.app.api.rate_limit import limiter
 
     app = FastAPI(title="PO,RR PPT Gen Server", lifespan=lifespan)
@@ -126,6 +126,7 @@ def create_app() -> FastAPI:
         )
 
     app.include_router(auth.router)
+    app.include_router(kakao_auth.router)
     app.include_router(health.router)
     app.include_router(lyrics.router)
     app.include_router(history.router)

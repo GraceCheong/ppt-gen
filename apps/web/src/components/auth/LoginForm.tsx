@@ -1,13 +1,27 @@
 import { useState } from 'react'
 import { useAuthStore } from '../../store/authStore'
+import { kakaoLoginUrl } from '../../api/auth'
 import { ForgotPasswordModal } from './ForgotPasswordModal'
+import { KakaoButton } from './KakaoButton'
+
+/** 카카오 로그인이 끝나지 못하고 돌아왔을 때 (/?kakao=...) */
+const KAKAO_NOTICES: Record<string, string> = {
+  expired: '카카오 로그인 시간이 지났습니다. 다시 시도해 주세요.',
+  cancelled: '카카오 로그인을 취소했습니다.',
+  error: '카카오 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+  disabled: '카카오 로그인이 아직 설정되지 않았습니다.',
+}
 
 interface LoginFormProps {
   onSwitchToSignup: () => void
+  /** 카카오 로그인 뒤 돌아갈 화면 */
+  nextPath: string
+  /** 카카오 로그인 결과 (?kakao=) */
+  kakaoNotice: string | null
 }
 
-export function LoginForm({ onSwitchToSignup }: LoginFormProps) {
-  const { login, enterGuestMode } = useAuthStore()
+export function LoginForm({ onSwitchToSignup, nextPath, kakaoNotice }: LoginFormProps) {
+  const { login, enterGuestMode, kakaoEnabled } = useAuthStore()
   const [id, setId] = useState('')
   const [pw, setPw] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -35,6 +49,12 @@ export function LoginForm({ onSwitchToSignup }: LoginFormProps) {
           <h1 className="text-2xl font-bold text-neutral-900 tracking-tight">PO,RR</h1>
           <p className="text-xs text-neutral-400 mt-1">예배 PPT 자동 생성 플랫폼</p>
         </div>
+
+        {kakaoNotice && KAKAO_NOTICES[kakaoNotice] && (
+          <p className="mb-4 text-xs text-warning-600 bg-warning-50 rounded-lg p-2.5 font-medium border border-warning-100">
+            {KAKAO_NOTICES[kakaoNotice]}
+          </p>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -91,6 +111,9 @@ export function LoginForm({ onSwitchToSignup }: LoginFormProps) {
         </div>
 
         <div className="space-y-3">
+          {kakaoEnabled && (
+            <KakaoButton label="카카오 로그인" onClick={() => { window.location.href = kakaoLoginUrl(nextPath) }} />
+          )}
           <button
             onClick={onSwitchToSignup}
             className="w-full border border-neutral-200 text-neutral-700 rounded-lg py-2 text-sm font-medium hover:bg-neutral-50 focus:bg-neutral-50 active:bg-neutral-100 transition-all duration-200 cursor-pointer"

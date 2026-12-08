@@ -336,6 +336,9 @@ def test_no_duplicate_indexes(db, monkeypatch):
     ("SELECT tag FROM song_tags WHERE song_key = ?", "sqlite_autoindex_song_tags_1"),
     ("SELECT song_key FROM song_aliases WHERE alias_key = ?", "sqlite_autoindex_song_aliases_1"),
     ("UPDATE song_aliases SET song_key = 'y' WHERE song_key = ?", "idx_song_aliases_song"),
+    ("SELECT user_id FROM user_kakao_links WHERE kakao_id = ?", "sqlite_autoindex_user_kakao_links_1"),
+    ("DELETE FROM user_kakao_links WHERE user_id = ?", "sqlite_autoindex_user_kakao_links_2"),
+    ("SELECT kakao_id FROM kakao_pending_signups WHERE token_hash = ?", "sqlite_autoindex_kakao_pending_signups_1"),
 ])
 def test_row_lookups_use_an_index(db, sql, index):
     with sqlite3.connect(db) as conn:

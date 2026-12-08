@@ -94,3 +94,11 @@ PUBLIC_BASE_URL: str = os.environ.get("PORR_PUBLIC_BASE_URL", "http://localhost:
 
 # 비밀번호 초기화 요청(관리자 승인 링크)의 유효 기간
 PASSWORD_RESET_TTL_HOURS: int = int(os.environ.get("PORR_PASSWORD_RESET_TTL_HOURS", "48"))
+
+# 카카오 로그인 — developers.kakao.com 앱의 REST API 키. 비어 있으면 카카오 로그인·연동이 꺼진다.
+KAKAO_REST_API_KEY: str = os.environ.get("PORR_KAKAO_REST_API_KEY", "").strip()
+# 카카오 앱 [보안]에서 Client Secret을 켰을 때만 넣는다.
+KAKAO_CLIENT_SECRET: str = os.environ.get("PORR_KAKAO_CLIENT_SECRET", "").strip()
+# 카카오 앱에 등록한 Redirect URI (예: https://porr.sccatempo.app/auth/kakao/callback).
+# 비어 있으면 요청 주소로 만든다 — 카카오에 등록한 값과 글자까지 같아야 한다.
+KAKAO_REDIRECT_URI: str = os.environ.get("PORR_KAKAO_REDIRECT_URI", "").strip()

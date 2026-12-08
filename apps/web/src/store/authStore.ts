@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { fetchMe, apiLogin, apiSignup, apiLogout, changePassword as apiChangePassword, updateEmail as apiUpdateEmail, type UserInfo } from '../api/auth'
+import { fetchMe, apiLogin, apiSignup, apiLogout, apiKakaoSignup, changePassword as apiChangePassword, updateEmail as apiUpdateEmail, type UserInfo } from '../api/auth'
 
 /**
  * loading: 세션 확인 중
@@ -12,7 +12,12 @@ type AuthMode = 'loading' | 'unauthenticated' | 'guest' | 'user'
 interface AuthState {
   mode: AuthMode
   user: UserInfo | null
+  /** 서버에 카카오 로그인이 설정돼 있으면 true (로그인·가입·내 정보의 카카오 버튼) */
+  kakaoEnabled: boolean
   checkSession: () => Promise<void>
+  /** 로그인 상태는 그대로 두고 회원 정보만 다시 받는다 (내 정보 — 카카오 연동 상태) */
+  refreshUser: () => Promise<void>
+  kakaoSignup: (payload: { church: string; nickname: string }) => Promise<void>
   login: (id: string, pw: string) => Promise<void>
   signup: (payload: { church: string; nickname: string; id: string; pw: string; email: string }) => Promise<void>
   logout: () => Promise<void>
@@ -24,18 +29,35 @@ interface AuthState {
 export const useAuthStore = create<AuthState>((set) => ({
   mode: 'loading',
   user: null,
+  kakaoEnabled: false,
 
   checkSession: async () => {
     try {
       const res = await fetchMe()
+      const kakaoEnabled = res.kakao_enabled ?? false
       if (res.mode === 'user' && res.user) {
-        set({ mode: 'user', user: res.user })
+        set({ mode: 'user', user: res.user, kakaoEnabled })
       } else {
-        set({ mode: 'unauthenticated', user: null })
+        set({ mode: 'unauthenticated', user: null, kakaoEnabled })
       }
     } catch {
       set({ mode: 'unauthenticated', user: null })
     }
+  },
+
+  refreshUser: async () => {
+    try {
+      const res = await fetchMe()
+      if (res.mode === 'user' && res.user) set({ user: res.user, kakaoEnabled: res.kakao_enabled ?? false })
+    } catch {
+      // 다음에 다시 받는다
+    }
+  },
+
+  kakaoSignup: async (payload) => {
+    await apiKakaoSignup(payload)
+    const res = await fetchMe()
+    if (res.mode === 'user' && res.user) set({ mode: 'user', user: res.user, kakaoEnabled: res.kakao_enabled ?? true })
   },
 
   login: async (id, pw) => {

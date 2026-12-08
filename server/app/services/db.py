@@ -77,6 +77,7 @@ def init_history_db() -> None:
         _migrate_create_churches_table(conn)
         _migrate_add_user_email(conn)
         _migrate_create_password_reset_requests(conn)
+        _migrate_create_kakao_tables(conn)
         _migrate_create_song_aliases(conn)
         _migrate_create_songs(conn)
         _migrate_create_song_tags(conn)
@@ -198,6 +199,43 @@ def _migrate_create_auth_tables(conn: sqlite3.Connection) -> None:
         )
         """
     )
+
+
+def _migrate_create_kakao_tables(conn: sqlite3.Connection) -> None:
+    """카카오 로그인 — 계정 연동(카카오 계정 하나 ↔ 회원 하나)과 카카오 가입 대기, 세션의 로그인 방법.
+
+    user_kakao_links: kakao_id(카카오 회원번호) PK, user_id UNIQUE.
+    kakao_pending_signups: 연동된 회원이 없는 카카오 계정으로 로그인했을 때 가입 화면까지 들고 가는 카카오 정보
+      (쿠키에는 무작위 토큰만, DB에는 그 해시만 둔다).
+    auth_sessions.login_method: 'password' / 'kakao' — 카카오 로그인 세션은 쓸 때마다 만료를 늘린다.
+    """
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS user_kakao_links (
+            kakao_id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+            kakao_nickname TEXT NOT NULL DEFAULT '',
+            linked_at TEXT NOT NULL,
+            last_login_at TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS kakao_pending_signups (
+            token_hash TEXT PRIMARY KEY,
+            kakao_id TEXT NOT NULL,
+            kakao_nickname TEXT NOT NULL DEFAULT '',
+            email TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL
+        )
+        """
+    )
+    try:
+        conn.execute("ALTER TABLE auth_sessions ADD COLUMN login_method TEXT NOT NULL DEFAULT 'password'")
+    except sqlite3.OperationalError:
+        pass  # 이미 존재
 
 
 def _migrate_create_song_usage_events(conn: sqlite3.Connection) -> None:

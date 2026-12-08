@@ -123,22 +123,37 @@ async def login(request: Request, response: Response):
 
 
 @router.get("/auth/me")
-def get_me(session: str | None = Cookie(default=None)):
-    """현재 로그인 상태를 반환한다."""
+def get_me(response: Response, session: str | None = Cookie(default=None)):
+    """현재 로그인 상태를 반환한다.
+
+    카카오로 로그인한 세션은 웹이 열릴 때마다(이 요청) 만료를 30일 뒤로 늘리고 쿠키도 다시 준다 —
+    자주 쓰는 사람은 다시 로그인하지 않아도 된다.
+    """
+    from server.app.services import kakao_auth_service
+
+    kakao_enabled = kakao_auth_service.is_enabled()
     if session:
         user = auth_service.get_session_user(session)
         if user:
+            if user["login_method"] == "kakao" and auth_service.renew_session(session):
+                _set_session_cookie(response, session)
+            link = kakao_auth_service.get_link(user["id"])
             return {
                 "mode": "user",
+                "kakao_enabled": kakao_enabled,
                 "user": {
                     "id": user["id"],
                     "church": user["church"],
                     "nickname": user["nickname"],
                     "email": user["email"],
                     "is_admin": auth_service.is_admin(user["id"]),
+                    "has_password": auth_service.has_password(user["id"]),
+                    "login_method": user["login_method"],
+                    "kakao_linked": link is not None,
+                    "kakao_nickname": link["kakao_nickname"] if link else "",
                 },
             }
-    return {"mode": "guest", "user": None}
+    return {"mode": "guest", "user": None, "kakao_enabled": kakao_enabled}
 
 
 @router.put("/auth/password")

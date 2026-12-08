@@ -8,6 +8,7 @@ import { useAuthStore } from './store/authStore'
 import { AppPage } from './pages/AppPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { AdminPage } from './pages/AdminPage'
+import { MyPage } from './pages/MyPage'
 import './index.css'
 
 // react-force-graph-2d가 크므로 관계도 페이지는 lazy load
@@ -22,7 +23,8 @@ const queryClient = new QueryClient({
 function RootLayout() {
   const { mode, user } = useAuthStore()
   const [emailPromptDismissed, setEmailPromptDismissed] = useState(false)
-  const needsEmail = mode === 'user' && !!user && !user.email && !emailPromptDismissed
+  // 이메일은 비밀번호 찾기용 — 비밀번호가 없는 카카오 가입 계정에는 묻지 않는다
+  const needsEmail = mode === 'user' && !!user && !user.email && user.has_password !== false && !emailPromptDismissed
 
   return (
     <div className="flex flex-col h-screen">
@@ -33,6 +35,12 @@ function RootLayout() {
       {needsEmail && <EmailPromptModal onDismiss={() => setEmailPromptDismissed(true)} />}
     </div>
   )
+}
+
+function MyRoute() {
+  const { mode } = useAuthStore()
+  if (mode !== 'user') return <Navigate to="/app" replace />
+  return <MyPage />
 }
 
 function AdminRoute() {
@@ -78,6 +86,7 @@ function App() {
                   </Suspense>
                 }
               />
+              <Route path="/me" element={<MyRoute />} />
               <Route path="/admin" element={<AdminRoute />} />
               <Route path="*" element={<Navigate to="/app" replace />} />
             </Route>

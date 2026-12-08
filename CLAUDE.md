@@ -23,7 +23,7 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 | 코어 로직 | `src/porr_core/` | repertoire, sequence, slide_estimator, schemas |
 | 서버 | `server/app/` | FastAPI, routers/services/jobs/workers/storage |
 | 웹앱 | `apps/web/src/` | React + Vite |
-| DB | `weekly_repertoire.db` (SQLite) | lyrics_catalog + weekly_repertoire + songs(곡 마스터) ← song_tags · song_aliases(합친 곡) + disliked_songs/disliked_song_votes 외 |
+| DB | `weekly_repertoire.db` (SQLite) | lyrics_catalog + weekly_repertoire + songs(곡 마스터) ← song_tags · song_aliases(합친 곡) + disliked_songs/disliked_song_votes + users ← user_kakao_links(카카오 연동) 외 |
 
 ---
 
@@ -124,6 +124,13 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 - 카드 / 목록 보기 전환 (목록은 작은 썸네일 한 줄, 재생하면 아래로 펼침) — 선택은 브라우저에 기억 (`porr.dislikes.view`)
 - 색은 다른 탭과 같은 primary/neutral 팔레트 (danger는 오류·삭제에만)
 
+**카카오 로그인 · 내 정보 (`/me`)**
+- 로그인·회원가입 화면의 카카오 버튼 → 카카오 동의 → `/auth/kakao/callback`: 연동된 회원이면 로그인, 없으면 카카오 가입 화면(`/signup/kakao` — 교회·닉네임만 입력)
+- 카카오로 가입한 회원: 아이디 `kakao_<카카오 회원번호>`, 비밀번호 없음(`password_hash=''` — 아이디·비밀번호 로그인은 늘 실패), 이메일은 카카오가 확인한 주소만 받고 이메일 등록 안내 창은 띄우지 않음
+- 내 정보(프로필 메뉴 → `/me`): 교회·닉네임·아이디·이메일(등록/변경), 비밀번호 변경, 카카오 연동/해제. 연동은 카카오 계정 하나 ↔ 회원 하나(`user_kakao_links`), 비밀번호 없는 회원은 해제 불가. 연동한 회원은 아이디·비밀번호 로그인도 그대로 된다
+- 카카오로 로그인한 세션(`auth_sessions.login_method='kakao'`)은 웹이 열릴 때(`/auth/me`)마다 만료를 30일 뒤로 늘리고 쿠키도 다시 준다
+- 설정(`.env`): `PORR_KAKAO_REST_API_KEY`(비어 있으면 카카오 버튼이 안 보임), `PORR_KAKAO_REDIRECT_URI`(카카오 앱에 등록한 주소와 글자까지 같게), 카카오 앱에서 Client Secret을 켰으면 `PORR_KAKAO_CLIENT_SECRET`
+
 ---
 
 ## 현재 활성 서버 API
@@ -158,6 +165,18 @@ DELETE /api/dislikes/{id}/vote               # 싫어요 취소
 DELETE /api/dislikes/{id}                    # 삭제 — 등록자·관리자
 ```
 
+### 인증 (`/auth` — Caddy가 서버로 보냄, 회원가입·로그인·비밀번호는 `server/app/api/auth.py`)
+
+```
+GET    /auth/me                              # 로그인 상태 + kakao_enabled · has_password · kakao_linked (카카오 세션은 30일 연장)
+GET    /auth/kakao/login?next=               # 카카오 동의 화면으로 → 로그인 또는 카카오 가입
+GET    /auth/kakao/callback                  # 카카오 Redirect URI
+GET    /auth/kakao/signup                    # 카카오 가입 대기 정보 (카카오 닉네임)
+POST   /auth/kakao/signup                    # {church, nickname} → 비밀번호 없는 회원 + 연동 + 로그인
+POST   /auth/kakao/link                      # 내 정보에서 연동 시작 → {url} — 로그인 필요
+DELETE /auth/kakao/link                      # 연동 해제 — 비밀번호 있는 회원만
+```
+
 ### Legacy (예전 데스크톱 앱용 — 설치된 앱 호환을 위해 유지)
 
 ```
@@ -184,8 +203,10 @@ api/
   templates.ts     fetchTemplates
   tags.ts          fetchAllTags, fetchSongTags, patchSongTags (add/remove delta)
   dislikes.ts      fetchDislikes, createDislike, setDislikeVote, deleteDislike
+  auth.ts          fetchMe, 로그인·가입, kakaoLoginUrl, startKakaoLink, unlinkKakao, apiKakaoSignup
 
 components/
+  auth/            AuthGate, LoginForm, SignupForm, KakaoSignupForm, KakaoButton, ChurchPicker, 비밀번호·이메일 모달
   deck/            DeckPanel, TemplateSelect, TemplatePreview, Checklist, JobProgressDialog
   editor/          LyricsEditor, SequenceInput
   history/         CalendarView (달력 + 토요일 상세패널 + RolesEditModal)
@@ -196,6 +217,7 @@ components/
 
 hooks/
   useDebouncedValue.ts
+  useChurchChoice.ts  가입 화면 교회 고르기 (목록 / 직접 입력)
 
 lib/
   youtube.ts       YouTube URL 파서(서버와 같은 규칙), 썸네일·임베드 URL
@@ -208,9 +230,11 @@ pages/
   DrivePage.tsx    악보
   AdminPage.tsx    관리자 (사용자·비밀번호)
   DislikePage.tsx  이 노래 싫어요 (랭킹 + 임베드 + 링크 추가, 카드/목록 보기)
+  MyPage.tsx       내 정보 (계정, 비밀번호, 카카오 연동)
 
 store/
   projectStore.ts  Zustand (songs, selectedSongId, templateId, settings)
+  authStore.ts     Zustand (로그인 상태, kakaoEnabled, refreshUser)
 
 types/
   lyrics.ts, jobs.ts, project.ts
@@ -238,7 +262,9 @@ types/
 | 곡 마스터 | 곡 하위 데이터는 `songs(song_key)`를 외래키로 참조, 곡 등록은 `ensure_song()` (ON CONFLICT DO NOTHING) | 악보·레파토리·태그가 같은 곡 키를 공유. 태그 편집이 악보·레파토리 곡 이름을 바꾸지 않음 |
 | 곡 합치기 | `song_aliases`에 옛 이름 → 합친 곡을 저장(외래키 없음), 쓰기·조회가 별칭을 따라간다 | 악보 이름은 서버 시작·Drive 동기화 때마다 다시 연결되므로, 합친 결과가 유지되려면 결정을 따로 저장해야 함. 외래키가 없어야 곡이 지워지거나 다시 만들어져도 결정이 남음 |
 | 곡 검색 | 웹 검색은 `search_songs`(가사 DB + songs), Legacy `/lyrics/search`는 그대로 | 가사·레파토리 없는 곡도 찾게. 예전 데스크톱 앱이 받는 응답 형식은 유지 |
-| SQLite 외래키 | 외래키를 쓰는 서비스의 연결에서 `PRAGMA foreign_keys = ON` (현재 `song_tag_service`) | SQLite는 연결마다 꺼져 있음. 켜지 않은 연결로 들어간 고아 태그는 서버 시작 시 부모 곡을 만들어 보정 |
+| SQLite 외래키 | 외래키를 쓰는 서비스의 연결에서 `PRAGMA foreign_keys = ON` (현재 `song_tag_service`, `kakao_auth_service`) | SQLite는 연결마다 꺼져 있음. 켜지 않은 연결로 들어간 고아 태그는 서버 시작 시 부모 곡을 만들어 보정 |
+| 카카오 로그인 | 인가 코드 방식, state는 무작위 값을 httponly 쿠키(`/auth/kakao` 경로, 10분)에도 넣어 콜백에서 비교, 연동 시작은 로그인 회원의 POST + state에 그 회원 아이디. 카카오 토큰은 저장하지 않고 회원번호만 연동에 쓴다. 가입 대기는 쿠키에 무작위 토큰, DB엔 해시만(30분) | 다른 사람의 인가 코드를 끼워 넣는 로그인·연동(CSRF) 방지. 토큰을 두지 않아 유출될 것이 없음 |
+| 카카오 세션 유지 | 카카오 로그인 세션만 `/auth/me`에서 만료 연장 + 쿠키 재발급 (비밀번호 세션은 예전대로 30일) | 웹은 열릴 때마다 `/auth/me`를 부르므로 따로 갱신 요청이 필요 없음 |
 | 인덱스 | PK와 같은 열의 인덱스는 만들지 않고, 행 단위 조회 열에는 인덱스 (`_migrate_tune_indexes`, `test_db_migration.py`가 검사) | 중복 인덱스는 쓰기만 느리게 하고, 인덱스 없는 조회는 매번 전체 스캔 |
 
 ---

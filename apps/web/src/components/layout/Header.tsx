@@ -1,6 +1,6 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
-import { Presentation, Calendar, TrendingUp, LogOut, UserCircle, Building2, User, Music, KeyRound, ShieldCheck, ThumbsDown } from 'lucide-react'
+import { Presentation, Calendar, TrendingUp, LogOut, UserCircle, Building2, User, Music, KeyRound, ShieldCheck, ThumbsDown, UserCog } from 'lucide-react'
 import { useState, useRef, useEffect } from 'react'
 import { ChangePasswordModal } from '../auth/ChangePasswordModal'
 
@@ -114,12 +114,22 @@ export function Header() {
                 </div>
                 <div className="p-1.5">
                   <button
-                    onClick={() => { setShowChangePassword(true); setProfileOpen(false) }}
+                    onClick={() => { setProfileOpen(false); navigate('/me') }}
                     className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 rounded-xl transition-colors cursor-pointer"
                   >
-                    <KeyRound className="w-3.5 h-3.5" />
-                    <span>비밀번호 변경</span>
+                    <UserCog className="w-3.5 h-3.5" />
+                    <span>내 정보</span>
                   </button>
+                  {/* 카카오로 가입한 계정은 비밀번호가 없다 */}
+                  {user.has_password !== false && (
+                    <button
+                      onClick={() => { setShowChangePassword(true); setProfileOpen(false) }}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 rounded-xl transition-colors cursor-pointer"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      <span>비밀번호 변경</span>
+                    </button>
+                  )}
                   {user.is_admin && (
                     <button
                       onClick={() => { setProfileOpen(false); navigate('/admin') }}

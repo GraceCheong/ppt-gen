@@ -36,17 +36,20 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def create_session(user_id: str) -> str:
-    """새 세션 토큰을 발급하고 DB에 hash를 저장한다. raw token 반환."""
+def create_session(user_id: str, login_method: str = "password") -> str:
+    """새 세션 토큰을 발급하고 DB에 hash를 저장한다. raw token 반환.
+
+    login_method: 'password' / 'kakao' — 카카오 로그인 세션은 쓸 때마다 만료를 늘린다 (renew_session).
+    """
     token = secrets.token_urlsafe(32)
     token_hash = _hash_token(token)
     now = datetime.now(timezone.utc)
     expires = now + timedelta(days=SESSION_TTL_DAYS)
     with sqlite3.connect(history_db_path()) as conn:
         conn.execute(
-            "INSERT INTO auth_sessions (token_hash, user_id, created_at, expires_at) "
-            "VALUES (?, ?, ?, ?)",
-            (token_hash, user_id, now.isoformat(), expires.isoformat()),
+            "INSERT INTO auth_sessions (token_hash, user_id, created_at, expires_at, login_method) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (token_hash, user_id, now.isoformat(), expires.isoformat(), login_method),
         )
         conn.commit()
     return token
@@ -62,7 +65,7 @@ def get_session_user(token: str) -> Optional[dict]:
         conn.row_factory = sqlite3.Row
         row = conn.execute(
             """
-            SELECT u.id, u.church, u.nickname, u.email
+            SELECT u.id, u.church, u.nickname, u.email, s.login_method
             FROM auth_sessions s
             JOIN users u ON s.user_id = u.id
             WHERE s.token_hash = ? AND s.expires_at > ?
@@ -76,6 +79,20 @@ def get_session_user(token: str) -> Optional[dict]:
             )
             conn.commit()
     return dict(row) if row else None
+
+
+def renew_session(token: str) -> bool:
+    """유효한 세션의 만료를 지금부터 SESSION_TTL_DAYS 뒤로 늘린다. 늘렸으면 True."""
+    if not token:
+        return False
+    now = datetime.now(timezone.utc)
+    with sqlite3.connect(history_db_path()) as conn:
+        cur = conn.execute(
+            "UPDATE auth_sessions SET expires_at = ? WHERE token_hash = ? AND expires_at > ?",
+            ((now + timedelta(days=SESSION_TTL_DAYS)).isoformat(), _hash_token(token), now.isoformat()),
+        )
+        conn.commit()
+    return cur.rowcount > 0
 
 
 def delete_session(token: str) -> None:
@@ -136,6 +153,11 @@ def create_user(user_id: str, church: str, nickname: str, password: str, email: 
             (user_id, church.strip(), nickname.strip(), pw_hash, email.strip(), now, now),
         )
         conn.commit()
+
+
+def has_password(user_id: str) -> bool:
+    user = get_user(user_id)
+    return bool(user and user["password_hash"])
 
 
 def set_email(user_id: str, email: str) -> None:
