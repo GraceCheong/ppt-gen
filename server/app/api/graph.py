@@ -1,38 +1,67 @@
-"""그래프 데이터 API — 교회별 lastUsed 포함."""
+"""그래프 데이터 API — 곡 사용 기록(song_usage_events) 기반, 교회별 lastUsed 포함.
+
+곡은 song_key로 묶고 이름은 곡 마스터(songs)의 제목을 쓴다 — '거룩 영원히'와 '거룩영원히'는 한 노드다.
+"""
 from __future__ import annotations
 
 import datetime
+import sqlite3
 import time
 
 from fastapi import APIRouter, Depends
 
 from server.app.api.deps import get_optional_auth_context
 from server.app.models.auth import AuthContext
-from server.app.services.history_service import list_all_weekly_repertoire
+# 모듈 참조로 호출해야 테스트에서 db.history_db_path 하나만 바꿔도 반영된다.
+from server.app.services import db as _db
 
 router = APIRouter()
 
 _KST = datetime.timezone(datetime.timedelta(hours=9))
+_YEAR_FROM = 2020
 
-# 이력 목록 TTL 캐시 — 이력이 바뀌어도 최대 5분 후 자동 반영
-_HISTORY_CACHE_TTL = 300
-_history_cache: tuple[float, list] | None = None  # (monotonic_ts, history_list)
+# 사용 기록 TTL 캐시 — 이력이 바뀌면 invalidate_graph_cache()로 바로, 아니어도 최대 5분 후 반영
+_USAGE_CACHE_TTL = 300
+_usage_cache: tuple[float, list] | None = None  # (monotonic_ts, weeks)
 
 
-def _get_history() -> list:
-    global _history_cache
+def _load_usage(year_from: int = _YEAR_FROM) -> list[dict]:
+    """주(교회·날짜)별 사용 곡 — [{church, week_end_date, songs: [(song_key, 제목), …]}], 최근 주부터."""
+    min_date = datetime.date(year_from, 1, 1).isoformat()
+    with sqlite3.connect(_db.history_db_path()) as conn:
+        rows = conn.execute(
+            """
+            SELECT e.church, e.week_end_date, e.song_key, COALESCE(s.display_title, e.title)
+            FROM song_usage_events e
+            LEFT JOIN songs s ON s.song_key = e.song_key
+            WHERE e.week_end_date >= ?
+            ORDER BY e.week_end_date DESC, e.church, e.id
+            """,
+            (min_date,),
+        ).fetchall()
+    weeks: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    for church, week_end_date, song_key, title in rows:
+        weeks.setdefault((church, week_end_date), []).append((song_key, title))
+    return [
+        {"church": church, "week_end_date": week_end_date, "songs": songs}
+        for (church, week_end_date), songs in weeks.items()
+    ]
+
+
+def _get_usage() -> list:
+    global _usage_cache
     now = time.monotonic()
-    if _history_cache and now - _history_cache[0] < _HISTORY_CACHE_TTL:
-        return _history_cache[1]
-    data = list_all_weekly_repertoire(year_from=2020)
-    _history_cache = (now, data)
+    if _usage_cache and now - _usage_cache[0] < _USAGE_CACHE_TTL:
+        return _usage_cache[1]
+    data = _load_usage()
+    _usage_cache = (now, data)
     return data
 
 
 def invalidate_graph_cache() -> None:
     """이력 변경 시 그래프 캐시를 즉시 무효화한다."""
-    global _history_cache
-    _history_cache = None
+    global _usage_cache
+    _usage_cache = None
 
 
 def _today_kst() -> datetime.date:
@@ -51,42 +80,43 @@ def _d_label(date_str: str) -> str:
 @router.get("/api/graph")
 def get_graph(auth: AuthContext = Depends(get_optional_auth_context)):
     """
-    전체 이력 기반으로 노드/엣지를 계산하고,
+    전체 교회의 곡 사용 기록으로 노드(곡)·엣지(같은 주에 함께 부른 곡)를 계산하고,
     로그인 사용자는 교회 기준 마지막 사용일을 포함해 반환한다.
+    노드 weight = 사용한 주 수 (한 주에 같은 곡을 두 번 불러도 한 번).
     """
-    history = _get_history()
+    weeks = _get_usage()
 
+    titles: dict[str, str] = {}             # song_key → 곡 제목 (노드 id)
     node_weight: dict[str, int] = {}
     edge_weight: dict[tuple[str, str], int] = {}
-    global_last_used: dict[str, str] = {}   # title → 최근 week_end_date (전체)
-    church_last_used: dict[str, str] = {}   # title → 최근 week_end_date (해당 교회)
+    church_last_used: dict[str, str] = {}   # song_key → 최근 week_end_date (해당 교회)
 
     user_church = auth.church if auth.mode == "user" else None
 
-    for item in history:
-        titles = [e["title"] for e in item["sequence_entries"] if e.get("title")]
-        date_str = item["week_end_date"]
-        item_church = item.get("church", "")
+    for week in weeks:
+        date_str = week["week_end_date"]
+        keys: list[str] = []
+        for song_key, title in week["songs"]:
+            titles.setdefault(song_key, title)
+            if song_key not in keys:
+                keys.append(song_key)
 
-        for t in titles:
-            node_weight[t] = node_weight.get(t, 0) + 1
-            prev = global_last_used.get(t)
-            if not prev or date_str > prev:
-                global_last_used[t] = date_str
-            if user_church and item_church == user_church:
-                prev_c = church_last_used.get(t)
-                if not prev_c or date_str > prev_c:
-                    church_last_used[t] = date_str
+        for key in keys:
+            node_weight[key] = node_weight.get(key, 0) + 1
+            if user_church and week["church"] == user_church:
+                prev = church_last_used.get(key)
+                if not prev or date_str > prev:
+                    church_last_used[key] = date_str
 
-        for i in range(len(titles)):
-            for j in range(i + 1, len(titles)):
-                key = tuple(sorted([titles[i], titles[j]]))
-                edge_weight[key] = edge_weight.get(key, 0) + 1
+        for i in range(len(keys)):
+            for j in range(i + 1, len(keys)):
+                pair = tuple(sorted((titles[keys[i]], titles[keys[j]])))
+                edge_weight[pair] = edge_weight.get(pair, 0) + 1
 
     nodes = []
-    for title, weight in node_weight.items():
+    for key, weight in node_weight.items():
         if user_church:
-            last_date = church_last_used.get(title)
+            last_date = church_last_used.get(key)
             if last_date:
                 last_used = {
                     "visible": True,
@@ -98,7 +128,7 @@ def get_graph(auth: AuthContext = Depends(get_optional_auth_context)):
         else:
             last_used = {"visible": False, "date": None, "dLabel": None}
 
-        nodes.append({"id": title, "weight": weight, "lastUsed": last_used})
+        nodes.append({"id": titles[key], "weight": weight, "lastUsed": last_used})
 
     edges = [
         {"source": a, "target": b, "weight": w}

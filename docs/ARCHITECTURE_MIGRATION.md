@@ -175,10 +175,14 @@ DELETE /api/dislikes/{id}                               ← 삭제 (등록자·�
 
 **신규 테이블:**
 - `password_reset_requests` — token_hash(PK), user_id, status(pending/approved/rejected/expired), requested_at, decided_at, expires_at
-- `songs` — 곡 마스터. song_key(PK, `normalize_song_key`), display_title, source(sheet/repertoire/tag), created_at, updated_at
-  - 서버 시작 시 레파토리(최근 주 표기 우선)·활성 악보 곡명으로 백필
-  - 이후 이력 저장·악보 업로드/이름 변경·Drive 등록 시 `song_service.ensure_song()` — 이미 있는 곡 이름은 바꾸지 않음
-  - `song_usage_events.song_key`도 같은 키 규칙으로 맞춤
+- `songs` — 곡 마스터. song_key(PK, `normalize_song_key`: NFC → 한국어 제목 → 소문자, 띄어쓰기·밑줄 제거), display_title, source(sheet/repertoire/lyrics/tag), created_at, updated_at
+  - 서버 시작 시 레파토리·활성 악보 곡명으로 백필. 이후 이력 저장·악보 업로드/이름 변경·Drive 등록·가사 저장 시 `song_service.ensure_song()`
+  - 곡 이름 = 레파토리에서 가장 많이 쓴 표기 → 띄어쓰기가 많은 표기 → 최근 표기 (`refresh_song_titles`, 시작 시 + 이력 저장 시)
+  - `song_usage_events.song_key`도 같은 키 규칙. 그래프(`/api/graph`)가 이 표를 읽는다
+- `sheet_files.song_key`, `lyrics_catalog.song_key` — songs 연결 (ON UPDATE CASCADE, ON DELETE SET NULL, 인덱스 `idx_<table>_song_key`). 곡 제목은 songs에서 (`song_title`)
+  - 악보 → 곡 이름: `sheet_song_title()` — 악보 이름에서 '리드시트'·'피아노'·'반주용'·'Intro' 꼬리, '_C' 조성 표기, 밑줄 제거
+  - 가사 → 곡 제목: songs 제목의 한국어 파트 (`lyrics_song_title`). `/api/lyrics/by-title`은 띄어쓰기만 다른 제목도 같은 곡 가사로 찾는다
+- 서버 시작 시 `_migrate_link_songs()`: 같은 키가 된 곡 합치기(`merge_duplicate_songs`, 태그·사용 기록·연결 이동) → 악보·가사 연결(악보 이름 꼬리로 잘못 생긴 sheet 곡은 정리) → `resync_usage_events`(이력과 다른 주만 다시 만듦) → 곡 이름 갱신
 - `song_tags` — songs의 하위 테이블. song_key → `songs(song_key)` ON UPDATE/DELETE CASCADE, (song_key, tag COLLATE NOCASE) PK, created_by, created_at. 인덱스 `idx_song_tags_tag`
   - 곡 이름은 songs에만 둔다. 초기 구조(태그 행마다 display_title, 외래키 없음)는 등록 순서(rowid)를 보존하며 재구성
   - 외래키 검사를 켜지 않은 연결에서 들어간 고아 태그는 서버 시작 시 부모 곡(source='tag')을 만들어 보정

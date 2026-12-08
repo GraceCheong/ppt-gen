@@ -16,6 +16,7 @@ import {
 } from '../api/sheets'
 import { getServerUrl } from '../api/serverConfig'
 import type { SheetFile, SheetFolder, SyncStatus } from '../api/sheets'
+import { sheetSongKey } from '../api/sheets'
 import { UploadModal, BASE_NOTES, uiToKeyFields, formatKey } from '../components/sheets/UploadModal'
 import { PreviewModal } from '../components/sheets/PreviewModal'
 
@@ -349,8 +350,8 @@ export function DrivePage() {
   }
 
   function openPreview(file: SheetFile, allGroupFiles?: SheetFile[]) {
-    // 같은 곡(song_title_key) 전체를 키→페이지→버전 순으로 정렬
-    const all = (allGroupFiles ?? files.filter(f => f.song_title_key === file.song_title_key))
+    // 같은 곡 전체를 키→페이지→버전 순으로 정렬
+    const all = (allGroupFiles ?? files.filter(f => sheetSongKey(f) === sheetSongKey(file)))
       .slice()
       .sort((a, b) => {
         const ka = (a.key_root ?? '').toLowerCase()
@@ -428,12 +429,12 @@ export function DrivePage() {
 
   const sortedFiles = useMemo(() => sortFiles(files, sortKey, sortDir), [files, sortKey, sortDir])
 
-  // song_title_key 기준 그룹핑 → 그 안에서 normalized_title+key+page 기준 서브그룹
+  // 곡(songs) 기준 그룹핑 → 그 안에서 normalized_title+key+page 기준 서브그룹
   const groupedFiles = useMemo(() => {
     const order: string[] = []
     const map = new Map<string, SheetFile[]>()
     for (const f of sortedFiles) {
-      const k = f.song_title_key
+      const k = sheetSongKey(f)
       if (!map.has(k)) { map.set(k, []); order.push(k) }
       map.get(k)!.push(f)
     }
@@ -813,7 +814,7 @@ export function DrivePage() {
                           <div className="flex items-center gap-2 min-w-0">
                             <FileText className="w-4 h-4 text-neutral-400 shrink-0 group-hover:text-primary-400" />
                             <span className="text-neutral-800 font-semibold truncate">
-                              {rep.display_title.replace(/ (피아노|보컬|드럼|단선|Intro|반주용|피아노\+보컬|보컬\+피아노|피아노\+드럼).*/i, '').trim() || rep.display_title}
+                              {rep.song_title || rep.display_title.replace(/ (피아노|보컬|드럼|단선|Intro|반주용|피아노\+보컬|보컬\+피아노|피아노\+드럼).*/i, '').trim() || rep.display_title}
                             </span>
                           </div>
                           {rep.subtitle && <span className="text-neutral-400 font-normal text-[11px] sm:text-xs truncate pl-6 sm:pl-0">{rep.subtitle}</span>}
@@ -993,7 +994,7 @@ export function DrivePage() {
                   </div>
                   {/* 정보 */}
                   <div className="p-3 flex flex-col gap-1.5 flex-1">
-                    <p className="text-xs font-semibold text-neutral-800 leading-snug line-clamp-2">{rep.display_title}</p>
+                    <p className="text-xs font-semibold text-neutral-800 leading-snug line-clamp-2">{(subGroups.length > 1 && rep.song_title) || rep.display_title}</p>
                     {rep.subtitle && (
                       <p className="text-[10px] text-neutral-400 leading-snug line-clamp-1">{rep.subtitle}</p>
                     )}

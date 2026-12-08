@@ -46,21 +46,20 @@ def test_d_label_invalid_returns_empty():
 def test_invalidate_clears_cache():
     from server.app.api import graph as graph_mod
     # 캐시를 임의로 채운 뒤 무효화
-    graph_mod._history_cache = (0.0, [{"dummy": True}])
+    graph_mod._usage_cache = (0.0, [{"dummy": True}])
     graph_mod.invalidate_graph_cache()
-    assert graph_mod._history_cache is None
+    assert graph_mod._usage_cache is None
 
 
 def test_cache_is_used_on_second_call(tmp_path, monkeypatch):
     """두 번째 호출에서 DB 쿼리 없이 캐시를 사용한다."""
     import server.app.services.db as db_mod
-    import server.app.services.history_service as hist_svc
     from server.app.api import graph as graph_mod
 
     graph_mod.invalidate_graph_cache()
 
     call_count = {"n": 0}
-    original = hist_svc.list_all_weekly_repertoire
+    original = graph_mod._load_usage
 
     def counting_fn(*a, **kw):
         call_count["n"] += 1
@@ -70,79 +69,85 @@ def test_cache_is_used_on_second_call(tmp_path, monkeypatch):
     monkeypatch.setattr(db_mod, "history_db_path", lambda: path)
     db_mod.init_history_db()
 
-    monkeypatch.setattr(graph_mod, "list_all_weekly_repertoire", counting_fn)
+    monkeypatch.setattr(graph_mod, "_load_usage", counting_fn)
 
-    graph_mod._get_history()
-    graph_mod._get_history()
+    graph_mod._get_usage()
+    graph_mod._get_usage()
 
     assert call_count["n"] == 1  # DB는 한 번만 조회
+    graph_mod.invalidate_graph_cache()
 
 
 def test_cache_expires_after_ttl(monkeypatch):
     """TTL이 지나면 DB를 다시 조회한다."""
-    import time
     from server.app.api import graph as graph_mod
 
     graph_mod.invalidate_graph_cache()
 
     call_count = {"n": 0}
 
-    def fake_list(*a, **kw):
+    def fake_load(*a, **kw):
         call_count["n"] += 1
         return []
 
-    monkeypatch.setattr(graph_mod, "list_all_weekly_repertoire", fake_list)
+    monkeypatch.setattr(graph_mod, "_load_usage", fake_load)
 
-    graph_mod._get_history()
+    graph_mod._get_usage()
     assert call_count["n"] == 1
 
     # TTL이 이미 지난 것처럼 타임스탬프를 조작
-    ts, data = graph_mod._history_cache
-    graph_mod._history_cache = (ts - graph_mod._HISTORY_CACHE_TTL - 1, data)
+    ts, data = graph_mod._usage_cache
+    graph_mod._usage_cache = (ts - graph_mod._USAGE_CACHE_TTL - 1, data)
 
-    graph_mod._get_history()
+    graph_mod._get_usage()
     assert call_count["n"] == 2
+    graph_mod.invalidate_graph_cache()
 
 
 # ── 그래프 계산 ───────────────────────────────────────────────────────────────
 
-def _make_history(*song_lists: list[str], church: str = "테스트교회", base_date: str = "2025-01-04") -> list[dict]:
-    """테스트용 이력 데이터 생성."""
+def _make_usage(*song_lists: list[str], church: str = "테스트교회", base_date: str = "2025-01-04") -> list[dict]:
+    """테스트용 사용 기록 (_load_usage 결과 형식)."""
     from datetime import date, timedelta
+    from server.app.services.song_service import normalize_song_key
     result = []
     d = date.fromisoformat(base_date)
     for songs in song_lists:
         result.append({
             "church": church,
             "week_end_date": d.isoformat(),
-            "sequence_entries": [{"title": s, "sequence": "I-V-C"} for s in songs],
+            "songs": [(normalize_song_key(s), s) for s in songs],
         })
         d += timedelta(weeks=1)
     return result
 
 
-def test_node_weight_counts_appearances():
+def _graph(usage, auth=None):
     from server.app.api import graph as graph_mod
-    history = _make_history(["곡A", "곡B"], ["곡A"])
-    graph_mod._history_cache = (float("inf"), history)
-
     from server.app.models.auth import AuthContext
-    auth = AuthContext(mode="guest")
-    result = graph_mod.get_graph(auth)
+    graph_mod._usage_cache = (float("inf"), usage)
+    try:
+        return graph_mod.get_graph(auth or AuthContext(mode="guest"))
+    finally:
+        graph_mod.invalidate_graph_cache()
 
+
+def test_node_weight_counts_appearances():
+    result = _graph(_make_usage(["곡A", "곡B"], ["곡A"]))
     weights = {n["id"]: n["weight"] for n in result["nodes"]}
     assert weights["곡A"] == 2
     assert weights["곡B"] == 1
 
 
+def test_same_song_twice_in_a_week_counts_once():
+    result = _graph(_make_usage(["곡A", "곡B", "곡A"]))
+    weights = {n["id"]: n["weight"] for n in result["nodes"]}
+    assert weights == {"곡A": 1, "곡B": 1}
+    assert all(e["source"] != e["target"] for e in result["edges"])
+
+
 def test_edge_between_cooccurring_songs():
-    from server.app.api import graph as graph_mod
-    history = _make_history(["곡A", "곡B", "곡C"], ["곡A", "곡B"])
-    graph_mod._history_cache = (float("inf"), history)
-
-    from server.app.models.auth import AuthContext
-    result = graph_mod.get_graph(AuthContext(mode="guest"))
-
+    result = _graph(_make_usage(["곡A", "곡B", "곡C"], ["곡A", "곡B"]))
     edge_map = {(e["source"], e["target"]): e["weight"] for e in result["edges"]}
     # 곡A-곡B는 2번 같이 등장
     key = tuple(sorted(["곡A", "곡B"]))
@@ -150,26 +155,15 @@ def test_edge_between_cooccurring_songs():
 
 
 def test_guest_last_used_not_visible():
-    from server.app.api import graph as graph_mod
-    history = _make_history(["곡A"])
-    graph_mod._history_cache = (float("inf"), history)
-
-    from server.app.models.auth import AuthContext
-    result = graph_mod.get_graph(AuthContext(mode="guest"))
-
+    result = _graph(_make_usage(["곡A"]))
     node = next(n for n in result["nodes"] if n["id"] == "곡A")
     assert node["lastUsed"]["visible"] is False
 
 
 def test_user_last_used_visible_for_own_church():
-    from server.app.api import graph as graph_mod
-    history = _make_history(["곡A"], church="내교회")
-    graph_mod._history_cache = (float("inf"), history)
-
     from server.app.models.auth import AuthContext
     auth = AuthContext(mode="user", user_id="u1", church="내교회", nickname="닉")
-    result = graph_mod.get_graph(auth)
-
+    result = _graph(_make_usage(["곡A"], church="내교회"), auth)
     node = next(n for n in result["nodes"] if n["id"] == "곡A")
     assert node["lastUsed"]["visible"] is True
     assert node["lastUsed"]["date"] is not None
@@ -177,14 +171,45 @@ def test_user_last_used_visible_for_own_church():
 
 def test_user_last_used_none_for_other_church():
     """내 교회에서 사용하지 않은 곡은 date=None."""
-    from server.app.api import graph as graph_mod
-    history = _make_history(["곡A"], church="다른교회")
-    graph_mod._history_cache = (float("inf"), history)
-
     from server.app.models.auth import AuthContext
     auth = AuthContext(mode="user", user_id="u1", church="내교회", nickname="닉")
-    result = graph_mod.get_graph(auth)
-
+    result = _graph(_make_usage(["곡A"], church="다른교회"), auth)
     node = next(n for n in result["nodes"] if n["id"] == "곡A")
     assert node["lastUsed"]["visible"] is True
     assert node["lastUsed"]["date"] is None
+
+
+def test_graph_reads_usage_events_and_song_titles(tmp_path, monkeypatch):
+    """이력 → song_usage_events → 그래프. 띄어쓰기만 다른 곡은 한 노드, 이름은 songs 제목."""
+    import json
+    import sqlite3
+    import server.app.services.db as db_mod
+    from server.app.api import graph as graph_mod
+    from server.app.models.auth import AuthContext
+
+    path = str(tmp_path / "graph.db")
+    monkeypatch.setattr(db_mod, "history_db_path", lambda: path)
+    db_mod.init_history_db()
+    with sqlite3.connect(path) as conn:
+        for week, titles in (("2026-11-28", ["거룩 영원히", "Way Maker"]),
+                             ("2026-12-05", ["거룩영원히", "주님 말씀하시면"])):
+            entries = json.dumps([{"title": t, "sequence": ""} for t in titles], ensure_ascii=False)
+            conn.execute(
+                "INSERT INTO weekly_repertoire (church, week_end_date, week_start_date, updated_at_utc, "
+                "sequence_entries_json, lyrics_by_title_json) VALUES ('내교회', ?, ?, '', ?, '{}')",
+                (week, week, entries),
+            )
+        conn.commit()
+    db_mod.init_history_db()  # 시작 시 사용 기록을 이력과 맞춘다
+
+    graph_mod.invalidate_graph_cache()
+    auth = AuthContext(mode="user", user_id="u1", church="내교회", nickname="닉")
+    result = graph_mod.get_graph(auth)
+    graph_mod.invalidate_graph_cache()
+
+    nodes = {n["id"]: n for n in result["nodes"]}
+    assert set(nodes) == {"거룩 영원히", "Way Maker", "주님 말씀하시면"}
+    assert nodes["거룩 영원히"]["weight"] == 2
+    assert nodes["거룩 영원히"]["lastUsed"]["date"] == "2026-12-05"
+    edges = {(e["source"], e["target"]) for e in result["edges"]}
+    assert tuple(sorted(("거룩 영원히", "주님 말씀하시면"))) in edges

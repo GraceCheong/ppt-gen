@@ -7,7 +7,9 @@ import sqlite3
 
 from server.app.services.db import history_db_path
 from server.app.services.lyrics_service import normalize_sequence, normalize_lyrics_title
-from server.app.services.song_service import SOURCE_REPERTOIRE, ensure_song
+from server.app.services.song_service import (
+    SOURCE_LYRICS, SOURCE_REPERTOIRE, ensure_song, refresh_song_titles,
+)
 
 
 def week_end_saturday(source_date: datetime.date) -> datetime.date:
@@ -269,14 +271,16 @@ def index_lyrics_from_snapshot(
                 continue
             title_key = normalize_lyrics_title(display_title)
             sequence = normalize_sequence(sequence_map.get(display_title, ""))
+            song_key = ensure_song(conn, display_title, SOURCE_LYRICS, now) or None
             conn.execute(
                 """
                 INSERT INTO lyrics_catalog (
                     title_key, display_title, sequence, lyrics, source,
-                    created_at_utc, updated_at_utc
-                ) VALUES (?, ?, ?, ?, 'history', ?, ?)
+                    created_at_utc, updated_at_utc, song_key
+                ) VALUES (?, ?, ?, ?, 'history', ?, ?, ?)
                 ON CONFLICT(title_key) DO UPDATE SET
                     display_title = excluded.display_title,
+                    song_key = excluded.song_key,
                     sequence = CASE
                         WHEN excluded.sequence != '' THEN excluded.sequence
                         ELSE lyrics_catalog.sequence
@@ -288,7 +292,7 @@ def index_lyrics_from_snapshot(
                     END,
                     updated_at_utc = excluded.updated_at_utc
                 """,
-                (title_key, display_title, sequence, str(lyrics), now, now),
+                (title_key, display_title, sequence, str(lyrics), now, now, song_key),
             )
         conn.commit()
 
@@ -307,11 +311,13 @@ def _sync_usage_events(
         "DELETE FROM song_usage_events WHERE church = ? AND week_end_date = ?",
         (church, week_end_date),
     )
+    song_keys = []
     for title, _ in sequence_entries:
         title = title.strip()
         if not title:
             continue
         song_key = ensure_song(conn, title, SOURCE_REPERTOIRE, now) or title.lower()
+        song_keys.append(song_key)
         conn.execute(
             """
             INSERT INTO song_usage_events
@@ -320,6 +326,7 @@ def _sync_usage_events(
             """,
             (church, week_end_date, song_key, title, week_end_date, now),
         )
+    refresh_song_titles(conn, song_keys)  # 이번 표기로 곡 이름이 바뀔 수 있다 (가장 많이 쓴 표기)
 
 
 def _row_to_dict(row: sqlite3.Row) -> dict:

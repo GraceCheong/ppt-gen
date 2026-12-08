@@ -25,10 +25,12 @@ def _db(tmp_path, monkeypatch):
 # ── 정규화 ────────────────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("title, expected", [
-    ("주의 은혜라", "주의 은혜라"),
-    ("주의 은혜라, Your Grace", "주의 은혜라"),       # 가사 DB와 같은 한국어 파트 키
-    ("  주의   은혜라  ", "주의 은혜라"),              # 악보 드라이브처럼 공백 정리
-    ("Way Maker", "way maker"),
+    ("주의 은혜라", "주의은혜라"),
+    ("주의 은혜라, Your Grace", "주의은혜라"),        # 가사 DB와 같은 한국어 파트 키
+    ("  주의   은혜라  ", "주의은혜라"),               # 띄어쓰기는 무시
+    ("주의은혜라", "주의은혜라"),                      # '거룩 영원히' = '거룩영원히'
+    ("마음의_예배", "마음의예배"),                      # 파일 이름식 밑줄
+    ("Way Maker", "waymaker"),
     ("", ""),
 ])
 def test_normalize_song_key(title, expected):
@@ -38,7 +40,7 @@ def test_normalize_song_key(title, expected):
 def test_normalize_song_key_nfd_equals_nfc():
     nfd = unicodedata.normalize("NFD", "주의 은혜라")
     assert nfd != "주의 은혜라"
-    assert svc.normalize_song_key(nfd) == "주의 은혜라"
+    assert svc.normalize_song_key(nfd) == "주의은혜라"
 
 
 @pytest.mark.parametrize("raw, expected", [
@@ -130,7 +132,7 @@ def _songs(path: str) -> list[tuple[str, str, str]]:
 def test_tagging_a_new_song_registers_it_with_the_latest_title(_db):
     svc.patch_song_tags("주의 은혜라", add=["경배"])
     svc.patch_song_tags("주의 은혜라, Your Grace", add=["CCM"])
-    assert _songs(_db) == [("주의 은혜라", "주의 은혜라, Your Grace", "tag")]
+    assert _songs(_db) == [("주의은혜라", "주의 은혜라, Your Grace", "tag")]
 
 
 def test_tags_do_not_rename_songs_from_sheets_or_repertoire(_db):
@@ -139,7 +141,7 @@ def test_tags_do_not_rename_songs_from_sheets_or_repertoire(_db):
         ensure_song(conn, "Way Maker", SOURCE_REPERTOIRE)
         conn.commit()
     svc.patch_song_tags("WAY MAKER", add=["CCM"])
-    assert _songs(_db) == [("way maker", "Way Maker", "repertoire")]
+    assert _songs(_db) == [("waymaker", "Way Maker", "repertoire")]
     assert svc.get_song_tags("Way Maker") == ["CCM"]
 
 

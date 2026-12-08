@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from server.app.config import SHEET_DRIVE_DIR, SHEET_THUMB_DIR, SUPER_USERS
 from server.app.services.db import history_db_path
-from server.app.services.song_service import SOURCE_SHEET, ensure_song
+from server.app.services.song_service import SOURCE_SHEET, ensure_song, sheet_song_title
 
 
 # ── 헬퍼 ────────────────────────────────────────────────────────────────────────
@@ -125,7 +125,11 @@ def search_sheets(
     col = sort_by if sort_by in allowed_sorts else "uploaded_at"
     direction = "ASC" if sort_dir.lower() == "asc" else "DESC"
     where = " AND ".join(clauses)
-    sql = f"SELECT * FROM sheet_files sf WHERE {where} ORDER BY sf.{col} {direction}"
+    sql = (
+        "SELECT sf.*, s.display_title AS song_title FROM sheet_files sf "
+        "LEFT JOIN songs s ON s.song_key = sf.song_key "
+        f"WHERE {where} ORDER BY sf.{col} {direction}"
+    )
 
     with sqlite3.connect(history_db_path()) as conn:
         conn.row_factory = sqlite3.Row
@@ -221,6 +225,7 @@ def upload_sheet(
         with open(storage_path, "wb") as f:
             f.write(file_bytes)
 
+        song_key = ensure_song(conn, sheet_song_title(title_key, display_title), SOURCE_SHEET, now) or None
         conn.execute(
             """
             INSERT INTO sheet_files
@@ -230,8 +235,8 @@ def upload_sheet(
                  mime_type, extension, size_bytes, sha256,
                  status, uploaded_by, uploaded_at, updated_at,
                  deleted_by, deleted_at, replaced_file_id,
-                 drive_file_id, drive_web_view_link, subtitle)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, NULL, NULL, ?, NULL, NULL, ?)
+                 drive_file_id, drive_web_view_link, subtitle, song_key)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, NULL, NULL, ?, NULL, NULL, ?, ?)
             """,
             (
                 file_id, folder_id, title_key, display_title, normalized,
@@ -241,9 +246,9 @@ def upload_sheet(
                 uploaded_by, now, now,
                 replaced_file_id,
                 subtitle.strip(),
+                song_key,
             ),
         )
-        ensure_song(conn, display_title, SOURCE_SHEET, now)
         conn.commit()
 
         row = conn.execute(
@@ -308,6 +313,7 @@ def update_sheet_meta(
         raise FileNotFoundError(f"악보를 찾을 수 없습니다: {file_id}")
     updates: list[str] = []
     params: list = []
+    song_title: str | None = None
     if display_title is not None:
         updates.append("display_title = ?")
         params.append(display_title.strip())
@@ -316,6 +322,7 @@ def update_sheet_meta(
         params.append(title_key)
         updates.append("song_title_key = ?")
         params.append(title_key)
+        song_title = sheet_song_title(title_key, display_title)
     if key_root is not None:
         updates.append("key_root = ?")
         params.append(key_root)
@@ -336,16 +343,16 @@ def update_sheet_meta(
         params.append(subtitle.strip())
     if not updates:
         return sheet
-    updates.append("updated_at = ?")
-    params.append(_now_iso())
-    params.append(file_id)
     with sqlite3.connect(history_db_path()) as conn:
+        if song_title is not None:  # 제목이 바뀌면 곡 연결도 바꾼다
+            updates.append("song_key = ?")
+            params.append(ensure_song(conn, song_title, SOURCE_SHEET) or None)
+        updates.append("updated_at = ?")
+        params.extend([_now_iso(), file_id])
         conn.execute(
             f"UPDATE sheet_files SET {', '.join(updates)} WHERE id = ?",
             params,
         )
-        if display_title is not None:
-            ensure_song(conn, display_title, SOURCE_SHEET)
         conn.commit()
 
     updated = get_sheet(file_id)

@@ -29,6 +29,15 @@ export interface SheetFile {
   replaced_file_id: string | null
   is_event_only: boolean
   subtitle: string
+  /** 곡 마스터(songs) 연결 — 띄어쓰기만 다른 제목('거룩 영원히'/'거룩영원히')도 같은 곡 */
+  song_key?: string | null
+  /** 곡 제목 (songs.display_title) — 목록 조회에서만 온다 */
+  song_title?: string | null
+}
+
+/** 악보를 곡 단위로 묶는 키 — 곡 마스터 연결이 있으면 그것, 없으면 악보 제목 키 */
+export function sheetSongKey(file: SheetFile): string {
+  return file.song_key || file.song_title_key
 }
 
 export interface SheetFolder {

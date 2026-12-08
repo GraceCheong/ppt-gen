@@ -79,6 +79,7 @@ def init_history_db() -> None:
         _migrate_create_password_reset_requests(conn)
         _migrate_create_songs(conn)
         _migrate_create_song_tags(conn)
+        _migrate_link_songs(conn)
         _migrate_create_dislike_tables(conn)
         _migrate_tune_indexes(conn)
         conn.commit()
@@ -491,6 +492,32 @@ def _migrate_create_song_tags(conn: sqlite3.Connection) -> None:
         FROM song_tags WHERE song_key NOT IN (SELECT song_key FROM songs) GROUP BY song_key
         """
     )
+
+
+def _migrate_link_songs(conn: sqlite3.Connection) -> None:
+    """악보(sheet_files)·가사(lyrics_catalog)를 songs에 연결하고, 같은 곡의 다른 표기를 합친다.
+
+    - song_key 열(→ songs.song_key, 곡 키가 바뀌면 따라가고 곡이 지워지면 NULL)을 추가해 채운다.
+      곡 제목은 songs.display_title에서 가져온다.
+    - 키 규칙 변경(띄어쓰기 무시)으로 같은 키가 된 곡을 합친다 ('거룩 영원히' + '거룩영원히').
+    - 그래프가 읽는 song_usage_events를 weekly_repertoire와 맞추고, 곡 이름을 레파토리에서 가장 많이 쓴 표기로.
+    시작할 때마다 실행되며, 이미 맞으면 바꾸지 않는다.
+    """
+    from server.app.services.song_service import (
+        link_sheets_and_lyrics, merge_duplicate_songs, refresh_song_titles, resync_usage_events,
+    )
+
+    for table in ("sheet_files", "lyrics_catalog"):
+        if not any(r[1] == "song_key" for r in conn.execute(f"PRAGMA table_info({table})")):
+            conn.execute(
+                f"ALTER TABLE {table} ADD COLUMN song_key TEXT "
+                "REFERENCES songs(song_key) ON UPDATE CASCADE ON DELETE SET NULL"
+            )
+        conn.execute(f"CREATE INDEX IF NOT EXISTS idx_{table}_song_key ON {table}(song_key)")
+    merge_duplicate_songs(conn)
+    link_sheets_and_lyrics(conn)
+    resync_usage_events(conn)
+    refresh_song_titles(conn)
 
 
 def _migrate_tune_indexes(conn: sqlite3.Connection) -> None:

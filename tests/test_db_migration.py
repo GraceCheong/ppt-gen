@@ -225,10 +225,18 @@ def test_old_song_tags_move_under_songs(tmp_path, monkeypatch):
             ).fetchall()
             assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
             indexes = {r[1] for r in conn.execute("PRAGMA index_list(song_tags)")}
-        assert tags == [(k, t, by, at) for k, t, _, by, at in rows]
+        # 옛 키('주의 은혜라')는 새 키 규칙(띄어쓰기 무시)으로 옮겨지고, 곡마다 태그 등록 순서는 유지된다
+        new_key = {"주의 은혜라": "주의은혜라", "way maker": "waymaker"}
+        expected: dict[str, list] = {}
+        for k, t, _, by, at in rows:
+            expected.setdefault(new_key[k], []).append((t, by, at))
+        by_song: dict[str, list] = {}
+        for k, t, by, at in tags:
+            by_song.setdefault(k, []).append((t, by, at))
+        assert by_song == expected
         assert songs == [
-            ("way maker", "WAY MAKER", "repertoire"),               # 레파토리 곡명이 우선
-            ("주의 은혜라", "주의 은혜라, Your Grace", "tag"),      # 태그에만 있던 곡
+            ("waymaker", "WAY MAKER", "repertoire"),                # 레파토리 곡명이 우선
+            ("주의은혜라", "주의 은혜라, Your Grace", "tag"),       # 태그에만 있던 곡
         ]
         assert "idx_song_tags_tag" in indexes
 
@@ -241,9 +249,11 @@ def test_orphan_tags_get_a_parent_song_on_init(db, monkeypatch):
         conn.commit()
     db_mod.init_history_db()
     with sqlite3.connect(db) as conn:
-        assert conn.execute("SELECT display_title, source FROM songs WHERE song_key = '고아 곡'").fetchone() == (
+        # 옛 키 규칙의 키('고아 곡')는 새 키('고아곡')로 옮겨진다
+        assert conn.execute("SELECT display_title, source FROM songs WHERE song_key = '고아곡'").fetchone() == (
             "고아 곡", "tag",
         )
+        assert conn.execute("SELECT song_key FROM song_tags").fetchall() == [("고아곡",)]
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
 
 

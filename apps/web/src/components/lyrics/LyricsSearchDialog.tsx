@@ -78,7 +78,7 @@ export function LyricsSearchDialog({ onSelect, onClose }: Props) {
                   onClick={() => { onSelect(item); onClose() }}
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs font-bold text-neutral-800 group-hover:text-primary-600 transition-colors">{item.title}</div>
+                    <div className="text-xs font-bold text-neutral-800 group-hover:text-primary-600 transition-colors">{item.song_title || item.title}</div>
                     {item.english_title && (
                       <div className="text-[10px] text-neutral-400 mt-0.5">{item.english_title}</div>
                     )}

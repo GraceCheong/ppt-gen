@@ -81,6 +81,7 @@ Tauri Desktop (apps/desktop/) — v2, local sidecar 포함
 - 이력 저장·수정 시 자동으로 `lyrics_catalog`에 upsert
 
 **곡 관계도 (`/graph`)**
+- 데이터: `GET /api/graph`가 `song_usage_events` + `songs`를 읽는다 — 곡은 song_key로 묶고 이름은 songs 제목, 한 주에 같은 곡은 한 번
 - `react-force-graph-2d` — 노드 반지름: 사용 횟수 min-max 정규화의 제곱근 → 9~28 (면적 ∝ 사용 횟수)
 - 동적 노드 색상: min-max 정규화 → blue-300 → indigo-500 → violet-700
 - 클릭 시 D+N (마지막 사용 후 경과 일수) 표시
@@ -94,11 +95,14 @@ Tauri Desktop (apps/desktop/) — v2, local sidecar 포함
 - `POST /api/lyrics/bulk`: 가사 없이도 title+sequence 일괄 등록
 
 **곡 마스터 (`songs`)**
-- 곡 하나 = 한 행: `song_key` PK (`normalize_song_key`), `display_title`, `source` (sheet / repertoire / tag)
-- 서버 시작 시 레파토리(최근 주 표기)·활성 악보 곡명으로 백필. 이후 이력 저장·악보 업로드/이름 변경·Drive 등록 시 `song_service.ensure_song()` — 이미 있는 곡 이름은 바꾸지 않음
+- 곡 하나 = 한 행: `song_key` PK (`normalize_song_key`: NFC → 한국어 제목 → 소문자, **띄어쓰기·밑줄 무시** — '거룩 영원히' = '거룩영원히'), `display_title`, `source` (sheet / repertoire / lyrics / tag)
+- 악보(`sheet_files.song_key`)·가사(`lyrics_catalog.song_key`)·태그·사용 기록이 모두 songs를 가리키고, **곡 제목은 songs에서** 가져온다 (악보 목록 `song_title`, 가사 `song_title`)
+- 곡 이름 = 레파토리에서 가장 많이 쓴 표기 → 띄어쓰기가 많은 표기 → 최근 표기 (`refresh_song_titles`). 레파토리에 없는 곡은 처음 등록된 이름
+- 악보 이름에서 곡 이름만: '피아노'·'반주용'·'Intro' 같은 꼬리, 파일 이름의 '_C' 조성 표기와 밑줄을 뺀다 (`sheet_song_title`)
+- 서버 시작 시(`_migrate_link_songs`): 같은 키가 된 곡 합치기 → 악보·가사 연결 → `song_usage_events`를 `weekly_repertoire`와 맞추기 → 곡 이름 갱신. 쓰기 경로는 `song_service.ensure_song()`
 
 **노래 태그**
-- 곡 제목 기준 전역 태그 (`song_tags`, 키 = `normalize_song_key`: NFC → 한국어 제목 → 공백 정리 → 소문자)
+- 곡 제목 기준 전역 태그 (`song_tags`, 키 = `normalize_song_key`)
 - `song_tags`는 `songs`의 하위 테이블 (외래키 CASCADE). 처음 보는 곡에 태그를 달면 `songs`에 source='tag'로 등록, 곡 이름은 `songs`에만 둔다
 - `/app` 가사 편집기(`SongTagsField`, 로그인 사용자만 편집)와 악보 업로드(`UploadModal`)에서 추가/삭제
 - 저장은 add/remove **delta** PATCH — 화면에 없는 다른 사람의 태그를 덮어쓰지 않음. 태그 최대 20자, 곡당 15개

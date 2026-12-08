@@ -250,7 +250,7 @@ def _register_file_in_db(
 ) -> str | None:
     """Drive에서 다운로드한 파일을 sheet_files DB에 등록. 이미 있으면 drive_file_id만 갱신. file_id 반환."""
     from server.app.services.sheet_service import normalize_title
-    from server.app.services.song_service import SOURCE_SHEET, ensure_song
+    from server.app.services.song_service import SOURCE_SHEET, ensure_song, sheet_song_title
 
     if not os.path.exists(storage_path):
         return None
@@ -290,7 +290,7 @@ def _register_file_in_db(
         clean_title, key_root, key_mode, page_number, info = _parse_sheet_filename(original_filename)
         display_title = f"{clean_title} {info}".strip() if info else clean_title
         title_key = normalize_title(clean_title)
-        ensure_song(conn, clean_title, SOURCE_SHEET)
+        song_key = ensure_song(conn, sheet_song_title(title_key, clean_title), SOURCE_SHEET) or None
         ext = Path(original_filename).suffix.lstrip(".").lower() or "bin"
         stored_filename = os.path.basename(storage_path)
         now = _now_iso()
@@ -313,9 +313,9 @@ def _register_file_in_db(
                  mime_type, extension, size_bytes, sha256,
                  status, uploaded_by, uploaded_at, updated_at,
                  deleted_by, deleted_at, replaced_file_id,
-                 drive_file_id, drive_web_view_link)
+                 drive_file_id, drive_web_view_link, song_key)
             VALUES (?, NULL, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?,
-                    'active', ?, ?, ?, NULL, NULL, NULL, ?, ?)
+                    'active', ?, ?, ?, NULL, NULL, NULL, ?, ?, ?)
             """,
             (
                 file_id, title_key, display_title, normalize_title(display_title),
@@ -323,7 +323,7 @@ def _register_file_in_db(
                 original_filename, stored_filename, storage_path,
                 mime_type, ext, len(data), sha,
                 uploaded_by, now, now,
-                drive_file_id, drive_web_view_link,
+                drive_file_id, drive_web_view_link, song_key,
             ),
         )
         conn.commit()
