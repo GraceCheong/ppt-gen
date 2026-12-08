@@ -68,9 +68,9 @@ export function LyricsEditorPanel() {
       if (result.found) {
         setLocalLyrics(result.lyrics)
         updateSong(songId, { lyrics: result.lyrics })
-        setDownloadMsg('가사를 성공적으로 가져왔습니다.')
+        setDownloadMsg('FLO에서 가사를 가져왔습니다.')
       } else {
-        setDownloadMsg('가사를 찾지 못했습니다.')
+        setDownloadMsg('FLO에서 가사를 찾지 못했습니다.')
       }
     } catch {
       setDownloadMsg('다운로드 중 오류가 발생했습니다.')
