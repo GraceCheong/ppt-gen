@@ -63,7 +63,7 @@ def test_tags_patch_flow(env):
     r = c.patch("/api/songs/tags", json={"title": "주의 은혜라, Your Grace", "add": ["#경배", "CCM"]})
     assert r.status_code == 200
     body = r.json()
-    assert body["tags"] == ["경배", "CCM"] and body["song_key"] == "주의 은혜라"
+    assert body["tags"] == ["경배", "CCM"] and body["song_key"] == "주의은혜라"
 
     r = c.patch("/api/songs/tags", json={"title": "주의 은혜라", "remove": ["ccm"]})
     assert r.json()["tags"] == ["경배"]

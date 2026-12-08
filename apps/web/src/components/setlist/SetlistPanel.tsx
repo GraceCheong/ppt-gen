@@ -26,7 +26,7 @@ export function SetlistPanel() {
 
   function handleSelectFromDB(item: LyricsCatalogItem) {
     addSong({
-      title: item.title,
+      title: item.song_title || item.title,  // 곡 제목은 곡 마스터(songs)에서
       sequence: item.sequence ?? '',
       lyrics: item.lyrics ?? '',
     })

@@ -25,7 +25,7 @@ Tauri Desktop (apps/desktop/) — v2, local sidecar 포함
 | 서버 | `server/app/` | FastAPI, routers/services/jobs/workers/storage |
 | 웹앱 | `apps/web/src/` | React + Vite |
 | 데스크톱 | `apps/desktop/` | Tauri v2 |
-| DB | `weekly_repertoire.db` (SQLite) | lyrics_catalog + weekly_repertoire + song_tags + disliked_songs/disliked_song_votes 외 |
+| DB | `weekly_repertoire.db` (SQLite) | lyrics_catalog + weekly_repertoire + songs(곡 마스터) ← song_tags + disliked_songs/disliked_song_votes 외 |
 
 ---
 
@@ -81,6 +81,7 @@ Tauri Desktop (apps/desktop/) — v2, local sidecar 포함
 - 이력 저장·수정 시 자동으로 `lyrics_catalog`에 upsert
 
 **곡 관계도 (`/graph`)**
+- 데이터: `GET /api/graph`가 `song_usage_events` + `songs`를 읽는다 — 곡은 song_key로 묶고 이름은 songs 제목, 한 주에 같은 곡은 한 번
 - `react-force-graph-2d` — 노드 반지름: 사용 횟수 min-max 정규화의 제곱근 → 9~28 (면적 ∝ 사용 횟수)
 - 동적 노드 색상: min-max 정규화 → blue-300 → indigo-500 → violet-700
 - 클릭 시 D+N (마지막 사용 후 경과 일수) 표시
@@ -93,8 +94,16 @@ Tauri Desktop (apps/desktop/) — v2, local sidecar 포함
 - 검색 / 추가 / Bugs Music 자동 다운로드
 - `POST /api/lyrics/bulk`: 가사 없이도 title+sequence 일괄 등록
 
+**곡 마스터 (`songs`)**
+- 곡 하나 = 한 행: `song_key` PK (`normalize_song_key`: NFC → 한국어 제목 → 소문자, **띄어쓰기·밑줄 무시** — '거룩 영원히' = '거룩영원히'), `display_title`, `source` (sheet / repertoire / lyrics / tag)
+- 악보(`sheet_files.song_key`)·가사(`lyrics_catalog.song_key`)·태그·사용 기록이 모두 songs를 가리키고, **곡 제목은 songs에서** 가져온다 (악보 목록 `song_title`, 가사 `song_title`)
+- 곡 이름 = 레파토리에서 가장 많이 쓴 표기 → 띄어쓰기가 많은 표기 → 최근 표기 (`refresh_song_titles`). 레파토리에 없는 곡은 처음 등록된 이름
+- 악보 이름에서 곡 이름만: '피아노'·'반주용'·'Intro' 같은 꼬리, 파일 이름의 '_C' 조성 표기와 밑줄을 뺀다 (`sheet_song_title`)
+- 서버 시작 시(`_migrate_link_songs`): 같은 키가 된 곡 합치기 → 악보·가사 연결 → `song_usage_events`를 `weekly_repertoire`와 맞추기 → 곡 이름 갱신. 쓰기 경로는 `song_service.ensure_song()`
+
 **노래 태그**
-- 곡 제목 기준 전역 태그 (`song_tags`, 키 = `normalize_song_key`: NFC → 한국어 제목 → 공백 정리 → 소문자)
+- 곡 제목 기준 전역 태그 (`song_tags`, 키 = `normalize_song_key`)
+- `song_tags`는 `songs`의 하위 테이블 (외래키 CASCADE). 처음 보는 곡에 태그를 달면 `songs`에 source='tag'로 등록, 곡 이름은 `songs`에만 둔다
 - `/app` 가사 편집기(`SongTagsField`, 로그인 사용자만 편집)와 악보 업로드(`UploadModal`)에서 추가/삭제
 - 저장은 add/remove **delta** PATCH — 화면에 없는 다른 사람의 태그를 덮어쓰지 않음. 태그 최대 20자, 곡당 15개
 
@@ -220,6 +229,9 @@ types/
 | 싫어요 게시판 | 교회 범위(`auth.church`), 영상당 1건·1인 1표, oEmbed는 서버가 만든 URL만 요청 | 교회 간 데이터 분리, 중복·어뷰징 방지, SSRF 방지 |
 | PPT 템플릿 오픈 | `build_integrated_pptx()`가 `template_path`를 임시 디렉터리에 복사한 뒤 복사본만 `Presentation()`으로 연다 | 서버 저장 템플릿(공유/Google Drive 동기화 대상)을 job 워커가 직접 읽는 경로가 있어, 원본 잠금·동시 수정 문제 방지 |
 | 송리스트 카드 렌더링 | `songlist_renderer`(Pillow)가 1순위, 실패·미지원 템플릿이면 COM → LibreOffice | LibreOffice는 Canva가 넣은 내장 글꼴(EOT)과 네온/글로우를 그리지 못함. 네온 수치는 Canva PNG와 픽셀 비교로 맞춤 |
+| 곡 마스터 | 곡 하위 데이터는 `songs(song_key)`를 외래키로 참조, 곡 등록은 `ensure_song()` (ON CONFLICT DO NOTHING) | 악보·레파토리·태그가 같은 곡 키를 공유. 태그 편집이 악보·레파토리 곡 이름을 바꾸지 않음 |
+| SQLite 외래키 | 외래키를 쓰는 서비스의 연결에서 `PRAGMA foreign_keys = ON` (현재 `song_tag_service`) | SQLite는 연결마다 꺼져 있음. 켜지 않은 연결로 들어간 고아 태그는 서버 시작 시 부모 곡을 만들어 보정 |
+| 인덱스 | PK와 같은 열의 인덱스는 만들지 않고, 행 단위 조회 열에는 인덱스 (`_migrate_tune_indexes`, `test_db_migration.py`가 검사) | 중복 인덱스는 쓰기만 느리게 하고, 인덱스 없는 조회는 매번 전체 스캔 |
 
 ---
 

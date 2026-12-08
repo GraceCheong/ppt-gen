@@ -77,8 +77,11 @@ def init_history_db() -> None:
         _migrate_create_churches_table(conn)
         _migrate_add_user_email(conn)
         _migrate_create_password_reset_requests(conn)
+        _migrate_create_songs(conn)
         _migrate_create_song_tags(conn)
+        _migrate_link_songs(conn)
         _migrate_create_dislike_tables(conn)
+        _migrate_tune_indexes(conn)
         conn.commit()
 
 
@@ -165,9 +168,7 @@ def _migrate_add_church(conn: sqlite3.Connection) -> None:
 
     conn.execute("DROP TABLE weekly_repertoire")
     conn.execute("ALTER TABLE weekly_repertoire_new RENAME TO weekly_repertoire")
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_history_church_date ON weekly_repertoire(church, week_end_date)"
-    )
+    # (church, week_end_date) 조회는 PK 자동 인덱스가 처리한다 — 별도 인덱스를 만들지 않는다
 
 
 def _migrate_create_auth_tables(conn: sqlite3.Connection) -> None:
@@ -412,25 +413,124 @@ def _migrate_create_password_reset_requests(conn: sqlite3.Connection) -> None:
     )
 
 
-def _migrate_create_song_tags(conn: sqlite3.Connection) -> None:
-    """곡별 태그 테이블 생성 — 전 교회 공용 (lyrics_catalog·악보 드라이브와 같은 범위).
+def _migrate_create_songs(conn: sqlite3.Connection) -> None:
+    """곡(SONG) 마스터 생성 — 악보 드라이브·레파토리 곡명으로 채운다 (시작할 때마다 빠진 곡만 추가).
 
-    song_key는 song_tag_service.normalize_song_key(title) 결과다.
-    tag는 COLLATE NOCASE라 'CCM'과 'ccm'이 같은 곡에 중복 저장되지 않는다.
+    song_usage_events.song_key도 같은 곡 키(normalize_song_key)로 맞춘다 — 예전에는 title.lower()였다.
     """
+    from server.app.services.song_service import backfill_songs, normalize_song_key
+
     conn.execute(
         """
-        CREATE TABLE IF NOT EXISTS song_tags (
-            song_key TEXT NOT NULL,
-            tag TEXT NOT NULL COLLATE NOCASE,
-            display_title TEXT NOT NULL DEFAULT '',
-            created_by TEXT NOT NULL DEFAULT '',
+        CREATE TABLE IF NOT EXISTS songs (
+            song_key TEXT PRIMARY KEY,
+            display_title TEXT NOT NULL,
+            source TEXT NOT NULL,
             created_at TEXT NOT NULL,
-            PRIMARY KEY (song_key, tag)
+            updated_at TEXT NOT NULL
         )
         """
     )
+    backfill_songs(conn)
+    for row_id, song_key, title in conn.execute(
+        "SELECT id, song_key, title FROM song_usage_events"
+    ).fetchall():
+        canonical = normalize_song_key(title)
+        if canonical and canonical != song_key:
+            conn.execute("UPDATE song_usage_events SET song_key = ? WHERE id = ?", (canonical, row_id))
+
+
+_SONG_TAGS_DDL = """
+    CREATE TABLE {name} (
+        song_key TEXT NOT NULL REFERENCES songs(song_key) ON UPDATE CASCADE ON DELETE CASCADE,
+        tag TEXT NOT NULL COLLATE NOCASE,
+        created_by TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (song_key, tag)
+    )
+"""
+
+
+def _migrate_create_song_tags(conn: sqlite3.Connection) -> None:
+    """곡별 태그 — songs의 하위 테이블 (song_key → songs.song_key, 곡을 지우면 태그도 지워진다).
+
+    tag는 COLLATE NOCASE라 'CCM'과 'ccm'이 같은 곡에 중복 저장되지 않는다.
+    곡 제목은 songs.display_title에만 둔다. 초기 구조(태그 행마다 display_title, 외래키 없음)는
+    태그 등록 순서(rowid)를 보존한 채 새 구조로 옮긴다.
+    """
+    has_table = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'song_tags'"
+    ).fetchone()
+    is_child = bool(has_table) and any(
+        fk[2] == "songs" for fk in conn.execute("PRAGMA foreign_key_list(song_tags)").fetchall()
+    )
+    if not is_child:
+        conn.execute("DROP TABLE IF EXISTS song_tags_new")  # 이전 시도에서 남은 임시 테이블
+        conn.execute(_SONG_TAGS_DDL.format(name="song_tags_new"))
+        if has_table:
+            # 태그가 달린 곡을 songs에 먼저 등록 — 태그 행에 남아 있던 곡 제목을 쓴다
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO songs (song_key, display_title, source, created_at, updated_at)
+                SELECT song_key, COALESCE(NULLIF(MAX(display_title), ''), song_key), 'tag',
+                       MIN(created_at), MAX(created_at)
+                FROM song_tags GROUP BY song_key
+                """
+            )
+            conn.execute(
+                "INSERT INTO song_tags_new (song_key, tag, created_by, created_at) "
+                "SELECT song_key, tag, created_by, created_at FROM song_tags ORDER BY rowid"
+            )
+            conn.execute("DROP TABLE song_tags")
+        conn.execute("ALTER TABLE song_tags_new RENAME TO song_tags")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_song_tags_tag ON song_tags(tag)")
+    # 외래키 검사를 켜지 않은 연결에서 직접 넣은 태그도 부모 곡을 갖도록 보정한다
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO songs (song_key, display_title, source, created_at, updated_at)
+        SELECT song_key, song_key, 'tag', MIN(created_at), MAX(created_at)
+        FROM song_tags WHERE song_key NOT IN (SELECT song_key FROM songs) GROUP BY song_key
+        """
+    )
+
+
+def _migrate_link_songs(conn: sqlite3.Connection) -> None:
+    """악보(sheet_files)·가사(lyrics_catalog)를 songs에 연결하고, 같은 곡의 다른 표기를 합친다.
+
+    - song_key 열(→ songs.song_key, 곡 키가 바뀌면 따라가고 곡이 지워지면 NULL)을 추가해 채운다.
+      곡 제목은 songs.display_title에서 가져온다.
+    - 키 규칙 변경(띄어쓰기 무시)으로 같은 키가 된 곡을 합친다 ('거룩 영원히' + '거룩영원히').
+    - 그래프가 읽는 song_usage_events를 weekly_repertoire와 맞추고, 곡 이름을 레파토리에서 가장 많이 쓴 표기로.
+    시작할 때마다 실행되며, 이미 맞으면 바꾸지 않는다.
+    """
+    from server.app.services.song_service import (
+        link_sheets_and_lyrics, merge_duplicate_songs, refresh_song_titles, resync_usage_events,
+    )
+
+    for table in ("sheet_files", "lyrics_catalog"):
+        if not any(r[1] == "song_key" for r in conn.execute(f"PRAGMA table_info({table})")):
+            conn.execute(
+                f"ALTER TABLE {table} ADD COLUMN song_key TEXT "
+                "REFERENCES songs(song_key) ON UPDATE CASCADE ON DELETE SET NULL"
+            )
+        conn.execute(f"CREATE INDEX IF NOT EXISTS idx_{table}_song_key ON {table}(song_key)")
+    merge_duplicate_songs(conn)
+    link_sheets_and_lyrics(conn)
+    resync_usage_events(conn)
+    refresh_song_titles(conn)
+
+
+def _migrate_tune_indexes(conn: sqlite3.Connection) -> None:
+    """조회 패턴에 맞춘 인덱스 정리 — 모든 테이블·컬럼이 만들어진 뒤 실행한다.
+
+    - idx_history_church_date: PK (church, week_end_date) 자동 인덱스와 같은 열 → 중복이라 제거
+    - sheet_files: Drive 동기화가 파일마다 drive_file_id / stored_filename으로 행을 찾는다 (전체 스캔 방지)
+    - auth_sessions.user_id: 비밀번호 변경·초기화 시 사용자 세션 삭제, users 외래키의 자식 열
+    """
+    conn.execute("DROP INDEX IF EXISTS idx_history_church_date")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sheet_files_drive_file ON sheet_files(drive_file_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sheet_files_stored ON sheet_files(stored_filename)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id)")
 
 
 def _migrate_create_dislike_tables(conn: sqlite3.Connection) -> None:

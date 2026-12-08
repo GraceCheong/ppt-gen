@@ -1,5 +1,6 @@
 """song_tag_service 단위 테스트 — 임시 DB 사용."""
 import os
+import sqlite3
 import sys
 import unicodedata
 
@@ -24,10 +25,12 @@ def _db(tmp_path, monkeypatch):
 # ── 정규화 ────────────────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("title, expected", [
-    ("주의 은혜라", "주의 은혜라"),
-    ("주의 은혜라, Your Grace", "주의 은혜라"),       # 가사 DB와 같은 한국어 파트 키
-    ("  주의   은혜라  ", "주의 은혜라"),              # 악보 드라이브처럼 공백 정리
-    ("Way Maker", "way maker"),
+    ("주의 은혜라", "주의은혜라"),
+    ("주의 은혜라, Your Grace", "주의은혜라"),        # 가사 DB와 같은 한국어 파트 키
+    ("  주의   은혜라  ", "주의은혜라"),               # 띄어쓰기는 무시
+    ("주의은혜라", "주의은혜라"),                      # '거룩 영원히' = '거룩영원히'
+    ("마음의_예배", "마음의예배"),                      # 파일 이름식 밑줄
+    ("Way Maker", "waymaker"),
     ("", ""),
 ])
 def test_normalize_song_key(title, expected):
@@ -37,7 +40,7 @@ def test_normalize_song_key(title, expected):
 def test_normalize_song_key_nfd_equals_nfc():
     nfd = unicodedata.normalize("NFD", "주의 은혜라")
     assert nfd != "주의 은혜라"
-    assert svc.normalize_song_key(nfd) == "주의 은혜라"
+    assert svc.normalize_song_key(nfd) == "주의은혜라"
 
 
 @pytest.mark.parametrize("raw, expected", [
@@ -119,13 +122,58 @@ def test_add_must_be_list():
         svc.patch_song_tags("곡", add="경배")
 
 
-def test_display_title_is_updated_on_add(_db):
-    import sqlite3
+# ── 곡 마스터(songs)와의 관계 ─────────────────────────────────────────────────
+
+def _songs(path: str) -> list[tuple[str, str, str]]:
+    with sqlite3.connect(path) as conn:
+        return conn.execute("SELECT song_key, display_title, source FROM songs ORDER BY song_key").fetchall()
+
+
+def test_tagging_a_new_song_registers_it_with_the_latest_title(_db):
     svc.patch_song_tags("주의 은혜라", add=["경배"])
     svc.patch_song_tags("주의 은혜라, Your Grace", add=["CCM"])
+    assert _songs(_db) == [("주의은혜라", "주의 은혜라, Your Grace", "tag")]
+
+
+def test_tags_do_not_rename_songs_from_sheets_or_repertoire(_db):
+    from server.app.services.song_service import SOURCE_REPERTOIRE, ensure_song
     with sqlite3.connect(_db) as conn:
-        titles = {r[0] for r in conn.execute("SELECT display_title FROM song_tags")}
-    assert titles == {"주의 은혜라, Your Grace"}
+        ensure_song(conn, "Way Maker", SOURCE_REPERTOIRE)
+        conn.commit()
+    svc.patch_song_tags("WAY MAKER", add=["CCM"])
+    assert _songs(_db) == [("waymaker", "Way Maker", "repertoire")]
+    assert svc.get_song_tags("Way Maker") == ["CCM"]
+
+
+def test_remove_only_does_not_register_a_song(_db):
+    assert svc.patch_song_tags("없는 곡", remove=["경배"]) == []
+    assert _songs(_db) == []
+
+
+def test_rejected_patch_does_not_register_a_song(_db):
+    too_many = [f"t{i}" for i in range(svc.MAX_TAGS_PER_SONG + 1)]
+    with pytest.raises(TagValidationError):
+        svc.patch_song_tags("새 곡", add=too_many)
+    assert _songs(_db) == []
+
+
+def test_tag_needs_a_parent_song(_db):
+    """외래키를 켠 연결에서는 songs에 없는 곡에 태그를 넣을 수 없다."""
+    with sqlite3.connect(_db) as conn:
+        conn.execute("PRAGMA foreign_keys = ON")
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("INSERT INTO song_tags (song_key, tag, created_at) VALUES ('없는 곡', '경배', 'now')")
+
+
+def test_deleting_a_song_deletes_its_tags(_db):
+    svc.patch_song_tags("곡", add=["경배", "CCM"])
+    svc.patch_song_tags("다른 곡", add=["경배"])
+    with sqlite3.connect(_db) as conn:
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("DELETE FROM songs WHERE song_key = '곡'")
+        conn.commit()
+    assert svc.get_song_tags("곡") == []
+    assert svc.get_song_tags("다른 곡") == ["경배"]
 
 
 # ── 전체 태그 목록 ────────────────────────────────────────────────────────────

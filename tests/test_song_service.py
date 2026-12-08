@@ -1,0 +1,293 @@
+"""곡(SONG) 마스터 테스트 — 악보 드라이브·레파토리 곡명으로 songs를 만들고 쓰기 경로에서 유지한다."""
+import datetime
+import json
+import os
+import sqlite3
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+
+@pytest.fixture
+def db(tmp_path, monkeypatch):
+    """모든 서비스가 임시 DB·임시 악보 폴더를 쓰도록 바꾼다."""
+    import server.app.config as cfg
+    import server.app.services.db as db_mod
+    import server.app.services.gdrive_sync as gdrive_sync
+    import server.app.services.history_service as history_service
+    import server.app.services.sheet_service as sheet_service
+
+    path = str(tmp_path / "songs.db")
+    sheet_dir = str(tmp_path / "sheet_drive" / "files")
+    for mod in (db_mod, gdrive_sync, history_service, sheet_service):
+        monkeypatch.setattr(mod, "history_db_path", lambda: path)
+    monkeypatch.setattr(sheet_service, "SHEET_DRIVE_DIR", sheet_dir)
+    monkeypatch.setattr(cfg, "SHEET_DRIVE_DIR", sheet_dir)
+    db_mod.init_history_db()
+    return path
+
+
+def _songs(path: str) -> dict[str, tuple[str, str]]:
+    with sqlite3.connect(path) as conn:
+        return {k: (t, s) for k, t, s in conn.execute("SELECT song_key, display_title, source FROM songs")}
+
+
+def _insert_week(conn, week_end: str, titles: list[str]) -> None:
+    entries = json.dumps([{"title": t, "sequence": ""} for t in titles], ensure_ascii=False)
+    conn.execute(
+        "INSERT INTO weekly_repertoire (church, week_end_date, week_start_date, updated_at_utc, "
+        "sequence_entries_json, lyrics_by_title_json) VALUES ('서울중앙', ?, ?, 'now', ?, '{}')",
+        (week_end, week_end, entries),
+    )
+
+
+def _insert_sheet(conn, song_title_key: str, display_title: str, status: str = "active") -> None:
+    conn.execute(
+        """
+        INSERT INTO sheet_files
+            (id, song_title_key, display_title, normalized_title, key_root, key_mode,
+             original_filename, stored_filename, storage_path, mime_type, extension,
+             size_bytes, sha256, status, uploaded_by, uploaded_at, updated_at)
+        VALUES (?, ?, ?, ?, '', '', 'f.png', 'f.png', '/x/f.png', 'image/png', 'png', 1, ?, ?, 'su', 'now', 'now')
+        """,
+        (display_title + status, song_title_key, display_title, song_title_key, display_title, status),
+    )
+
+
+# ── 키 규칙 ───────────────────────────────────────────────────────────────────
+
+def test_tag_service_uses_the_song_master_key():
+    from server.app.services import song_service, song_tag_service
+    assert song_tag_service.normalize_song_key is song_service.normalize_song_key
+
+
+@pytest.mark.parametrize("key, display, expected", [
+    ("주님 말씀하시면", "주님 말씀하시면", "주님 말씀하시면"),
+    ("주님 말씀하시면", "주님 말씀하시면 리드시트", "주님 말씀하시면"),  # 드라이브 악보 정보 꼬리 제거
+    ("way maker", "Way Maker 2p", "Way Maker"),                          # 대소문자 유지
+    ("없는 키", "전혀 다른 제목", "없는 키"),                              # 못 찾으면 키 그대로
+])
+def test_sheet_song_title(key, display, expected):
+    from server.app.services.song_service import sheet_song_title
+    assert sheet_song_title(key, display) == expected
+
+
+# ── 백필 (서버 시작 시) ────────────────────────────────────────────────────────
+
+def test_backfill_builds_songs_from_sheets_and_repertoire(db):
+    import server.app.services.db as db_mod
+    with sqlite3.connect(db) as conn:
+        _insert_week(conn, "2026-11-28", ["주의 은혜라", "Way Maker"])
+        _insert_week(conn, "2026-12-05", ["주의 은혜라, Your Grace"])  # 최근 표기
+        _insert_sheet(conn, "way maker", "Way Maker")                  # 레파토리와 겹침
+        _insert_sheet(conn, "주님 말씀하시면", "주님 말씀하시면 리드시트")
+        _insert_sheet(conn, "지운 곡", "지운 곡", status="deleted")     # 삭제된 악보는 제외
+        conn.commit()
+
+    db_mod.init_history_db()
+
+    assert _songs(db) == {
+        "주의은혜라": ("주의 은혜라, Your Grace", "repertoire"),
+        "waymaker": ("Way Maker", "repertoire"),
+        "주님말씀하시면": ("주님 말씀하시면", "sheet"),
+    }
+
+
+def test_backfill_is_idempotent(db):
+    import server.app.services.db as db_mod
+    with sqlite3.connect(db) as conn:
+        _insert_week(conn, "2026-12-05", ["주의 은혜라"])
+        _insert_sheet(conn, "주님 말씀하시면", "주님 말씀하시면 리드시트")
+        conn.commit()
+    db_mod.init_history_db()
+    first = _songs(db)
+    db_mod.init_history_db()
+    assert _songs(db) == first == {
+        "주의은혜라": ("주의 은혜라", "repertoire"),
+        "주님말씀하시면": ("주님 말씀하시면", "sheet"),
+    }
+
+
+def test_usage_events_are_rekeyed_to_song_key(db):
+    import server.app.services.db as db_mod
+    with sqlite3.connect(db) as conn:
+        _insert_week(conn, "2026-12-05", ["주의 은혜라, Your Grace"])
+        conn.execute(
+            "INSERT INTO song_usage_events (church, week_end_date, song_key, title, used_date, created_at) "
+            "VALUES ('서울중앙', '2026-12-05', '주의 은혜라, your grace', '주의 은혜라, Your Grace', '2026-12-05', 'now')"
+        )
+        conn.commit()
+    db_mod.init_history_db()
+    with sqlite3.connect(db) as conn:
+        assert conn.execute("SELECT song_key FROM song_usage_events").fetchall() == [("주의은혜라",)]
+
+
+# ── 쓰기 경로 ─────────────────────────────────────────────────────────────────
+
+def test_saving_history_registers_songs(db):
+    from server.app.services.history_service import save_weekly_entry_manual
+    save_weekly_entry_manual(datetime.date(2026, 12, 12), [("새 곡, New Song", ""), ("  ", "")])
+    assert _songs(db) == {"새곡": ("새 곡, New Song", "repertoire")}
+    with sqlite3.connect(db) as conn:
+        assert [r[0] for r in conn.execute("SELECT song_key FROM song_usage_events")] == ["새곡"]
+
+
+def test_uploading_and_renaming_a_sheet_registers_songs(db):
+    from server.app.services.sheet_service import update_sheet_meta, upload_sheet
+    sheet = upload_sheet(
+        display_title="주님 말씀하시면", key_root="C", key_mode="major", page_number=1,
+        page_count=1, folder_id=None, file_bytes=b"%PDF-1.4 test", original_filename="a.pdf",
+        mime_type="application/pdf", uploaded_by="su",
+    )
+    assert sheet["song_key"] == "주님말씀하시면"
+    renamed = update_sheet_meta(sheet["id"], display_title="주의 은혜라 피아노")
+    assert renamed["song_key"] == "주의은혜라"  # 악기 표기는 곡 이름에서 뺀다
+    assert _songs(db) == {"주님말씀하시면": ("주님 말씀하시면", "sheet"), "주의은혜라": ("주의 은혜라", "sheet")}
+
+
+def test_drive_registered_sheet_registers_song(db, tmp_path):
+    from server.app.services.gdrive_sync import _register_file_in_db
+    path = tmp_path / "drive.png"
+    path.write_bytes(b"png bytes")
+    assert _register_file_in_db(str(path), "주님 말씀하시면 (C) 1p 리드시트.png", "image/png", "d1", None)
+    assert _songs(db) == {"주님말씀하시면": ("주님 말씀하시면", "sheet")}
+    with sqlite3.connect(db) as conn:
+        assert conn.execute("SELECT song_key FROM sheet_files").fetchall() == [("주님말씀하시면",)]
+
+
+# ── 같은 곡 합치기·악보/가사 연결·사용 기록 동기화 ─────────────────────────────
+
+@pytest.mark.parametrize("key, display, expected", [
+    ("마음의 예배_c", "마음의 예배_C", "마음의 예배"),                          # 파일 이름의 조성 표기
+    ("마음의_예배(찬양의_열기)_d", "마음의_예배(찬양의_열기)_D", "마음의 예배(찬양의 열기)"),  # 밑줄 = 띄어쓰기
+    ("주와 같이 길 가는 것 반주용", "주와 같이 길 가는 것 반주용", "주와 같이 길 가는 것"),  # 용도 표기
+    ("모든 상황 속에서 intro", "모든 상황 속에서 Intro", "모든 상황 속에서"),
+    ("하나님의 열심", "하나님의 열심 보컬+피아노", "하나님의 열심"),
+])
+def test_sheet_song_title_strips_sheet_info(key, display, expected):
+    from server.app.services.song_service import sheet_song_title
+    assert sheet_song_title(key, display) == expected
+
+
+def test_spacing_variants_become_one_song(db):
+    """'거룩 영원히'(레파토리)와 '거룩영원히'(악보)는 한 곡 — 악보·태그·사용 기록이 모두 한 곡을 가리킨다."""
+    import server.app.services.db as db_mod
+    with sqlite3.connect(db) as conn:
+        _insert_week(conn, "2026-12-05", ["거룩 영원히"])
+        _insert_sheet(conn, "거룩영원히", "거룩영원히")
+        _insert_sheet(conn, "거룩 영원히", "거룩 영원히")
+        # 옛 키 규칙으로 남아 있던 곡과 태그
+        conn.execute("INSERT INTO songs VALUES ('거룩 영원히', '거룩 영원히', 'tag', 'a', 'a')")
+        conn.execute("INSERT INTO song_tags (song_key, tag, created_at) VALUES ('거룩 영원히', '경배', 'a')")
+        conn.commit()
+    db_mod.init_history_db()
+    assert _songs(db) == {"거룩영원히": ("거룩 영원히", "repertoire")}
+    with sqlite3.connect(db) as conn:
+        assert {r[0] for r in conn.execute("SELECT song_key FROM sheet_files")} == {"거룩영원히"}
+        assert conn.execute("SELECT song_key, tag FROM song_tags").fetchall() == [("거룩영원히", "경배")]
+        assert conn.execute("SELECT song_key FROM song_usage_events").fetchall() == [("거룩영원히",)]
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_most_used_spelling_names_the_song(db):
+    import server.app.services.db as db_mod
+    with sqlite3.connect(db) as conn:
+        _insert_week(conn, "2026-11-21", ["거룩영원히"])
+        _insert_week(conn, "2026-11-28", ["거룩 영원히"])
+        _insert_week(conn, "2026-12-05", ["거룩영원히"])
+        conn.commit()
+    db_mod.init_history_db()
+    assert _songs(db)["거룩영원히"][0] == "거룩영원히"  # 두 번 쓴 표기
+    with sqlite3.connect(db) as conn:
+        conn.execute("DELETE FROM weekly_repertoire WHERE week_end_date = '2026-12-05'")
+        conn.commit()
+    db_mod.init_history_db()
+    assert _songs(db)["거룩영원히"][0] == "거룩 영원히"  # 한 번씩이면 띄어쓴 표기
+
+
+def test_orphan_sheet_song_is_removed_when_the_sheet_relinks(db):
+    """악보 이름 꼬리('_C')로 잘못 만들어진 곡은 악보가 제 곡으로 옮겨 가면 지워진다."""
+    import server.app.services.db as db_mod
+    with sqlite3.connect(db) as conn:
+        conn.execute("INSERT INTO songs VALUES ('마음의예배c', '마음의 예배_C', 'sheet', 'a', 'a')")
+        _insert_sheet(conn, "마음의 예배_c", "마음의 예배_C")
+        conn.commit()
+    db_mod.init_history_db()
+    assert _songs(db) == {"마음의예배": ("마음의 예배", "sheet")}
+
+
+def test_lyrics_link_to_songs(db, monkeypatch):
+    import server.app.services.db as db_mod
+    import server.app.services.lyrics_service as lyrics_service
+    monkeypatch.setattr(lyrics_service, "history_db_path", lambda: db)
+
+    with sqlite3.connect(db) as conn:
+        _insert_week(conn, "2026-12-05", ["거룩 영원히"])
+        conn.commit()
+    db_mod.init_history_db()
+
+    lyrics_service.upsert_lyrics_catalog("거룩영원히, Holy Forever", "가사", "manual")
+    lyrics_service.upsert_lyrics_catalog("십자가 그 사랑", "가사", "manual")  # 레파토리에 없는 곡
+    songs = _songs(db)
+    assert songs["거룩영원히"] == ("거룩 영원히", "repertoire")
+    assert songs["십자가그사랑"] == ("십자가 그 사랑", "lyrics")
+
+    # 띄어쓰기가 달라도 같은 곡의 가사를 찾고, 곡 제목은 songs에서 가져온다
+    found = lyrics_service.lookup_lyrics_by_title("거룩 영원히")
+    assert found["title"] == "거룩영원히" and found["song_title"] == "거룩 영원히"
+    assert found["song_key"] == "거룩영원히" and found["english_title"] == "Holy Forever"
+    assert [r["song_title"] for r in lyrics_service.search_lyrics_catalog("거룩")] == ["거룩 영원히"]
+
+
+def test_existing_lyrics_are_linked_on_init(db):
+    import server.app.services.db as db_mod
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "INSERT INTO lyrics_catalog (title_key, display_title, lyrics, created_at_utc, updated_at_utc) "
+            "VALUES ('주가 주되심을', '주가 주되심을', '가사', 'a', 'a')"
+        )
+        conn.commit()
+    db_mod.init_history_db()
+    assert _songs(db) == {"주가주되심을": ("주가 주되심을", "lyrics")}
+    with sqlite3.connect(db) as conn:
+        assert conn.execute("SELECT song_key FROM lyrics_catalog").fetchall() == [("주가주되심을",)]
+
+
+def test_usage_events_follow_weekly_repertoire(db):
+    """이력을 API 없이 바꿔도 시작할 때 사용 기록이 맞춰진다 (그래프가 사용 기록을 읽는다)."""
+    import server.app.services.db as db_mod
+    with sqlite3.connect(db) as conn:
+        _insert_week(conn, "2026-11-28", ["주님 말씀하시면", "Way Maker"])
+        conn.commit()
+    db_mod.init_history_db()
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE weekly_repertoire SET sequence_entries_json = ? WHERE week_end_date = '2026-11-28'",
+            (json.dumps([{"title": "예배합니다", "sequence": ""}], ensure_ascii=False),),
+        )
+        conn.execute(  # 이력이 없는 주의 기록
+            "INSERT INTO song_usage_events (church, week_end_date, song_key, title, used_date, created_at) "
+            "VALUES ('서울중앙', '2026-01-03', '옛곡', '옛 곡', '2026-01-03', 'now')"
+        )
+        conn.commit()
+    db_mod.init_history_db()
+    with sqlite3.connect(db) as conn:
+        assert conn.execute("SELECT week_end_date, song_key, title FROM song_usage_events").fetchall() == [
+            ("2026-11-28", "예배합니다", "예배합니다"),
+        ]
+
+
+def test_sheet_search_returns_song_title(db):
+    import server.app.services.db as db_mod
+    from server.app.services.sheet_service import search_sheets
+    with sqlite3.connect(db) as conn:
+        _insert_week(conn, "2026-12-05", ["거룩 영원히"])
+        _insert_sheet(conn, "거룩영원히", "거룩영원히")
+        conn.commit()
+    db_mod.init_history_db()
+    [sheet] = search_sheets()
+    assert sheet["display_title"] == "거룩영원히"
+    assert sheet["song_key"] == "거룩영원히" and sheet["song_title"] == "거룩 영원히"
