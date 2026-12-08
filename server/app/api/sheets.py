@@ -197,9 +197,8 @@ def permanent_delete_folder(folder_id: str, ctx: AuthContext = Depends(require_u
 
 @router.get("/by-title")
 def get_sheets_by_title(title: str, ctx: AuthContext = Depends(require_user)):
-    from server.app.services.sheet_service import normalize_title
-    title_key = normalize_title(title)
-    items = sheet_service.get_sheets_by_song(title_key)
+    """곡 제목의 악보 — 같은 곡에 연결된 악보(띄어쓰기만 다른 이름, 합친 곡의 옛 이름)도 함께."""
+    items = sheet_service.get_sheets_for_title(title)
     return {"items": items}
 
 

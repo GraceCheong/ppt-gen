@@ -291,3 +291,142 @@ def test_sheet_search_returns_song_title(db):
     [sheet] = search_sheets()
     assert sheet["display_title"] == "거룩영원히"
     assert sheet["song_key"] == "거룩영원히" and sheet["song_title"] == "거룩 영원히"
+
+
+# ── 행사용 악보 묶음 · 곡 합치기 · 곡 검색 ─────────────────────────────────────────
+
+def _insert_event_sheet(conn, display_title: str) -> None:
+    _insert_sheet(conn, display_title.lower(), display_title)
+    conn.execute("UPDATE sheet_files SET is_event_only = 1 WHERE display_title = ?", (display_title,))
+
+
+def test_event_sheets_are_not_songs(db):
+    """'이벤트'로 표시한 악보(행사용 악보 묶음)는 곡 목록에 들어가지 않는다."""
+    import server.app.services.db as db_mod
+    from server.app.services.sheet_service import update_sheet_meta
+    with sqlite3.connect(db) as conn:
+        _insert_sheet(conn, "꽃들도", "꽃들도")
+        _insert_event_sheet(conn, "2025 리바이브 기도회 악보")
+        conn.execute("INSERT INTO songs VALUES ('2025리바이브기도회악보', '2025 리바이브 기도회 악보', 'sheet', 'a', 'a')")
+        conn.commit()
+    db_mod.init_history_db()
+    assert _songs(db) == {"꽃들도": ("꽃들도", "sheet")}
+    with sqlite3.connect(db) as conn:
+        assert conn.execute(
+            "SELECT song_key FROM sheet_files WHERE is_event_only = 1").fetchall() == [(None,)]
+        sheet_id = conn.execute("SELECT id FROM sheet_files WHERE display_title = '꽃들도'").fetchone()[0]
+
+    # 이벤트로 바꾸면 곡이 바로 빠지고, 되돌리면 다시 들어온다
+    assert update_sheet_meta(sheet_id, is_event_only=True)["song_key"] is None
+    assert _songs(db) == {}
+    assert update_sheet_meta(sheet_id, is_event_only=False)["song_key"] == "꽃들도"
+    assert _songs(db) == {"꽃들도": ("꽃들도", "sheet")}
+
+
+def _merge_fixture(db):
+    """'주님 말씀하시면'(레파토리) + '말씀하시면'(악보 2장, 태그) — 이름이 다른 같은 곡."""
+    import server.app.services.db as db_mod
+    from server.app.services.song_tag_service import patch_song_tags
+    with sqlite3.connect(db) as conn:
+        _insert_week(conn, "2026-11-14", ["주님 말씀하시면"])
+        _insert_sheet(conn, "말씀하시면", "말씀하시면")
+        _insert_sheet(conn, "말씀하시면 피아노", "말씀하시면 피아노")
+        conn.commit()
+    db_mod.init_history_db()
+    patch_song_tags("말씀하시면", add=["순종"])
+    patch_song_tags("주님 말씀하시면", add=["말씀", "순종"])
+    assert set(_songs(db)) == {"주님말씀하시면", "말씀하시면"}
+
+
+def test_merge_song_moves_sheets_tags_and_keeps_the_target_name(db):
+    from server.app.services.song_service import merge_song
+    from server.app.services.song_tag_service import get_song_tags
+    _merge_fixture(db)
+    with sqlite3.connect(db) as conn:
+        assert merge_song(conn, "주님 말씀하시면", "말씀하시면", "tester") == "주님말씀하시면"
+        conn.commit()
+        assert conn.execute("SELECT DISTINCT song_key FROM sheet_files").fetchall() == [("주님말씀하시면",)]
+        assert conn.execute("SELECT alias_key, song_key, alias_title, created_by FROM song_aliases").fetchall() == [
+            ("말씀하시면", "주님말씀하시면", "말씀하시면", "tester"),
+        ]
+    assert _songs(db) == {"주님말씀하시면": ("주님 말씀하시면", "repertoire")}
+    assert get_song_tags("주님 말씀하시면") == ["말씀", "순종"]  # 겹치는 태그는 하나로
+    assert get_song_tags("말씀하시면") == ["말씀", "순종"]  # 옛 이름으로 물어도 합친 곡
+
+
+def test_merged_song_stays_merged_after_restart_and_new_sheets(db):
+    import server.app.services.db as db_mod
+    from server.app.services.sheet_service import get_sheets_for_title, upload_sheet
+    from server.app.services.song_service import merge_song
+    _merge_fixture(db)
+    with sqlite3.connect(db) as conn:
+        merge_song(conn, "주님 말씀하시면", "말씀하시면")
+        conn.commit()
+    db_mod.init_history_db()  # 서버 재시작 — 악보 이름으로 곡을 다시 만들지 않는다
+    assert set(_songs(db)) == {"주님말씀하시면"}
+
+    sheet = upload_sheet(  # 옛 이름으로 새 악보가 올라와도 합친 곡
+        display_title="말씀하시면", key_root="D", key_mode="major", page_number=1, page_count=1,
+        folder_id=None, file_bytes=b"%PDF-1.4 new", original_filename="b.pdf",
+        mime_type="application/pdf", uploaded_by="su",
+    )
+    assert sheet["song_key"] == "주님말씀하시면"
+    assert set(_songs(db)) == {"주님말씀하시면"}
+    # 편집기의 악보 목록: 곡 제목으로 옛 이름의 악보까지 찾는다
+    assert len(get_sheets_for_title("주님 말씀하시면")) == 3
+
+
+def test_aliases_are_reapplied_when_an_old_server_split_the_song(db):
+    """별칭을 모르는 예전 서버가 재시작하며 옛 이름의 곡·연결을 되살려도 다음 시작 때 다시 합친다."""
+    import server.app.services.db as db_mod
+    from server.app.services.song_service import merge_song
+    _merge_fixture(db)
+    with sqlite3.connect(db) as conn:
+        merge_song(conn, "주님 말씀하시면", "말씀하시면")
+        conn.execute("INSERT INTO songs VALUES ('말씀하시면', '말씀하시면', 'sheet', 'a', 'a')")
+        conn.execute("UPDATE sheet_files SET song_key = '말씀하시면'")
+        conn.execute("UPDATE song_usage_events SET song_key = '말씀하시면'")
+        conn.commit()
+    db_mod.init_history_db()
+    assert set(_songs(db)) == {"주님말씀하시면"}
+    with sqlite3.connect(db) as conn:
+        assert conn.execute("SELECT DISTINCT song_key FROM sheet_files").fetchall() == [("주님말씀하시면",)]
+        assert conn.execute("SELECT DISTINCT song_key FROM song_usage_events").fetchall() == [("주님말씀하시면",)]
+
+
+def test_merge_song_rejects_unknown_target(db):
+    from server.app.services.song_service import merge_song
+    with sqlite3.connect(db) as conn, pytest.raises(ValueError):
+        merge_song(conn, "없는 곡", "말씀하시면")
+
+
+def test_search_songs_finds_songs_without_lyrics(db, monkeypatch):
+    """웹 곡 검색은 가사·레파토리가 없는 곡도 찾는다 — 곡 하나에 결과 하나, 띄어쓰기·옛 이름 무관."""
+    import server.app.services.db as db_mod
+    import server.app.services.lyrics_service as lyrics_service
+    from server.app.services.song_service import merge_song
+    monkeypatch.setattr(lyrics_service, "history_db_path", lambda: db)
+    with sqlite3.connect(db) as conn:
+        _insert_week(conn, "2026-12-05", ["거룩 영원히", "주님 말씀하시면"])
+        _insert_sheet(conn, "꽃들도", "꽃들도")
+        _insert_sheet(conn, "말씀하시면", "말씀하시면")
+        conn.commit()
+    db_mod.init_history_db()
+    lyrics_service.upsert_lyrics_catalog("거룩 영원히", "", "history", sequence="V-C")  # 가사 없는 행
+    lyrics_service.upsert_lyrics_catalog("거룩영원히", "거룩 거룩", "bugs")  # 같은 곡, 가사 있는 행
+    with sqlite3.connect(db) as conn:
+        merge_song(conn, "주님 말씀하시면", "말씀하시면")
+        conn.commit()
+
+    [kkot] = lyrics_service.search_songs("꽃")
+    assert (kkot["song_title"], kkot["source"], kkot["lyrics"], kkot["song_key"]) == ("꽃들도", "song", "", "꽃들도")
+    assert lyrics_service.search_lyrics_catalog("꽃") == []  # 데스크톱용 가사 검색은 그대로
+
+    [holy] = lyrics_service.search_songs("거룩영원")  # 띄어쓰기 무시, 같은 곡은 한 번
+    assert holy["song_title"] == "거룩 영원히" and holy["lyrics"] == "거룩 거룩"
+    assert [r["song_title"] for r in lyrics_service.search_songs("말씀하시면")] == ["주님 말씀하시면"]
+    assert [r["song_title"] for r in lyrics_service.search_songs("영원")] == ["거룩 영원히"]
+
+    # 제목이 검색어로 시작하는 곡이 먼저
+    lyrics_service.upsert_lyrics_catalog("영원한 사랑", "영원히", "manual")
+    assert [r["song_title"] for r in lyrics_service.search_songs("영원")] == ["영원한 사랑", "거룩 영원히"]

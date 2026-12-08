@@ -2,10 +2,11 @@
 
 악보 드라이브(sheet_files)·레파토리(weekly_repertoire)·가사 DB(lyrics_catalog)에 등록된 곡명으로 채운다.
 song_tags·sheet_files·lyrics_catalog·song_usage_events는 songs(song_key)로 곡을 가리키고,
-곡 제목은 songs.display_title 하나만 쓴다.
+곡 제목은 songs.display_title 하나만 쓴다. '이벤트'로 표시한 악보(행사용 악보 묶음)는 곡이 아니다.
 
 song_key = normalize_song_key(title): NFC → 한국어 제목 파트 → 소문자, 띄어쓰기·밑줄은 뺀다.
 '주의 은혜라, Your Grace'와 '주의  은혜라', '거룩 영원히'와 '거룩영원히'는 같은 곡이다.
+이름이 다른 같은 곡('말씀하시면' → '주님 말씀하시면')은 merge_song()으로 합치고, 옛 이름은 song_aliases에 남는다.
 """
 from __future__ import annotations
 
@@ -52,15 +53,42 @@ def _now_iso() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
 
+def resolve_song_key(conn: sqlite3.Connection, song_key: str) -> str:
+    """합친 곡의 옛 이름 키(song_aliases)면 합친 곡의 키를, 아니면 그대로 반환한다.
+
+    합친 곡이 songs에 없으면(지워진 뒤) 별칭은 쉬고 있다 — 그 곡이 다시 생기면 다시 따른다.
+    """
+    if not song_key:
+        return song_key
+    try:
+        row = conn.execute(
+            "SELECT a.song_key FROM song_aliases a JOIN songs s ON s.song_key = a.song_key "
+            "WHERE a.alias_key = ?",
+            (song_key,),
+        ).fetchone()
+    except sqlite3.OperationalError:  # 별칭 표가 아직 없는 DB (마이그레이션 전)
+        return song_key
+    return row[0] if row else song_key
+
+
+def song_key_for_title(conn: sqlite3.Connection, title: str) -> str:
+    """곡 제목 → 곡 키 (합친 곡의 옛 이름이면 합친 곡의 키). 제목이 비면 ''."""
+    return resolve_song_key(conn, normalize_song_key(title))
+
+
 def ensure_song(conn: sqlite3.Connection, title: str, source: str, now: str | None = None) -> str:
     """곡이 songs에 없으면 등록하고 song_key를 반환한다. 이미 있으면 건드리지 않는다.
 
+    합친 곡의 옛 이름이면 새로 등록하지 않고 합친 곡의 키를 반환한다.
     호출한 쪽의 트랜잭션 안에서 실행된다 (커밋하지 않음). 제목이 비면 ''를 반환한다.
     """
     display_title = clean_title(title)
     song_key = normalize_song_key(display_title)
     if not song_key:
         return ""
+    target = resolve_song_key(conn, song_key)
+    if target != song_key:
+        return target
     ts = now or _now_iso()
     conn.execute(
         "INSERT INTO songs (song_key, display_title, source, created_at, updated_at) "
@@ -111,8 +139,10 @@ def backfill_songs(conn: sqlite3.Connection) -> int:
         for entry in entries:
             if isinstance(entry, dict):
                 ensure_song(conn, str(entry.get("title") or ""), SOURCE_REPERTOIRE, now)
+    not_event = " AND is_event_only = 0" if _has_column(conn, "sheet_files", "is_event_only") else ""
     for song_title_key, display_title in conn.execute(
-        "SELECT song_title_key, display_title FROM sheet_files WHERE status = 'active' ORDER BY uploaded_at"
+        f"SELECT song_title_key, display_title FROM sheet_files WHERE status = 'active'{not_event} "
+        "ORDER BY uploaded_at"
     ).fetchall():
         ensure_song(conn, sheet_song_title(song_title_key, display_title), SOURCE_SHEET, now)
     return conn.execute("SELECT COUNT(*) FROM songs").fetchone()[0] - before
@@ -122,8 +152,32 @@ def _tables(conn: sqlite3.Connection) -> set[str]:
     return {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
 
 
+def _has_column(conn: sqlite3.Connection, table: str, column: str) -> bool:
+    return any(r[1] == column for r in conn.execute(f"PRAGMA table_info({table})"))
+
+
 def _has_song_key_column(conn: sqlite3.Connection, table: str) -> bool:
-    return any(r[1] == "song_key" for r in conn.execute(f"PRAGMA table_info({table})"))
+    return _has_column(conn, table, "song_key")
+
+
+def _move_song_children(conn: sqlite3.Connection, old_key: str, new_key: str) -> None:
+    """곡 하위 행(태그·사용 기록·악보·가사)과 별칭을 다른 곡 키로 옮긴다 — new_key 곡 행이 먼저 있어야 한다.
+
+    태그는 (곡, 태그)가 겹칠 수 있어 복사한 뒤 지운다 (등록 순서 유지).
+    """
+    tables = _tables(conn)
+    if "song_tags" in tables:
+        conn.execute(
+            "INSERT OR IGNORE INTO song_tags (song_key, tag, created_by, created_at) "
+            "SELECT ?, tag, created_by, created_at FROM song_tags WHERE song_key = ? ORDER BY rowid",
+            (new_key, old_key),
+        )
+        conn.execute("DELETE FROM song_tags WHERE song_key = ?", (old_key,))
+    for table in ("song_usage_events", "sheet_files", "lyrics_catalog"):
+        if table in tables and _has_song_key_column(conn, table):
+            conn.execute(f"UPDATE {table} SET song_key = ? WHERE song_key = ?", (new_key, old_key))
+    if "song_aliases" in tables:
+        conn.execute("UPDATE song_aliases SET song_key = ? WHERE song_key = ?", (new_key, old_key))
 
 
 def merge_duplicate_songs(conn: sqlite3.Connection) -> int:
@@ -137,8 +191,6 @@ def merge_duplicate_songs(conn: sqlite3.Connection) -> int:
     usage: dict[str, int] = {}
     if "song_usage_events" in tables:
         usage = dict(conn.execute("SELECT song_key, COUNT(*) FROM song_usage_events GROUP BY song_key"))
-    child_tables = [t for t in ("song_usage_events", "sheet_files", "lyrics_catalog")
-                    if t in tables and _has_song_key_column(conn, t)]
 
     groups: dict[str, list[tuple]] = defaultdict(list)
     for row in conn.execute("SELECT song_key, display_title, source, created_at, updated_at FROM songs"):
@@ -160,37 +212,72 @@ def merge_duplicate_songs(conn: sqlite3.Connection) -> int:
             (new_key, keep[1], keep[2], created, updated),
         )
         for old_key in (r[0] for r in rows if r[0] != new_key):
-            # 2) 자식 행을 새 키로 — 태그는 (곡, 태그)가 겹칠 수 있어 복사 후 지운다 (등록 순서 유지)
-            if "song_tags" in tables:
-                conn.execute(
-                    "INSERT OR IGNORE INTO song_tags (song_key, tag, created_by, created_at) "
-                    "SELECT ?, tag, created_by, created_at FROM song_tags WHERE song_key = ? ORDER BY rowid",
-                    (new_key, old_key),
-                )
-                conn.execute("DELETE FROM song_tags WHERE song_key = ?", (old_key,))
-            for table in child_tables:
-                conn.execute(f"UPDATE {table} SET song_key = ? WHERE song_key = ?", (new_key, old_key))
-            # 3) 옛 곡 행 삭제
-            conn.execute("DELETE FROM songs WHERE song_key = ?", (old_key,))
+            _move_song_children(conn, old_key, new_key)  # 2) 자식 행·별칭을 새 키로
+            conn.execute("DELETE FROM songs WHERE song_key = ?", (old_key,))  # 3) 옛 곡 행 삭제
             removed += 1
+    return removed
+
+
+def merge_song(
+    conn: sqlite3.Connection, target_title: str, alias_title: str, created_by: str = "", now: str | None = None
+) -> str:
+    """이름이 다른 같은 곡을 합친다 — alias_title 곡의 악보·가사·태그·사용 기록을 target_title 곡으로 옮긴다.
+
+    옛 이름은 song_aliases에 남겨, 서버를 다시 시작하거나 옛 이름으로 악보·가사·이력이 새로 들어와도
+    target 곡을 가리키게 한다. 곡 이름은 target 곡의 이름 그대로다. 합친 곡의 키를 반환한다.
+    호출한 쪽의 트랜잭션 안에서 실행된다 (커밋하지 않음).
+    """
+    target_key = song_key_for_title(conn, target_title)
+    alias_key = normalize_song_key(alias_title)
+    if not target_key or not alias_key:
+        raise ValueError("곡 제목이 비어 있습니다.")
+    if not conn.execute("SELECT 1 FROM songs WHERE song_key = ?", (target_key,)).fetchone():
+        raise ValueError(f"합칠 곡이 곡 목록에 없습니다: {target_title}")
+    if alias_key == target_key:
+        return target_key
+    _move_song_children(conn, alias_key, target_key)
+    conn.execute(
+        "INSERT INTO song_aliases (alias_key, song_key, alias_title, created_by, created_at) VALUES (?, ?, ?, ?, ?) "
+        "ON CONFLICT(alias_key) DO UPDATE SET song_key = excluded.song_key, alias_title = excluded.alias_title",
+        (alias_key, target_key, clean_title(alias_title), created_by, now or _now_iso()),
+    )
+    conn.execute("DELETE FROM songs WHERE song_key = ?", (alias_key,))
+    return target_key
+
+
+def apply_song_aliases(conn: sqlite3.Connection) -> int:
+    """합친 곡의 옛 이름 키로 남거나 다시 생긴 곡 행·하위 행을 합친 곡으로 옮긴다. 지운 곡 행 수를 반환한다.
+
+    별칭을 모르는 예전 서버가 옛 이름으로 곡을 다시 만들었거나 사용 기록을 옛 키로 돌려놓았을 때를 바로잡는다.
+    """
+    removed = 0
+    for alias_key, song_key in conn.execute(
+        "SELECT a.alias_key, a.song_key FROM song_aliases a JOIN songs s ON s.song_key = a.song_key "
+        "WHERE a.alias_key != a.song_key"
+    ).fetchall():
+        _move_song_children(conn, alias_key, song_key)
+        removed += conn.execute("DELETE FROM songs WHERE song_key = ?", (alias_key,)).rowcount
     return removed
 
 
 def link_sheets_and_lyrics(conn: sqlite3.Connection) -> None:
     """sheet_files·lyrics_catalog의 song_key를 채운다 (곡이 songs에 없으면 등록한다).
 
-    삭제된 악보는 곡이 이미 있을 때만 연결한다. 악보 이름에서 잘못 만들어졌던 곡('마음의 예배_C' 등)은
-    아무 데서도 가리키지 않게 되면 지운다.
+    삭제된 악보는 곡이 이미 있을 때만 연결한다. '이벤트' 악보(행사용 악보 묶음)는 곡에 연결하지 않는다.
+    악보 이름에서 잘못 만들어졌던 곡('마음의 예배_C' 등)은 아무 데서도 가리키지 않게 되면 지운다.
     """
     now = _now_iso()
-    for row_id, title_key, display_title, status, current in conn.execute(
-        "SELECT id, song_title_key, display_title, status, song_key FROM sheet_files"
+    event_col = "is_event_only" if _has_column(conn, "sheet_files", "is_event_only") else "0"
+    for row_id, title_key, display_title, status, current, event_only in conn.execute(
+        f"SELECT id, song_title_key, display_title, status, song_key, {event_col} FROM sheet_files"
     ).fetchall():
         title = sheet_song_title(title_key, display_title)
-        if status == "active":
+        if event_only:
+            song_key = None
+        elif status == "active":
             song_key = ensure_song(conn, title, SOURCE_SHEET, now) or None
         else:
-            song_key = normalize_song_key(title) or None
+            song_key = song_key_for_title(conn, title) or None
             if song_key and not conn.execute("SELECT 1 FROM songs WHERE song_key = ?", (song_key,)).fetchone():
                 song_key = None
         if song_key != current:
@@ -203,6 +290,11 @@ def link_sheets_and_lyrics(conn: sqlite3.Connection) -> None:
         if song_key != current:
             conn.execute("UPDATE lyrics_catalog SET song_key = ? WHERE title_key = ?", (song_key, title_key))
 
+    remove_orphan_sheet_songs(conn)
+
+
+def remove_orphan_sheet_songs(conn: sqlite3.Connection) -> int:
+    """악보에서 온 곡 중 아무 데서도 가리키지 않는 곡을 지운다 (이름이 바뀐 악보, '이벤트'로 바뀐 악보). 지운 수."""
     referenced = ["SELECT song_key FROM sheet_files WHERE song_key IS NOT NULL",
                   "SELECT song_key FROM lyrics_catalog WHERE song_key IS NOT NULL"]
     tables = _tables(conn)
@@ -210,10 +302,10 @@ def link_sheets_and_lyrics(conn: sqlite3.Connection) -> None:
         referenced.append("SELECT song_key FROM song_usage_events")
     if "song_tags" in tables:
         referenced.append("SELECT song_key FROM song_tags")
-    conn.execute(
+    return conn.execute(
         f"DELETE FROM songs WHERE source = ? AND song_key NOT IN ({' UNION '.join(referenced)})",
         (SOURCE_SHEET,),
-    )
+    ).rowcount
 
 
 def repertoire_titles(entries_json: str) -> list[str]:

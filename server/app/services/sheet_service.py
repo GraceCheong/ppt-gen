@@ -12,7 +12,9 @@ from uuid import uuid4
 
 from server.app.config import SHEET_DRIVE_DIR, SHEET_THUMB_DIR, SUPER_USERS
 from server.app.services.db import history_db_path
-from server.app.services.song_service import SOURCE_SHEET, ensure_song, sheet_song_title
+from server.app.services.song_service import (
+    SOURCE_SHEET, ensure_song, remove_orphan_sheet_songs, sheet_song_title, song_key_for_title,
+)
 
 
 # ── 헬퍼 ────────────────────────────────────────────────────────────────────────
@@ -344,15 +346,21 @@ def update_sheet_meta(
     if not updates:
         return sheet
     with sqlite3.connect(history_db_path()) as conn:
-        if song_title is not None:  # 제목이 바뀌면 곡 연결도 바꾼다
+        relink = song_title is not None or is_event_only is not None
+        if relink:  # 제목이나 '이벤트' 표시가 바뀌면 곡 연결도 바꾼다 — 행사용 악보 묶음은 곡이 아니다
+            event_only = sheet.get("is_event_only") if is_event_only is None else is_event_only
+            title = song_title if song_title is not None else sheet_song_title(
+                sheet["song_title_key"], sheet["display_title"])
             updates.append("song_key = ?")
-            params.append(ensure_song(conn, song_title, SOURCE_SHEET) or None)
+            params.append(None if event_only else (ensure_song(conn, title, SOURCE_SHEET) or None))
         updates.append("updated_at = ?")
         params.extend([_now_iso(), file_id])
         conn.execute(
             f"UPDATE sheet_files SET {', '.join(updates)} WHERE id = ?",
             params,
         )
+        if is_event_only:  # 행사용으로 바뀐 악보의 곡은 바로 목록에서 뺀다 (다른 경우는 서버 시작 때 정리)
+            remove_orphan_sheet_songs(conn)
         conn.commit()
 
     updated = get_sheet(file_id)
@@ -734,6 +742,24 @@ def get_sheets_by_song(title_key: str) -> list[dict]:
         rows = conn.execute(
             "SELECT * FROM sheet_files WHERE song_title_key=? AND status='active' ORDER BY page_number, version",
             (title_key,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_sheets_for_title(title: str) -> list[dict]:
+    """곡 제목의 악보 — 악보 이름이 같은 악보와, 같은 곡(songs)에 연결된 악보를 함께 준다.
+
+    띄어쓰기만 다른 이름('거룩영원히'), 합친 곡의 옛 이름('말씀하시면' → '주님 말씀하시면')의 악보도 나온다.
+    이름이 같은 악보가 먼저 온다.
+    """
+    title_key = normalize_title(title)
+    with sqlite3.connect(history_db_path()) as conn:
+        conn.row_factory = sqlite3.Row
+        song_key = song_key_for_title(conn, title) or None
+        rows = conn.execute(
+            "SELECT * FROM sheet_files WHERE status = 'active' AND (song_title_key = ? OR song_key = ?) "
+            "ORDER BY song_title_key != ?, page_number, version",
+            (title_key, song_key, title_key),
         ).fetchall()
     return [dict(r) for r in rows]
 

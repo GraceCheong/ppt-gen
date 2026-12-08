@@ -45,7 +45,7 @@ export function LyricsSearchDialog({ onSelect, onClose }: Props) {
           <input
             autoFocus
             type="text"
-            placeholder="가사 데이터베이스에서 찬양 검색..."
+            placeholder="찬양 검색 (가사 DB · 곡 목록)..."
             className="flex-1 text-xs font-semibold outline-none bg-transparent placeholder:text-neutral-400 text-neutral-800"
             value={q}
             onChange={e => setQ(e.target.value)}
@@ -70,8 +70,9 @@ export function LyricsSearchDialog({ onSelect, onClose }: Props) {
             </div>
           )}
           {items.map(item => {
+            const noLyrics = !item.lyrics?.trim()
             return (
-              <div key={item.title} className="border-b border-neutral-100/50 last:border-0">
+              <div key={item.song_key || item.title} className="border-b border-neutral-100/50 last:border-0">
                 <button
                   title={TIPS.setlist.searchItem(item.sequence)}
                   className="w-full text-left px-5 py-3.5 hover:bg-primary-50/40 active:bg-primary-50/80 flex items-center justify-between gap-4 transition-all cursor-pointer group"
@@ -84,6 +85,14 @@ export function LyricsSearchDialog({ onSelect, onClose }: Props) {
                     )}
                   </div>
 
+                  {noLyrics && (
+                    <span
+                      className="shrink-0 text-[9px] font-bold text-neutral-400 bg-neutral-50 border border-neutral-200/60 rounded px-1.5 py-0.5"
+                      title="가사가 아직 없는 곡입니다. 추가한 뒤 편집기에서 가사를 받거나 입력하세요."
+                    >
+                      가사 없음
+                    </span>
+                  )}
                   {item.sequence && (
                     <div className="shrink-0 flex items-center">
                       <span className="text-[9px] font-bold font-mono bg-neutral-100 text-neutral-500 border border-neutral-200/50 rounded px-1.5 py-0.5 group-hover:bg-primary-100/50 group-hover:text-primary-600 group-hover:border-primary-200/50 transition-all">

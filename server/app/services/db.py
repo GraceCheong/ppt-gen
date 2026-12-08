@@ -77,6 +77,7 @@ def init_history_db() -> None:
         _migrate_create_churches_table(conn)
         _migrate_add_user_email(conn)
         _migrate_create_password_reset_requests(conn)
+        _migrate_create_song_aliases(conn)
         _migrate_create_songs(conn)
         _migrate_create_song_tags(conn)
         _migrate_link_songs(conn)
@@ -413,12 +414,32 @@ def _migrate_create_password_reset_requests(conn: sqlite3.Connection) -> None:
     )
 
 
+def _migrate_create_song_aliases(conn: sqlite3.Connection) -> None:
+    """합친 곡의 옛 이름 — alias_key(옛 이름의 곡 키) → song_key(합친 곡).
+
+    곡을 지워도 별칭은 남는다 (외래키 없음): 합친 곡이 다시 생기면 옛 이름도 다시 그 곡을 가리킨다.
+    """
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS song_aliases (
+            alias_key TEXT PRIMARY KEY,
+            song_key TEXT NOT NULL,
+            alias_title TEXT NOT NULL,
+            created_by TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_song_aliases_song ON song_aliases(song_key)")
+
+
 def _migrate_create_songs(conn: sqlite3.Connection) -> None:
     """곡(SONG) 마스터 생성 — 악보 드라이브·레파토리 곡명으로 채운다 (시작할 때마다 빠진 곡만 추가).
 
-    song_usage_events.song_key도 같은 곡 키(normalize_song_key)로 맞춘다 — 예전에는 title.lower()였다.
+    song_usage_events.song_key도 같은 곡 키(normalize_song_key, 합친 곡이면 합친 곡의 키)로 맞춘다
+    — 예전에는 title.lower()였다.
     """
-    from server.app.services.song_service import backfill_songs, normalize_song_key
+    from server.app.services.song_service import backfill_songs, song_key_for_title
 
     conn.execute(
         """
@@ -435,7 +456,7 @@ def _migrate_create_songs(conn: sqlite3.Connection) -> None:
     for row_id, song_key, title in conn.execute(
         "SELECT id, song_key, title FROM song_usage_events"
     ).fetchall():
-        canonical = normalize_song_key(title)
+        canonical = song_key_for_title(conn, title)
         if canonical and canonical != song_key:
             conn.execute("UPDATE song_usage_events SET song_key = ? WHERE id = ?", (canonical, row_id))
 
@@ -500,11 +521,14 @@ def _migrate_link_songs(conn: sqlite3.Connection) -> None:
     - song_key 열(→ songs.song_key, 곡 키가 바뀌면 따라가고 곡이 지워지면 NULL)을 추가해 채운다.
       곡 제목은 songs.display_title에서 가져온다.
     - 키 규칙 변경(띄어쓰기 무시)으로 같은 키가 된 곡을 합친다 ('거룩 영원히' + '거룩영원히').
+    - 합친 곡의 옛 이름(song_aliases)으로 다시 생긴 곡을 합친 곡으로 옮긴다.
+    - '이벤트' 악보(행사용 악보 묶음)는 곡에 연결하지 않는다.
     - 그래프가 읽는 song_usage_events를 weekly_repertoire와 맞추고, 곡 이름을 레파토리에서 가장 많이 쓴 표기로.
     시작할 때마다 실행되며, 이미 맞으면 바꾸지 않는다.
     """
     from server.app.services.song_service import (
-        link_sheets_and_lyrics, merge_duplicate_songs, refresh_song_titles, resync_usage_events,
+        apply_song_aliases, link_sheets_and_lyrics, merge_duplicate_songs, refresh_song_titles,
+        resync_usage_events,
     )
 
     for table in ("sheet_files", "lyrics_catalog"):
@@ -515,6 +539,7 @@ def _migrate_link_songs(conn: sqlite3.Connection) -> None:
             )
         conn.execute(f"CREATE INDEX IF NOT EXISTS idx_{table}_song_key ON {table}(song_key)")
     merge_duplicate_songs(conn)
+    apply_song_aliases(conn)
     link_sheets_and_lyrics(conn)
     resync_usage_events(conn)
     refresh_song_titles(conn)

@@ -17,7 +17,7 @@ from typing import Iterator
 # 모듈 참조로 호출해야 테스트에서 db.history_db_path 하나만 바꿔도 반영된다.
 from server.app.services import db as _db
 # normalize_song_key는 곡 마스터(songs)의 키 규칙 — 기존 호출부를 위해 이 모듈에서도 그대로 노출한다.
-from server.app.services.song_service import SOURCE_TAG, ensure_song
+from server.app.services.song_service import SOURCE_TAG, ensure_song, song_key_for_title
 from server.app.services.song_service import clean_title as _clean_title
 from server.app.services.song_service import normalize_song_key  # noqa: F401
 
@@ -93,13 +93,20 @@ def _tags_by_key(conn: sqlite3.Connection, song_key: str) -> list[str]:
     return [r[0] for r in rows]
 
 
+def song_key_of(title: str) -> str:
+    """곡 제목의 곡 키 — 합친 곡의 옛 이름이면 합친 곡의 키."""
+    if not normalize_song_key(title):
+        return ""
+    with _connect() as conn:
+        return song_key_for_title(conn, title)
+
+
 def get_song_tags(title: str) -> list[str]:
-    """곡 제목의 태그 목록 (등록 순)."""
-    song_key = normalize_song_key(title)
-    if not song_key:
+    """곡 제목의 태그 목록 (등록 순). 합친 곡의 옛 이름으로 물어도 합친 곡의 태그를 준다."""
+    if not normalize_song_key(title):
         return []
     with _connect() as conn:
-        return _tags_by_key(conn, song_key)
+        return _tags_by_key(conn, song_key_for_title(conn, title))
 
 
 def list_all_tags(q: str = "", limit: int = 100) -> list[dict]:
@@ -144,6 +151,7 @@ def patch_song_tags(
     now = _now_iso()
 
     with _connect() as conn:
+        song_key = song_key_for_title(conn, display_title)  # 합친 곡의 옛 이름이면 합친 곡
         if add_tags:
             ensure_song(conn, display_title, SOURCE_TAG, now)  # 부모 곡 — 아래에서 실패하면 함께 롤백
         for tag in remove_tags:
@@ -161,9 +169,9 @@ def patch_song_tags(
         if count > MAX_TAGS_PER_SONG:
             # _connect()가 예외를 받으면 롤백한다
             raise TagValidationError(f"태그는 곡당 최대 {MAX_TAGS_PER_SONG}개까지 등록할 수 있습니다.")
-        if add_tags:
+        if add_tags and song_key == normalize_song_key(display_title):
             # 태그로 처음 등록된 곡은 최근에 태그를 단 표기를 이름으로 쓴다.
-            # 악보·레파토리에서 온 곡 이름은 태그 편집으로 바꾸지 않는다.
+            # 악보·레파토리에서 온 곡 이름, 합친 곡의 이름은 태그 편집으로 바꾸지 않는다.
             conn.execute(
                 "UPDATE songs SET display_title = ?, updated_at = ? WHERE song_key = ? AND source = ?",
                 (display_title, now, song_key, SOURCE_TAG),

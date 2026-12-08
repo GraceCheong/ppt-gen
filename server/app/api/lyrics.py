@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from auto_lyrics_downloader import fetch_lyrics_from_bugs
 from server.app.services.lyrics_service import (
     search_lyrics_catalog,
+    search_songs,
     list_recent_lyrics_catalog,
     lookup_lyrics_by_title,
     upsert_lyrics_catalog,
@@ -37,14 +38,26 @@ def list_recent_lyrics(limit: int = 50):
 
 
 @router.get("/lyrics/search")
-@router.get("/api/lyrics/search")
 def search_lyrics(q: str = "", limit: int = 10):
+    """데스크톱(Legacy GUI)용 — 가사 DB만 찾는다."""
     if not q.strip():
         raise HTTPException(400, detail="검색어(q)를 입력해 주세요.")
     try:
         results = search_lyrics_catalog(q, limit=limit)
     except Exception as e:
         raise HTTPException(500, detail=f"가사 검색 실패: {e}")
+    return {"items": results, "query": q, "count": len(results)}
+
+
+@router.get("/api/lyrics/search")
+def search_songs_for_web(q: str = "", limit: int = 10):
+    """웹 곡 검색 — 가사 DB와 곡 목록(songs)에서 찾는다. 가사가 없는 곡은 source='song'으로 나온다."""
+    if not q.strip():
+        raise HTTPException(400, detail="검색어(q)를 입력해 주세요.")
+    try:
+        results = search_songs(q, limit=limit)
+    except Exception as e:
+        raise HTTPException(500, detail=f"곡 검색 실패: {e}")
     return {"items": results, "query": q, "count": len(results)}
 
 

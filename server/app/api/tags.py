@@ -27,7 +27,7 @@ def get_song_tags(title: str = ""):
         raise HTTPException(400, detail="곡 제목(title)을 입력해 주세요.")
     return {
         "title": title.strip(),
-        "song_key": song_tag_service.normalize_song_key(title),
+        "song_key": song_tag_service.song_key_of(title),
         "tags": song_tag_service.get_song_tags(title),
     }
 
@@ -56,6 +56,6 @@ async def patch_song_tags(request: Request, auth: AuthContext = Depends(require_
     logger.info("[tags] patch title=%s by=%s -> %d tags", title.strip(), auth.user_id, len(tags))
     return {
         "title": title.strip(),
-        "song_key": song_tag_service.normalize_song_key(title),
+        "song_key": song_tag_service.song_key_of(title),
         "tags": tags,
     }

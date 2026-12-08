@@ -334,6 +334,8 @@ def test_no_duplicate_indexes(db, monkeypatch):
     ("SELECT id FROM sheet_files WHERE stored_filename = ? AND status = 'active'", "idx_sheet_files_stored"),
     ("DELETE FROM auth_sessions WHERE user_id = ?", "idx_auth_sessions_user"),
     ("SELECT tag FROM song_tags WHERE song_key = ?", "sqlite_autoindex_song_tags_1"),
+    ("SELECT song_key FROM song_aliases WHERE alias_key = ?", "sqlite_autoindex_song_aliases_1"),
+    ("UPDATE song_aliases SET song_key = 'y' WHERE song_key = ?", "idx_song_aliases_song"),
 ])
 def test_row_lookups_use_an_index(db, sql, index):
     with sqlite3.connect(db) as conn:
