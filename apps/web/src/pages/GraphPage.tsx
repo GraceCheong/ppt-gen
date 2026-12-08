@@ -45,7 +45,7 @@ const LABEL_BOX_PAD_PX    = 2    // 레이블끼리 최소 간격
 const LABEL_HALO_PX       = 3    // 레이블 흰 외곽선 두께
 
 // 레이아웃 force
-const CHARGE_STRENGTH      = -18   // ManyBody 반발력 (이전 -50)
+const CHARGE_STRENGTH      = -20   // ManyBody 반발력 (이전 -18)
 const CHARGE_DISTANCE_MAX  = 260   // 이보다 먼 노드끼리는 밀어내지 않음 → 따로 떨어진 곡 묶음이 멀리 날아가지 않음
 const LINK_GAP             = 26    // 링크 길이 = 두 노드 반지름 합 + LINK_GAP / √(공동 수록 횟수)
 const COLLISION_PAD        = 7     // 노드 사이 최소 여백 → 링크가 보이도록
