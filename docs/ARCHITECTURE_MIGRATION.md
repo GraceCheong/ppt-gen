@@ -136,7 +136,7 @@ GET  /api/jobs/{job_id}/download
 | 담당자 관리 | `CalendarView.tsx`, `history.py` | 인도자·반주자·기도자 upsert |
 | 곡 관계도 | `GraphPage.tsx` | ForceGraph2D, 동적 색상, D+N |
 | 노래 DB 자동 저장 | `lyrics.py`, `history.py` | 이력 저장 시 자동 upsert |
-| 노래 태그 | `TagInput`, `SongTagsField`, `UploadModal`, `LyricsEditorPanel` | `/api/songs/tags` delta PATCH, 곡 제목 기준 전역 태그 |
+| 노래 태그 | `TagInput`, `SongTagsField`, `UploadModal`, `LyricsEditorPanel` | `/api/songs/tags` delta PATCH, 곡 제목 기준 전역 태그 (곡 마스터 `songs`의 하위 테이블) |
 | 이 노래 싫어요 | `DislikePage.tsx`, `Header.tsx`, `App.tsx` | `/dislikes` 탭 — 교회별 싫어요 랭킹 + YouTube 임베드 |
 | 진행 순서 입력 정리 | `SequenceInput.tsx` | 프리셋·마지막 파트 삭제 버튼 제거 (텍스트 입력 + 파트 배지) |
 | 곡 관계도 레이아웃 | `GraphPage.tsx` | 반발력↓·노드↑·많이 쓰인 곡 중앙·레이블 겹침 생략, link 객체 변형 버그 수정 |
@@ -175,10 +175,23 @@ DELETE /api/dislikes/{id}                               ← 삭제 (등록자·�
 
 **신규 테이블:**
 - `password_reset_requests` — token_hash(PK), user_id, status(pending/approved/rejected/expired), requested_at, decided_at, expires_at
-- `song_tags` — (song_key, tag COLLATE NOCASE) PK, display_title, created_by, created_at. 인덱스 `idx_song_tags_tag`
+- `songs` — 곡 마스터. song_key(PK, `normalize_song_key`), display_title, source(sheet/repertoire/tag), created_at, updated_at
+  - 서버 시작 시 레파토리(최근 주 표기 우선)·활성 악보 곡명으로 백필
+  - 이후 이력 저장·악보 업로드/이름 변경·Drive 등록 시 `song_service.ensure_song()` — 이미 있는 곡 이름은 바꾸지 않음
+  - `song_usage_events.song_key`도 같은 키 규칙으로 맞춤
+- `song_tags` — songs의 하위 테이블. song_key → `songs(song_key)` ON UPDATE/DELETE CASCADE, (song_key, tag COLLATE NOCASE) PK, created_by, created_at. 인덱스 `idx_song_tags_tag`
+  - 곡 이름은 songs에만 둔다. 초기 구조(태그 행마다 display_title, 외래키 없음)는 등록 순서(rowid)를 보존하며 재구성
+  - 외래키 검사를 켜지 않은 연결에서 들어간 고아 태그는 서버 시작 시 부모 곡(source='tag')을 만들어 보정
 - `disliked_songs` — id(PK), church, video_id, source(youtube/youtube_music), url, title, author, embeddable, created_by, created_at, `UNIQUE(church, video_id)`
 - `disliked_song_votes` — (song_id, user_id) PK, created_at. 인덱스 `idx_disliked_song_votes_user`
-- 모두 `init_history_db()`의 `CREATE TABLE IF NOT EXISTS` 마이그레이션 (기존 테이블 변경 없음)
+- 모두 `init_history_db()` 마이그레이션 (song_tags 재구성 외에는 기존 테이블 변경 없음)
+
+**인덱스 정리 (`_migrate_tune_indexes`):**
+- 제거: `idx_history_church_date` — PK (church, week_end_date) 자동 인덱스와 같은 열이라 중복
+- 추가: `idx_sheet_files_drive_file`, `idx_sheet_files_stored` (Drive 동기화가 파일마다 조회), `idx_auth_sessions_user` (비밀번호 변경 시 세션 삭제)
+- `tests/test_db_migration.py`가 중복 인덱스와 행 단위 조회의 인덱스 사용을 검사한다
+
+**외래키:** SQLite는 연결마다 `PRAGMA foreign_keys = ON`을 켜야 검사한다 — 현재는 `song_tag_service._connect()`만 켠다.
 
 **`lyrics_catalog` upsert 정책 변경:**
 - 빈 가사로 upsert 시 기존 가사 보존 (`CASE WHEN excluded.lyrics != '' THEN ...`)

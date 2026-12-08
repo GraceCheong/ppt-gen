@@ -80,6 +80,7 @@ def init_history_db() -> None:
         _migrate_create_songs(conn)
         _migrate_create_song_tags(conn)
         _migrate_create_dislike_tables(conn)
+        _migrate_tune_indexes(conn)
         conn.commit()
 
 
@@ -166,9 +167,7 @@ def _migrate_add_church(conn: sqlite3.Connection) -> None:
 
     conn.execute("DROP TABLE weekly_repertoire")
     conn.execute("ALTER TABLE weekly_repertoire_new RENAME TO weekly_repertoire")
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_history_church_date ON weekly_repertoire(church, week_end_date)"
-    )
+    # (church, week_end_date) 조회는 PK 자동 인덱스가 처리한다 — 별도 인덱스를 만들지 않는다
 
 
 def _migrate_create_auth_tables(conn: sqlite3.Connection) -> None:
@@ -492,6 +491,19 @@ def _migrate_create_song_tags(conn: sqlite3.Connection) -> None:
         FROM song_tags WHERE song_key NOT IN (SELECT song_key FROM songs) GROUP BY song_key
         """
     )
+
+
+def _migrate_tune_indexes(conn: sqlite3.Connection) -> None:
+    """조회 패턴에 맞춘 인덱스 정리 — 모든 테이블·컬럼이 만들어진 뒤 실행한다.
+
+    - idx_history_church_date: PK (church, week_end_date) 자동 인덱스와 같은 열 → 중복이라 제거
+    - sheet_files: Drive 동기화가 파일마다 drive_file_id / stored_filename으로 행을 찾는다 (전체 스캔 방지)
+    - auth_sessions.user_id: 비밀번호 변경·초기화 시 사용자 세션 삭제, users 외래키의 자식 열
+    """
+    conn.execute("DROP INDEX IF EXISTS idx_history_church_date")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sheet_files_drive_file ON sheet_files(drive_file_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sheet_files_stored ON sheet_files(stored_filename)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id)")
 
 
 def _migrate_create_dislike_tables(conn: sqlite3.Connection) -> None:

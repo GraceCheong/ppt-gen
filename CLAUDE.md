@@ -25,7 +25,7 @@ Tauri Desktop (apps/desktop/) — v2, local sidecar 포함
 | 서버 | `server/app/` | FastAPI, routers/services/jobs/workers/storage |
 | 웹앱 | `apps/web/src/` | React + Vite |
 | 데스크톱 | `apps/desktop/` | Tauri v2 |
-| DB | `weekly_repertoire.db` (SQLite) | lyrics_catalog + weekly_repertoire + song_tags + disliked_songs/disliked_song_votes 외 |
+| DB | `weekly_repertoire.db` (SQLite) | lyrics_catalog + weekly_repertoire + songs(곡 마스터) ← song_tags + disliked_songs/disliked_song_votes 외 |
 
 ---
 
@@ -93,8 +93,13 @@ Tauri Desktop (apps/desktop/) — v2, local sidecar 포함
 - 검색 / 추가 / Bugs Music 자동 다운로드
 - `POST /api/lyrics/bulk`: 가사 없이도 title+sequence 일괄 등록
 
+**곡 마스터 (`songs`)**
+- 곡 하나 = 한 행: `song_key` PK (`normalize_song_key`), `display_title`, `source` (sheet / repertoire / tag)
+- 서버 시작 시 레파토리(최근 주 표기)·활성 악보 곡명으로 백필. 이후 이력 저장·악보 업로드/이름 변경·Drive 등록 시 `song_service.ensure_song()` — 이미 있는 곡 이름은 바꾸지 않음
+
 **노래 태그**
 - 곡 제목 기준 전역 태그 (`song_tags`, 키 = `normalize_song_key`: NFC → 한국어 제목 → 공백 정리 → 소문자)
+- `song_tags`는 `songs`의 하위 테이블 (외래키 CASCADE). 처음 보는 곡에 태그를 달면 `songs`에 source='tag'로 등록, 곡 이름은 `songs`에만 둔다
 - `/app` 가사 편집기(`SongTagsField`, 로그인 사용자만 편집)와 악보 업로드(`UploadModal`)에서 추가/삭제
 - 저장은 add/remove **delta** PATCH — 화면에 없는 다른 사람의 태그를 덮어쓰지 않음. 태그 최대 20자, 곡당 15개
 
@@ -213,6 +218,9 @@ types/
 | 태그 저장 | add/remove delta PATCH, 키는 `normalize_song_key` | 전체 교체 방식은 다른 화면·사용자가 추가한 태그를 지움 |
 | 싫어요 게시판 | 교회 범위(`auth.church`), 영상당 1건·1인 1표, oEmbed는 서버가 만든 URL만 요청 | 교회 간 데이터 분리, 중복·어뷰징 방지, SSRF 방지 |
 | PPT 템플릿 오픈 | `build_integrated_pptx()`가 `template_path`를 임시 디렉터리에 복사한 뒤 복사본만 `Presentation()`으로 연다 | 서버 저장 템플릿(공유/Google Drive 동기화 대상)을 job 워커가 직접 읽는 경로가 있어, 원본 잠금·동시 수정 문제 방지 |
+| 곡 마스터 | 곡 하위 데이터는 `songs(song_key)`를 외래키로 참조, 곡 등록은 `ensure_song()` (ON CONFLICT DO NOTHING) | 악보·레파토리·태그가 같은 곡 키를 공유. 태그 편집이 악보·레파토리 곡 이름을 바꾸지 않음 |
+| SQLite 외래키 | 외래키를 쓰는 서비스의 연결에서 `PRAGMA foreign_keys = ON` (현재 `song_tag_service`) | SQLite는 연결마다 꺼져 있음. 켜지 않은 연결로 들어간 고아 태그는 서버 시작 시 부모 곡을 만들어 보정 |
+| 인덱스 | PK와 같은 열의 인덱스는 만들지 않고, 행 단위 조회 열에는 인덱스 (`_migrate_tune_indexes`, `test_db_migration.py`가 검사) | 중복 인덱스는 쓰기만 느리게 하고, 인덱스 없는 조회는 매번 전체 스캔 |
 
 ---
 

@@ -297,3 +297,35 @@ def test_new_tables_survive_reinit(db, monkeypatch):
     with sqlite3.connect(db) as conn:
         assert conn.execute("SELECT COUNT(*) FROM song_tags").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM disliked_songs").fetchone()[0] == 1
+
+
+# ── 인덱스 ────────────────────────────────────────────────────────────────────
+
+def test_no_duplicate_indexes(db, monkeypatch):
+    """같은 열 목록을 가진 인덱스가 두 개 있으면 쓰기만 느려진다 — 예전 DB의 중복 인덱스도 지운다."""
+    import server.app.services.db as db_mod
+    with sqlite3.connect(db) as conn:
+        conn.execute("CREATE INDEX idx_history_church_date ON weekly_repertoire(church, week_end_date)")
+        conn.commit()
+    db_mod.init_history_db()
+    with sqlite3.connect(db) as conn:
+        for table in _tables(db):
+            seen: dict[tuple, str] = {}
+            for _, name, *_ in conn.execute(f'PRAGMA index_list("{table}")').fetchall():
+                cols = tuple(r[2] for r in conn.execute(f'PRAGMA index_info("{name}")'))
+                assert cols not in seen, f"{table}: {name} duplicates {seen[cols]} {cols}"
+                seen[cols] = name
+
+
+@pytest.mark.parametrize("sql, index", [
+    ("SELECT * FROM weekly_repertoire WHERE church = ? AND week_end_date >= ?",
+     "sqlite_autoindex_weekly_repertoire_1"),
+    ("SELECT id FROM sheet_files WHERE drive_file_id = ?", "idx_sheet_files_drive_file"),
+    ("SELECT id FROM sheet_files WHERE stored_filename = ? AND status = 'active'", "idx_sheet_files_stored"),
+    ("DELETE FROM auth_sessions WHERE user_id = ?", "idx_auth_sessions_user"),
+    ("SELECT tag FROM song_tags WHERE song_key = ?", "sqlite_autoindex_song_tags_1"),
+])
+def test_row_lookups_use_an_index(db, sql, index):
+    with sqlite3.connect(db) as conn:
+        plan = " ".join(r[3] for r in conn.execute("EXPLAIN QUERY PLAN " + sql, ("x",) * sql.count("?")))
+    assert f"USING INDEX {index}" in plan or f"USING COVERING INDEX {index}" in plan, plan
