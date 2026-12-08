@@ -217,6 +217,15 @@ DELETE /api/dislikes/{id}                               ← 삭제 (등록자·�
 - 이유: `/api/exports/pptx` job 경로는 서버에 저장된 공유/Google Drive 동기화 템플릿 파일 경로를 그대로 넘겨받는다. 원본을 직접 열면 동기화 중 파일 잠금이나 동시 접근 문제가 생길 수 있다.
 - 출력 경로(`output_pptx_path`)는 항상 템플릿과 다른 경로여야 한다 (`prs.save()`가 원본을 덮어쓰지 않도록).
 
+### 송리스트 카드 렌더링 (`src/songlist_renderer.py`)
+- `songlist_builder.build_songlist_card()`는 렌더러를 먼저 쓰고, `UnsupportedTemplate`이나 예외가 나면 기존 경로(Windows COM → python-pptx + LibreOffice)로 만든다.
+- 렌더러는 템플릿 첫 슬라이드의 그림(늘이기·자르기·투명도·회전·반전), 단색 사각형, 글상자(내장 글꼴 → 설치 글꼴(fc-match) → 한글 대체 글꼴, 테마 글꼴 `+mn-lt` 등)를 z-order대로 그린다. 그룹·표·차트·그라데이션·윤곽선·테마 색은 지원하지 않는다.
+- 내장 글꼴은 `p:embeddedFont`의 EOT에서 꺼낸다 (XOR 암호화 지원, MTX 압축은 미지원 → 대체 글꼴).
+- 대체 텍스트: `곡 N` 제목 칸, `song`/`list` 주차 색(`get_week_color`), `neon`/`네온` Canva 네온. Canva PPTX 내보내기는 네온 효과를 빼 버려서 대체 텍스트로 되살린다.
+- Canva에 맞춘 규칙 (Canva PNG와 픽셀 비교로 확인): 줄 높이가 글꼴 높이보다 크면 남는 간격을 ascent:descent 비율로 나눈다. 네온 = 글자는 같은 색상(hue)으로 밝게, 빛은 명도 0.48의 진한 색으로 표준편차 0.03~0.48em 다섯 겹 가우시안의 합.
+- 제목 배치: 제목 칸들의 영역 가운데에, 위·아래 회전 없는 글상자와 겹치지 않게. 넘치면 곡 사이 간격(최소 줄 높이 ×0.4) → 글자 크기(최소 ×0.58) 순으로 줄인다.
+- 서버 템플릿(`assets/templates/songlist_template.pptx`)은 git에 없다 (`*.pptx` 무시, Drive 폴더에서 gdown `resume=True`로 받음 — 이미 있는 파일은 덮어쓰지 않으므로 템플릿을 바꿀 때는 서버 파일을 직접 교체한다).
+
 ---
 
 ## 현재 파일 구조

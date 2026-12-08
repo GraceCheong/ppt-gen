@@ -98,6 +98,12 @@ Tauri Desktop (apps/desktop/) — v2, local sidecar 포함
 - `/app` 가사 편집기(`SongTagsField`, 로그인 사용자만 편집)와 악보 업로드(`UploadModal`)에서 추가/삭제
 - 저장은 add/remove **delta** PATCH — 화면에 없는 다른 사람의 태그를 덮어쓰지 않음. 태그 최대 20자, 곡당 15개
 
+**송리스트 카드 (`POST /api/exports/songlist-card`)**
+- `src/songlist_renderer.py`(Pillow)가 템플릿 PPTX를 직접 그린다 — 내장 글꼴(EOT)·회전·자간·네온까지 Canva 결과와 같게 (LibreOffice는 내장 글꼴·네온을 못 그려 디자인이 깨짐)
+- 템플릿 대체 텍스트: `곡 N` 제목 칸(없으면 같은 서식 글상자 묶음), `song`/`list` 주차 색, `neon` Canva 네온 (`song neon`처럼 함께 써도 됨)
+- 곡 수에 맞춰 줄 수가 가장 적고 고른 줄바꿈(쉼표 자리 우선) → 곡 사이 간격 압축 → 글자 축소 순으로 제목 칸 영역에 배치
+- 그릴 수 없는 템플릿(그룹·표·그라데이션 등)이면 `UnsupportedTemplate` → 기존 경로(Windows COM → python-pptx + LibreOffice)
+
 **이 노래 싫어요 (`/dislikes`, 로그인 사용자 탭)**
 - YouTube / YouTube Music 링크 등록 → 교회별 싫어요 랭킹 (동점은 같은 순위 1,2,2,4 · 먼저 등록된 곡이 위)
 - 같은 영상(URL 형태 무관, 11자 video id 기준)은 교회당 1건 — 다시 등록하면 싫어요 1표로 처리, 1인 1표
@@ -213,6 +219,7 @@ types/
 | 태그 저장 | add/remove delta PATCH, 키는 `normalize_song_key` | 전체 교체 방식은 다른 화면·사용자가 추가한 태그를 지움 |
 | 싫어요 게시판 | 교회 범위(`auth.church`), 영상당 1건·1인 1표, oEmbed는 서버가 만든 URL만 요청 | 교회 간 데이터 분리, 중복·어뷰징 방지, SSRF 방지 |
 | PPT 템플릿 오픈 | `build_integrated_pptx()`가 `template_path`를 임시 디렉터리에 복사한 뒤 복사본만 `Presentation()`으로 연다 | 서버 저장 템플릿(공유/Google Drive 동기화 대상)을 job 워커가 직접 읽는 경로가 있어, 원본 잠금·동시 수정 문제 방지 |
+| 송리스트 카드 렌더링 | `songlist_renderer`(Pillow)가 1순위, 실패·미지원 템플릿이면 COM → LibreOffice | LibreOffice는 Canva가 넣은 내장 글꼴(EOT)과 네온/글로우를 그리지 못함. 네온 수치는 Canva PNG와 픽셀 비교로 맞춤 |
 
 ---
 

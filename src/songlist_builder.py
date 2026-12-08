@@ -15,6 +15,7 @@ from pptx.util import Pt
 
 from ppt_builder import set_editable_text
 from powerpoint_com import create_powerpoint_application, open_presentation_hidden, quit_powerpoint
+from songlist_renderer import UnsupportedTemplate, render_songlist_card
 
 logger = logging.getLogger(__name__)
 
@@ -484,8 +485,22 @@ def _build_songlist_png_via_com(template_path, song_titles, output_png_path, lon
 
 
 def build_songlist_card(template_path, song_titles, output_png_path, server_url=None, skip_com=False):
-    """Build the songlist card and export it as PNG. Returns the ISO week number used."""
-    # 1순위: COM — 템플릿 수정 + PNG 내보내기를 한 세션에서 처리
+    """Build the songlist card and export it as PNG. Returns the ISO week number used.
+
+    1순위는 Pillow 렌더러(songlist_renderer)다 — 템플릿의 내장 글꼴과 네온 효과까지 Canva 결과처럼 그리고,
+    곡 수에 맞춰 제목을 배치한다. 렌더러가 그릴 수 없는 템플릿이면 기존 경로(COM → LibreOffice)로 만든다.
+    """
+    week_num, rgb = get_week_color()
+    try:
+        render_songlist_card(template_path, song_titles, output_png_path, accent_rgb=tuple(rgb))
+        logger.info("송리스트 카드 생성 완료 [method=renderer]")
+        return week_num
+    except UnsupportedTemplate as e:
+        logger.info("송리스트 렌더러가 그릴 수 없는 템플릿이라 기존 경로로 만듭니다: %s", e)
+    except Exception:
+        logger.exception("송리스트 렌더러 실패 — 기존 경로로 만듭니다")
+
+    # 2순위: COM — 템플릿 수정 + PNG 내보내기를 한 세션에서 처리
     if sys.platform == "win32" and not skip_com:
         try:
             week_num = _build_songlist_png_via_com(template_path, song_titles, output_png_path)
@@ -494,7 +509,7 @@ def build_songlist_card(template_path, song_titles, output_png_path, server_url=
         except Exception as e:
             logger.warning("COM 변환 실패, python-pptx + LibreOffice로 폴백: %s", e)
 
-    # 2순위 폴백: python-pptx로 PPTX 빌드 → LibreOffice PPTX→PDF→PNG
+    # 3순위 폴백: python-pptx로 PPTX 빌드 → LibreOffice PPTX→PDF→PNG
     with tempfile.NamedTemporaryFile(suffix=".pptx", delete=False) as tmp:
         tmp_path = tmp.name
     try:
