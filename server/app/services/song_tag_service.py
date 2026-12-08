@@ -1,7 +1,9 @@
 """곡별 태그 서비스 — 전 교회 공용.
 
 lyrics_catalog·악보 드라이브처럼 곡 메타데이터는 교회 구분 없이 공유한다.
-곡은 제목 문자열로 식별하며, normalize_song_key()로 가사 DB 키와 악보 드라이브 키를 모두 수용한다.
+song_tags는 곡 마스터 songs의 하위 테이블이다 (song_key 외래키). 곡은 제목 문자열로 식별하며,
+normalize_song_key()로 가사 DB 키와 악보 드라이브 키를 모두 수용한다.
+악보·레파토리에 아직 없는 곡에 태그를 달면 그 곡을 songs에 먼저 등록한다 (source='tag').
 """
 from __future__ import annotations
 
@@ -15,6 +17,7 @@ from typing import Iterator
 # 모듈 참조로 호출해야 테스트에서 db.history_db_path 하나만 바꿔도 반영된다.
 from server.app.services import db as _db
 # normalize_song_key는 곡 마스터(songs)의 키 규칙 — 기존 호출부를 위해 이 모듈에서도 그대로 노출한다.
+from server.app.services.song_service import SOURCE_TAG, ensure_song
 from server.app.services.song_service import clean_title as _clean_title
 from server.app.services.song_service import normalize_song_key  # noqa: F401
 
@@ -31,6 +34,7 @@ class TagValidationError(ValueError):
 @contextmanager
 def _connect() -> Iterator[sqlite3.Connection]:
     conn = sqlite3.connect(_db.history_db_path())
+    conn.execute("PRAGMA foreign_keys = ON")  # song_tags → songs 외래키 (부모 곡 없는 태그 거부)
     try:
         yield conn
         conn.commit()
@@ -140,14 +144,16 @@ def patch_song_tags(
     now = _now_iso()
 
     with _connect() as conn:
+        if add_tags:
+            ensure_song(conn, display_title, SOURCE_TAG, now)  # 부모 곡 — 아래에서 실패하면 함께 롤백
         for tag in remove_tags:
             # tag 컬럼이 NOCASE라 대소문자 구분 없이 지워진다
             conn.execute("DELETE FROM song_tags WHERE song_key = ? AND tag = ?", (song_key, tag))
         for tag in add_tags:
             conn.execute(
-                "INSERT OR IGNORE INTO song_tags (song_key, tag, display_title, created_by, created_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (song_key, tag, display_title, user_id or "", now),
+                "INSERT OR IGNORE INTO song_tags (song_key, tag, created_by, created_at) "
+                "VALUES (?, ?, ?, ?)",
+                (song_key, tag, user_id or "", now),
             )
         count = conn.execute(
             "SELECT COUNT(*) FROM song_tags WHERE song_key = ?", (song_key,)
@@ -156,8 +162,10 @@ def patch_song_tags(
             # _connect()가 예외를 받으면 롤백한다
             raise TagValidationError(f"태그는 곡당 최대 {MAX_TAGS_PER_SONG}개까지 등록할 수 있습니다.")
         if add_tags:
+            # 태그로 처음 등록된 곡은 최근에 태그를 단 표기를 이름으로 쓴다.
+            # 악보·레파토리에서 온 곡 이름은 태그 편집으로 바꾸지 않는다.
             conn.execute(
-                "UPDATE song_tags SET display_title = ? WHERE song_key = ?",
-                (display_title, song_key),
+                "UPDATE songs SET display_title = ?, updated_at = ? WHERE song_key = ? AND source = ?",
+                (display_title, now, song_key, SOURCE_TAG),
             )
         return _tags_by_key(conn, song_key)

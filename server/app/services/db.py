@@ -440,25 +440,58 @@ def _migrate_create_songs(conn: sqlite3.Connection) -> None:
             conn.execute("UPDATE song_usage_events SET song_key = ? WHERE id = ?", (canonical, row_id))
 
 
-def _migrate_create_song_tags(conn: sqlite3.Connection) -> None:
-    """곡별 태그 테이블 생성 — 전 교회 공용 (lyrics_catalog·악보 드라이브와 같은 범위).
+_SONG_TAGS_DDL = """
+    CREATE TABLE {name} (
+        song_key TEXT NOT NULL REFERENCES songs(song_key) ON UPDATE CASCADE ON DELETE CASCADE,
+        tag TEXT NOT NULL COLLATE NOCASE,
+        created_by TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (song_key, tag)
+    )
+"""
 
-    song_key는 song_tag_service.normalize_song_key(title) 결과다.
+
+def _migrate_create_song_tags(conn: sqlite3.Connection) -> None:
+    """곡별 태그 — songs의 하위 테이블 (song_key → songs.song_key, 곡을 지우면 태그도 지워진다).
+
     tag는 COLLATE NOCASE라 'CCM'과 'ccm'이 같은 곡에 중복 저장되지 않는다.
+    곡 제목은 songs.display_title에만 둔다. 초기 구조(태그 행마다 display_title, 외래키 없음)는
+    태그 등록 순서(rowid)를 보존한 채 새 구조로 옮긴다.
     """
+    has_table = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'song_tags'"
+    ).fetchone()
+    is_child = bool(has_table) and any(
+        fk[2] == "songs" for fk in conn.execute("PRAGMA foreign_key_list(song_tags)").fetchall()
+    )
+    if not is_child:
+        conn.execute("DROP TABLE IF EXISTS song_tags_new")  # 이전 시도에서 남은 임시 테이블
+        conn.execute(_SONG_TAGS_DDL.format(name="song_tags_new"))
+        if has_table:
+            # 태그가 달린 곡을 songs에 먼저 등록 — 태그 행에 남아 있던 곡 제목을 쓴다
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO songs (song_key, display_title, source, created_at, updated_at)
+                SELECT song_key, COALESCE(NULLIF(MAX(display_title), ''), song_key), 'tag',
+                       MIN(created_at), MAX(created_at)
+                FROM song_tags GROUP BY song_key
+                """
+            )
+            conn.execute(
+                "INSERT INTO song_tags_new (song_key, tag, created_by, created_at) "
+                "SELECT song_key, tag, created_by, created_at FROM song_tags ORDER BY rowid"
+            )
+            conn.execute("DROP TABLE song_tags")
+        conn.execute("ALTER TABLE song_tags_new RENAME TO song_tags")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_song_tags_tag ON song_tags(tag)")
+    # 외래키 검사를 켜지 않은 연결에서 직접 넣은 태그도 부모 곡을 갖도록 보정한다
     conn.execute(
         """
-        CREATE TABLE IF NOT EXISTS song_tags (
-            song_key TEXT NOT NULL,
-            tag TEXT NOT NULL COLLATE NOCASE,
-            display_title TEXT NOT NULL DEFAULT '',
-            created_by TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL,
-            PRIMARY KEY (song_key, tag)
-        )
+        INSERT OR IGNORE INTO songs (song_key, display_title, source, created_at, updated_at)
+        SELECT song_key, song_key, 'tag', MIN(created_at), MAX(created_at)
+        FROM song_tags WHERE song_key NOT IN (SELECT song_key FROM songs) GROUP BY song_key
         """
     )
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_song_tags_tag ON song_tags(tag)")
 
 
 def _migrate_create_dislike_tables(conn: sqlite3.Connection) -> None:

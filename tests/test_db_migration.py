@@ -157,10 +157,94 @@ def test_wal_mode_enabled(db):
 # ── 곡 태그 / 싫어요 게시판 테이블 ─────────────────────────────────────────────
 
 def test_song_tags_schema(db):
-    assert "song_tags" in _tables(db)
-    cols = _columns(db, "song_tags")
-    for required in ("song_key", "tag", "display_title", "created_by", "created_at"):
-        assert required in cols, f"missing column: {required}"
+    """song_tags는 songs의 하위 테이블 — 곡 제목은 songs에만 둔다."""
+    assert {"songs", "song_tags"} <= _tables(db)
+    assert _columns(db, "songs") == {"song_key", "display_title", "source", "created_at", "updated_at"}
+    assert _columns(db, "song_tags") == {"song_key", "tag", "created_by", "created_at"}
+    with sqlite3.connect(db) as conn:
+        fks = conn.execute("PRAGMA foreign_key_list(song_tags)").fetchall()
+    # (id, seq, table, from, to, on_update, on_delete, match)
+    assert [(fk[2], fk[3], fk[4], fk[5], fk[6]) for fk in fks] == [
+        ("songs", "song_key", "song_key", "CASCADE", "CASCADE"),
+    ]
+
+
+_OLD_SONG_TAGS_DDL = """
+    CREATE TABLE song_tags (
+        song_key TEXT NOT NULL,
+        tag TEXT NOT NULL COLLATE NOCASE,
+        display_title TEXT NOT NULL DEFAULT '',
+        created_by TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (song_key, tag)
+    )
+"""
+
+
+def test_old_song_tags_move_under_songs(tmp_path, monkeypatch):
+    """초기 구조(태그 행마다 곡 제목, 외래키 없음) → songs 하위 테이블. 태그 순서·작성자 보존."""
+    import json
+    import server.app.services.db as db_mod
+    path = str(tmp_path / "old.db")
+    monkeypatch.setattr(db_mod, "history_db_path", lambda: path)
+    db_mod.init_history_db()
+    with sqlite3.connect(path) as conn:
+        # songs 도입 전 DB 재현 + 이전 재구성 시도가 남긴 임시 테이블
+        conn.execute("DROP TABLE songs")
+        conn.execute("DROP TABLE song_tags")
+        conn.execute(_OLD_SONG_TAGS_DDL)
+        conn.execute("CREATE INDEX idx_song_tags_tag ON song_tags(tag)")
+        conn.execute("CREATE TABLE song_tags_new (x)")
+        rows = [  # 등록 순서가 PK 순서와 다르게
+            ("주의 은혜라", "느린곡", "주의 은혜라, Your Grace", "u1", "2026-12-01"),
+            ("way maker", "CCM", "Way Maker", "u2", "2026-12-02"),
+            ("주의 은혜라", "경배", "주의 은혜라, Your Grace", "u1", "2026-12-03"),
+            ("주의 은혜라", "A", "주의 은혜라, Your Grace", "u3", "2026-12-04"),
+        ]
+        conn.executemany(
+            "INSERT INTO song_tags (song_key, tag, display_title, created_by, created_at) VALUES (?, ?, ?, ?, ?)",
+            rows,
+        )
+        conn.execute(
+            "INSERT INTO weekly_repertoire (church, week_end_date, week_start_date, updated_at_utc, "
+            "sequence_entries_json, lyrics_by_title_json) VALUES ('서울중앙', '2026-12-05', '2026-11-30', 'now', ?, '{}')",
+            (json.dumps([{"title": "WAY MAKER", "sequence": ""}]),),
+        )
+        conn.commit()
+
+    for _ in range(2):  # 두 번째 실행은 아무것도 바꾸지 않아야 한다
+        db_mod.init_history_db()
+        assert "song_tags_new" not in _tables(path)
+        assert _columns(path, "song_tags") == {"song_key", "tag", "created_by", "created_at"}
+        with sqlite3.connect(path) as conn:
+            tags = conn.execute(
+                "SELECT song_key, tag, created_by, created_at FROM song_tags ORDER BY rowid"
+            ).fetchall()
+            songs = conn.execute(
+                "SELECT song_key, display_title, source FROM songs ORDER BY song_key"
+            ).fetchall()
+            assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+            indexes = {r[1] for r in conn.execute("PRAGMA index_list(song_tags)")}
+        assert tags == [(k, t, by, at) for k, t, _, by, at in rows]
+        assert songs == [
+            ("way maker", "WAY MAKER", "repertoire"),               # 레파토리 곡명이 우선
+            ("주의 은혜라", "주의 은혜라, Your Grace", "tag"),      # 태그에만 있던 곡
+        ]
+        assert "idx_song_tags_tag" in indexes
+
+
+def test_orphan_tags_get_a_parent_song_on_init(db, monkeypatch):
+    """외래키 검사 없이 들어간 태그도 서버 시작 시 부모 곡이 생긴다."""
+    import server.app.services.db as db_mod
+    with sqlite3.connect(db) as conn:
+        conn.execute("INSERT INTO song_tags (song_key, tag, created_at) VALUES ('고아 곡', '경배', 'now')")
+        conn.commit()
+    db_mod.init_history_db()
+    with sqlite3.connect(db) as conn:
+        assert conn.execute("SELECT display_title, source FROM songs WHERE song_key = '고아 곡'").fetchone() == (
+            "고아 곡", "tag",
+        )
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
 
 
 def test_song_tags_unique_is_case_insensitive(db):
