@@ -100,19 +100,22 @@ export function LyricsSearchDialog({ onSelect, onClose }: Props) {
                     )}
                   </div>
 
-                  {noLyrics && (
-                    <span
-                      className="shrink-0 text-[9px] font-bold text-neutral-400 bg-neutral-50 border border-neutral-200/60 rounded px-1.5 py-0.5"
-                      title="가사가 아직 없는 곡입니다. 추가한 뒤 편집기에서 가사를 받거나 입력하세요."
-                    >
-                      가사 없음
-                    </span>
-                  )}
-                  {item.sequence && (
-                    <div className="shrink-0 flex items-center">
-                      <span className="text-[9px] font-bold font-mono bg-neutral-100 text-neutral-500 border border-neutral-200/50 rounded px-1.5 py-0.5 group-hover:bg-primary-100/50 group-hover:text-primary-600 group-hover:border-primary-200/50 transition-all">
-                        {item.sequence}
-                      </span>
+                  {/* 오른쪽 배지(가사 없음 · 진행 순서)는 줄 너비의 60%까지 — 긴 진행 순서는 줄바꿈해 제목 자리를 남긴다 */}
+                  {(noLyrics || item.sequence) && (
+                    <div className="shrink-0 max-w-[60%] flex items-center justify-end gap-4">
+                      {noLyrics && (
+                        <span
+                          className="shrink-0 text-[9px] font-bold text-neutral-400 bg-neutral-50 border border-neutral-200/60 rounded px-1.5 py-0.5"
+                          title="가사가 아직 없는 곡입니다. 추가한 뒤 편집기에서 가사를 받거나 입력하세요."
+                        >
+                          가사 없음
+                        </span>
+                      )}
+                      {item.sequence && (
+                        <span className="min-w-0 [overflow-wrap:anywhere] text-[9px] font-bold font-mono bg-neutral-100 text-neutral-500 border border-neutral-200/50 rounded px-1.5 py-0.5 group-hover:bg-primary-100/50 group-hover:text-primary-600 group-hover:border-primary-200/50 transition-all">
+                          {item.sequence}
+                        </span>
+                      )}
                     </div>
                   )}
                 </button>
