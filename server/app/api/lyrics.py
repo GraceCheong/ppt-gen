@@ -51,7 +51,7 @@ def search_lyrics(q: str = "", limit: int = 10):
 
 @router.get("/api/lyrics/search")
 def search_songs_for_web(q: str = "", limit: int = 10):
-    """웹 곡 검색 — 가사 DB와 곡 목록(songs)에서 찾는다. 가사가 없는 곡은 source='song'으로 나온다."""
+    """웹 곡 검색 — 가사 DB와 곡 목록(songs)에서 제목이나 태그로 찾는다. 가사가 없는 곡은 source='song'으로 나온다."""
     if not q.strip():
         raise HTTPException(400, detail="검색어(q)를 입력해 주세요.")
     try:

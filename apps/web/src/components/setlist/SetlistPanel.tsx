@@ -56,7 +56,7 @@ export function SetlistPanel() {
             title={TIPS.setlist.addFromDB}
           >
             <Search className="w-3 h-3" />
-            <span>DB 검색 추가</span>
+            <span>노래 검색해 추가</span>
           </button>
           <button
             className="flex-1 flex items-center justify-center gap-1 text-[11px] font-bold border border-neutral-200 hover:border-neutral-300 text-neutral-700 rounded-lg py-2 hover:bg-neutral-50 active:bg-neutral-100 transition-colors cursor-pointer bg-white"
@@ -100,7 +100,7 @@ export function SetlistPanel() {
             <div>
               <p className="text-xs font-semibold text-neutral-700">추가된 찬양이 없습니다</p>
               <p className="text-[10px] text-neutral-400 mt-1 leading-normal">
-                가사 DB를 검색하거나 직접 입력하여<br />
+                노래를 검색하거나 직접 입력하여<br />
                 예배에 부를 찬양들을 추가해 보세요.
               </p>
             </div>

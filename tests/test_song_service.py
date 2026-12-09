@@ -432,6 +432,42 @@ def test_search_songs_finds_songs_without_lyrics(db, monkeypatch):
     assert [r["song_title"] for r in lyrics_service.search_songs("영원")] == ["영원한 사랑", "거룩 영원히"]
 
 
+def test_search_songs_finds_songs_by_tag(db, monkeypatch):
+    """제목이나 태그로 찾는다 — 태그는 띄어쓰기·앞의 '#' 무시, 제목으로 찾은 곡이 먼저, 맞은 태그는 matched_tags."""
+    import server.app.services.db as db_mod
+    import server.app.services.lyrics_service as lyrics_service
+    from server.app.services.song_tag_service import patch_song_tags
+    monkeypatch.setattr(lyrics_service, "history_db_path", lambda: db)
+    with sqlite3.connect(db) as conn:
+        _insert_sheet(conn, "꽃들도", "꽃들도")  # 가사 없는 곡
+        conn.commit()
+    db_mod.init_history_db()
+    lyrics_service.upsert_lyrics_catalog("감사해요", "깨닫지 못했었는데", "manual")
+    lyrics_service.upsert_lyrics_catalog("주님의 선하심", "주님의 선하심 영원하네", "flo")
+    patch_song_tags("주님의 선하심", add=["감사", "하나님 나라"])
+    patch_song_tags("꽃들도", add=["감사"])
+
+    # 제목으로 찾은 곡 → 태그로만 찾은 곡 (가사 있는 곡 먼저), 가사 없는 곡도 태그로 나온다
+    results = lyrics_service.search_songs("감사")
+    assert [(r["song_title"], r["matched_tags"], r["source"]) for r in results] == [
+        ("감사해요", [], "manual"),
+        ("주님의 선하심", ["감사"], "flo"),
+        ("꽃들도", ["감사"], "song"),
+    ]
+    for q in ("하나님나라", "#하나님 나라", "나라"):
+        [found] = lyrics_service.search_songs(q)
+        assert (found["song_title"], found["matched_tags"]) == ("주님의 선하심", ["하나님 나라"]), q
+
+    # 제목과 태그에 모두 맞으면 한 번만, 제목 순위로
+    patch_song_tags("감사해요", add=["감사"])
+    assert [(r["song_title"], r["matched_tags"]) for r in lyrics_service.search_songs("감사")][0] == ("감사해요", ["감사"])
+    assert len(lyrics_service.search_songs("감사")) == 3
+    assert lyrics_service.search_songs("선하심")[0]["matched_tags"] == []
+    # 데스크톱용 가사 검색은 태그를 보지 않고 응답도 그대로
+    assert [r["title"] for r in lyrics_service.search_lyrics_catalog("감사")] == ["감사해요"]
+    assert "matched_tags" not in lyrics_service.search_lyrics_catalog("감사")[0]
+
+
 def test_merged_song_uses_its_own_lyrics_before_the_old_names(db, monkeypatch):
     """옛 이름으로 받은 가사(다른 곡일 수 있음)보다 합친 곡 자기 이름의 가사가 먼저 — 옛 이름 행이 더 최근이어도."""
     import server.app.services.db as db_mod

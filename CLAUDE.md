@@ -87,8 +87,9 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 - 레이블: 화면 px 고정(10~11.5px) + 흰 외곽선, 많이 쓰인 곡부터 배치하고 겹치면 생략 (확대하면 드러남)
 - 화면 맞춤: 노드 반지름 포함(`nodeRelSize=1`, `nodeVal=r²`), 여백 48px, 최대 2배 확대
 
-**가사 · 곡 검색 (`/app` 가사 검색 대화상자)**
-- `GET /api/lyrics/search`(`search_songs`)는 가사 DB와 songs(곡 마스터)를 함께 찾는다 — 가사·레파토리가 없어도 악보·태그로 등록된 곡이 나온다 ('가사 없음' 배지, `source='song'`). 곡당 1건, 띄어쓰기 무시, 합친 곡의 옛 이름으로도 찾고, 제목이 검색어로 시작하는 곡 → 가사 있는 곡 순
+**가사 · 곡 검색 (`/app` 셋리스트 '노래 검색해 추가' 대화상자)**
+- `GET /api/lyrics/search`(`search_songs`)는 가사 DB와 songs(곡 마스터)를 함께 찾는다 — 가사·레파토리가 없어도 악보·태그로 등록된 곡이 나온다 ('가사 없음' 배지, `source='song'`). 곡당 1건, 띄어쓰기 무시, 합친 곡의 옛 이름으로도 찾고, 제목이 검색어로 시작하는 곡 → 제목으로 찾은 나머지 → 태그로만 찾은 곡 순(각각 가사 있는 곡 먼저)
+- 태그로도 찾는다: 검색어가 들어 있는 태그의 곡 — 띄어쓰기·앞의 '#' 무시('#하나님나라' → '하나님 나라'). 결과마다 맞은 태그(`matched_tags`)를 `#태그`로 보여 주고, 대화상자는 최대 50곡을 받는다 (태그 하나에 곡이 수십 개)
 - Legacy `GET /lyrics/search`는 예전대로 `lyrics_catalog`만 찾는다
 - FLO 가사 다운로드(`POST /api/lyrics/download`, 편집기 'FLO 음원 가사 자동 매칭' — 찬양 가사를 먼저 찾고, 없으면 연주곡이 아닌 첫 결과), `POST /api/lyrics/bulk`: 가사 없이도 title+sequence 일괄 등록
 
@@ -141,7 +142,7 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 GET    /api/health
 GET    /api/templates
 POST   /api/templates
-GET    /api/lyrics/search?q=&limit=      # 가사 DB + 곡 목록 (가사 없는 곡도)
+GET    /api/lyrics/search?q=&limit=      # 제목·태그로 가사 DB + 곡 목록 (가사 없는 곡도)
 GET    /api/lyrics/by-title?title=
 POST   /api/lyrics
 POST   /api/lyrics/bulk
@@ -261,7 +262,7 @@ types/
 | 송리스트 카드 렌더링 | `songlist_renderer`(Pillow)가 1순위, 실패·미지원 템플릿이면 COM → LibreOffice | LibreOffice는 Canva가 넣은 내장 글꼴(EOT)과 네온/글로우를 그리지 못함. 네온 수치는 Canva PNG와 픽셀 비교로 맞춤 |
 | 곡 마스터 | 곡 하위 데이터는 `songs(song_key)`를 외래키로 참조, 곡 등록은 `ensure_song()` (ON CONFLICT DO NOTHING) | 악보·레파토리·태그가 같은 곡 키를 공유. 태그 편집이 악보·레파토리 곡 이름을 바꾸지 않음 |
 | 곡 합치기 | `song_aliases`에 옛 이름 → 합친 곡을 저장(외래키 없음), 쓰기·조회가 별칭을 따라간다 | 악보 이름은 서버 시작·Drive 동기화 때마다 다시 연결되므로, 합친 결과가 유지되려면 결정을 따로 저장해야 함. 외래키가 없어야 곡이 지워지거나 다시 만들어져도 결정이 남음 |
-| 곡 검색 | 웹 검색은 `search_songs`(가사 DB + songs), Legacy `/lyrics/search`는 그대로 | 가사·레파토리 없는 곡도 찾게. 예전 데스크톱 앱이 받는 응답 형식은 유지 |
+| 곡 검색 | 웹 검색은 `search_songs`(가사 DB + songs, 제목·태그), Legacy `/lyrics/search`는 그대로 | 가사·레파토리 없는 곡도, 주제(태그)로도 찾게. 예전 데스크톱 앱이 받는 응답 형식은 유지 |
 | SQLite 외래키 | 외래키를 쓰는 서비스의 연결에서 `PRAGMA foreign_keys = ON` (현재 `song_tag_service`, `kakao_auth_service`) | SQLite는 연결마다 꺼져 있음. 켜지 않은 연결로 들어간 고아 태그는 서버 시작 시 부모 곡을 만들어 보정 |
 | 카카오 로그인 | 인가 코드 방식, state는 무작위 값을 httponly 쿠키(`/auth/kakao` 경로, 10분)에도 넣어 콜백에서 비교, 연동 시작은 로그인 회원의 POST + state에 그 회원 아이디. 카카오 토큰은 저장하지 않고 회원번호만 연동에 쓴다. 가입 대기는 쿠키에 무작위 토큰, DB엔 해시만(30분) | 다른 사람의 인가 코드를 끼워 넣는 로그인·연동(CSRF) 방지. 토큰을 두지 않아 유출될 것이 없음 |
 | 카카오 세션 유지 | 카카오 로그인 세션만 `/auth/me`에서 만료 연장 + 쿠키 재발급 (비밀번호 세션은 예전대로 30일) | 웹은 열릴 때마다 `/auth/me`를 부르므로 따로 갱신 요청이 필요 없음 |
@@ -275,4 +276,4 @@ types/
 - **가사 자동 다운로드** (웹) — 곡 선택 시 FLO 가사 찾기 자동 실행
 - **템플릿 미리보기** — 썸네일 이미지 생성 API + 웹 UI
 - **그래프 클러스터 필터** — 특정 곡군만 표시
-- **태그 활용** — 셋리스트 카드에 태그 표시, 그래프·가사 검색 태그 필터, 이력 등록 모달에서 태그 입력
+- **태그 활용** — 셋리스트 카드에 태그 표시, 그래프 태그 필터, 이력 등록 모달에서 태그 입력 (곡 검색은 태그로도 찾음)

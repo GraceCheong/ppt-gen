@@ -5,6 +5,9 @@ import type { LyricsCatalogItem } from '../../types/lyrics'
 import { TIPS } from '../../constants/tooltips'
 import { Search, X, Clock } from 'lucide-react'
 
+/** 태그 하나에 곡이 수십 개라 넉넉히 받는다 (서버 최대 50) */
+const SEARCH_LIMIT = 50
+
 interface Props {
   onSelect: (item: LyricsCatalogItem) => void
   onClose: () => void
@@ -21,7 +24,7 @@ export function LyricsSearchDialog({ onSelect, onClose }: Props) {
 
   const { data: searchResults } = useQuery({
     queryKey: ['lyrics-search', debounced],
-    queryFn: () => searchLyrics(debounced),
+    queryFn: () => searchLyrics(debounced, SEARCH_LIMIT),
     enabled: debounced.length > 0,
   })
 
@@ -45,7 +48,7 @@ export function LyricsSearchDialog({ onSelect, onClose }: Props) {
           <input
             autoFocus
             type="text"
-            placeholder="찬양 검색 (가사 DB · 곡 목록)..."
+            placeholder="노래 제목 또는 태그를 입력해주세요"
             className="flex-1 text-xs font-semibold outline-none bg-transparent placeholder:text-neutral-400 text-neutral-800"
             value={q}
             onChange={e => setQ(e.target.value)}
@@ -82,6 +85,18 @@ export function LyricsSearchDialog({ onSelect, onClose }: Props) {
                     <div className="text-xs font-bold text-neutral-800 group-hover:text-primary-600 transition-colors">{item.song_title || item.title}</div>
                     {item.english_title && (
                       <div className="text-[10px] text-neutral-400 mt-0.5">{item.english_title}</div>
+                    )}
+                    {!!item.matched_tags?.length && (
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {item.matched_tags.map(tag => (
+                          <span
+                            key={tag}
+                            className="inline-flex items-center text-[9px] font-semibold text-primary-700 bg-primary-50 border border-primary-100 rounded px-1.5 py-0.5"
+                          >
+                            <span className="text-primary-400">#</span>{tag}
+                          </span>
+                        ))}
+                      </div>
                     )}
                   </div>
 

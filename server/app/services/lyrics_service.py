@@ -84,12 +84,22 @@ def search_lyrics_catalog(query: str, limit: int = 10) -> list[dict]:
     return [_catalog_row_to_dict(row) for row in rows]
 
 
+def _tag_search_key(text: str) -> str:
+    """태그 검색 키 — 태그와 같은 정규화(NFC, 앞의 '#' 떼기) 뒤 띄어쓰기를 없앤다 ('하나님나라' → '하나님 나라')."""
+    from server.app.services.song_tag_service import normalize_tag
+
+    return normalize_tag(text).replace(" ", "")
+
+
 def search_songs(query: str, limit: int = 10) -> list[dict]:
-    """웹 곡 검색 — 가사 DB와 곡 마스터(songs)에서 찾는다. 가사·레파토리가 없는 곡(악보만 있는 곡 등)도 나온다.
+    """웹 곡 검색 — 가사 DB와 곡 마스터(songs)에서 제목이나 태그로 찾는다. 가사·레파토리가 없는 곡(악보만 있는 곡 등)도 나온다.
 
     - 곡 하나에 결과 하나: 같은 곡의 가사 행이 여럿이면 가사가 있는 행 → 곡 자기 이름의 행 → 최근 행 순으로 고른다.
-    - 띄어쓰기를 무시하고('주님의선하심' → '주님의 선하심'), 합친 곡의 옛 이름으로도 찾는다.
-    - 순서: 제목이 검색어로 시작하는 곡 → 나머지, 각각 가사가 있는 곡(최근 순) → 가사가 없는 곡(이름 순).
+    - 제목: 띄어쓰기를 무시하고('주님의선하심' → '주님의 선하심'), 합친 곡의 옛 이름으로도 찾는다.
+    - 태그: 검색어가 들어 있는 태그의 곡 — 띄어쓰기와 앞의 '#'은 무시한다('#하나님나라' → '하나님 나라').
+      결과마다 검색어에 맞은 이 곡의 태그를 matched_tags로 준다 (없으면 빈 목록).
+    - 순서: 제목이 검색어로 시작하는 곡 → 제목으로 찾은 나머지 → 태그로만 찾은 곡,
+      각각 가사가 있는 곡(최근 순) → 가사가 없는 곡(이름 순).
     가사 DB에 없는 곡은 source='song', 가사·진행 순서는 빈 값으로 준다.
     """
     from server.app.services.song_service import lyrics_song_title, normalize_song_key
@@ -101,14 +111,13 @@ def search_songs(query: str, limit: int = 10) -> list[dict]:
     pattern = f"%{text}%"
     key = normalize_song_key(text)
     key_pattern = f"%{key}%" if key else pattern
+    tag_key = _tag_search_key(text)
 
     with sqlite3.connect(history_db_path()) as conn:
         conn.row_factory = sqlite3.Row
-        has_aliases = conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'song_aliases'"
-        ).fetchone()
+        tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         alias_sql, alias_params = "", []
-        if has_aliases:
+        if "song_aliases" in tables:
             alias_sql = " OR {col} IN (SELECT song_key FROM song_aliases WHERE alias_title LIKE ? OR alias_key LIKE ?)"
             alias_params = [pattern, key_pattern]
         catalog_rows = conn.execute(
@@ -131,18 +140,52 @@ def search_songs(query: str, limit: int = 10) -> list[dict]:
             [pattern, key_pattern, *alias_params],
         ).fetchall()
 
+        matched_tags: dict[str, list[str]] = {}
+        tag_catalog_rows: list[sqlite3.Row] = []
+        tag_song_rows: list[sqlite3.Row] = []
+        if tag_key and "song_tags" in tables:
+            tag_pattern = f"%{tag_key}%"
+            for row in conn.execute(
+                "SELECT song_key, tag FROM song_tags WHERE REPLACE(tag, ' ', '') LIKE ? ORDER BY rowid",
+                (tag_pattern,),
+            ):
+                matched_tags.setdefault(row["song_key"], []).append(row["tag"])
+            if matched_tags:
+                tagged = "(SELECT song_key FROM song_tags WHERE REPLACE(tag, ' ', '') LIKE ?)"
+                tag_catalog_rows = conn.execute(
+                    f"""
+                    SELECT {_CATALOG_COLUMNS}
+                    FROM {_CATALOG_FROM}
+                    WHERE l.song_key IN {tagged}
+                    ORDER BY l.updated_at_utc DESC
+                    """,
+                    (tag_pattern,),
+                ).fetchall()
+                tag_song_rows = conn.execute(
+                    f"""
+                    SELECT song_key, display_title, updated_at FROM songs
+                    WHERE song_key IN {tagged}
+                      AND song_key NOT IN (SELECT song_key FROM lyrics_catalog WHERE song_key IS NOT NULL)
+                    ORDER BY display_title
+                    """,
+                    (tag_pattern,),
+                ).fetchall()
+
     results: list[dict] = []
     index_by_song: dict[str, int] = {}
-    for row in catalog_rows:
+
+    def add_catalog_row(row: sqlite3.Row) -> None:
         item = _catalog_row_to_dict(row)
         song = row["song_key"] or f"title:{row['display_title']}"
         if song in index_by_song:
             if _lyrics_preference(item) > _lyrics_preference(results[index_by_song[song]]):
                 results[index_by_song[song]] = item
-            continue
+            return
         index_by_song[song] = len(results)
         results.append(item)
-    for row in song_rows:
+
+    def add_song_row(row: sqlite3.Row) -> None:
+        index_by_song[row["song_key"]] = len(results)
         results.append({
             "title": row["display_title"],
             "english_title": "",
@@ -154,10 +197,30 @@ def search_songs(query: str, limit: int = 10) -> list[dict]:
             "song_title": lyrics_song_title(row["display_title"]),
         })
 
+    for row in catalog_rows:
+        add_catalog_row(row)
+    for row in song_rows:
+        add_song_row(row)
+    # 태그로만 찾은 곡을 뒤에 붙인다 — 제목으로 이미 찾은 곡은 그 결과(고른 가사 행)를 그대로 둔다
+    by_title = set(index_by_song)
+    for row in tag_catalog_rows:
+        if row["song_key"] not in by_title:
+            add_catalog_row(row)
+    for row in tag_song_rows:
+        if row["song_key"] not in by_title:
+            add_song_row(row)
+    tag_only = set(index_by_song) - by_title
+    for item in results:
+        item["matched_tags"] = matched_tags.get(item["song_key"] or "", [])
+
     def rank(item: dict) -> tuple[int, int]:
-        title = item["song_title"] or item["title"] or ""
-        starts = bool(key) and normalize_song_key(title).startswith(key) or title.startswith(text)
-        return (0 if starts else 1, 0 if (item["lyrics"] or "").strip() else 1)
+        if item["song_key"] in tag_only:
+            tier = 2
+        else:
+            title = item["song_title"] or item["title"] or ""
+            starts = bool(key) and normalize_song_key(title).startswith(key) or title.startswith(text)
+            tier = 0 if starts else 1
+        return (tier, 0 if (item["lyrics"] or "").strip() else 1)
 
     results.sort(key=rank)  # 안정 정렬 — 같은 순위 안에서는 최근 순 / 이름 순 그대로
     return results[:limit]
