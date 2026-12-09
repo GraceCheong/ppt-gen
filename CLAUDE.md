@@ -109,6 +109,7 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 - 곡 제목 기준 전역 태그 (`song_tags`, 키 = `normalize_song_key`)
 - `song_tags`는 `songs`의 하위 테이블 (외래키 CASCADE). 처음 보는 곡에 태그를 달면 `songs`에 source='tag'로 등록, 곡 이름은 `songs`에만 둔다
 - `/app` 가사 편집기(`SongTagsField`, 로그인 사용자만 편집)와 악보 업로드(`UploadModal`)에서 추가/삭제
+- 태그로 찾기: 셋리스트 '노래 검색해 추가'(`search_songs`)와 악보 페이지(`/drive`, `search_sheets`)가 태그로도 찾는다 — 띄어쓰기·앞의 '#' 무시 (`song_tag_service.tag_search_key` · `matching_tags`). 악보 목록·격자는 곡 태그를 `TagChips`로 보여 주고 검색어에 맞은 태그(`matched_tags`)는 강조
 - 저장은 add/remove **delta** PATCH — 화면에 없는 다른 사람의 태그를 덮어쓰지 않음. 태그 최대 20자, 곡당 15개
 
 **송리스트 카드 (`POST /api/exports/songlist-card`)**
@@ -214,7 +215,7 @@ components/
   layout/          RootLayout, Header, BottomNav
   lyrics/          LyricsSearchDialog
   setlist/         SetlistPanel, SongCard (▲▼ + drag handle)
-  tags/            TagInput (칩 입력 + 자동완성), SongTagsField (/app 편집기 태그)
+  tags/            TagInput (칩 입력 + 자동완성), SongTagsField (/app 편집기 태그), TagChips (태그 표시 — 곡 검색·악보 목록)
 
 hooks/
   useDebouncedValue.ts

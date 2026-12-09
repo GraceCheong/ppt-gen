@@ -33,6 +33,10 @@ export interface SheetFile {
   song_key?: string | null
   /** 곡 제목 (songs.display_title) — 목록 조회에서만 온다 */
   song_title?: string | null
+  /** 곡 태그 — 목록 조회에서만 온다 (곡에 연결되지 않은 악보는 빈 목록) */
+  tags?: string[]
+  /** 검색어에 맞은 태그 — 검색할 때만 */
+  matched_tags?: string[]
 }
 
 /** 악보를 곡 단위로 묶는 키 — 곡 마스터 연결이 있으면 그것, 없으면 악보 제목 키 */

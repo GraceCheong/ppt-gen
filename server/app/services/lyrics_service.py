@@ -84,13 +84,6 @@ def search_lyrics_catalog(query: str, limit: int = 10) -> list[dict]:
     return [_catalog_row_to_dict(row) for row in rows]
 
 
-def _tag_search_key(text: str) -> str:
-    """태그 검색 키 — 태그와 같은 정규화(NFC, 앞의 '#' 떼기) 뒤 띄어쓰기를 없앤다 ('하나님나라' → '하나님 나라')."""
-    from server.app.services.song_tag_service import normalize_tag
-
-    return normalize_tag(text).replace(" ", "")
-
-
 def search_songs(query: str, limit: int = 10) -> list[dict]:
     """웹 곡 검색 — 가사 DB와 곡 마스터(songs)에서 제목이나 태그로 찾는다. 가사·레파토리가 없는 곡(악보만 있는 곡 등)도 나온다.
 
@@ -103,6 +96,7 @@ def search_songs(query: str, limit: int = 10) -> list[dict]:
     가사 DB에 없는 곡은 source='song', 가사·진행 순서는 빈 값으로 준다.
     """
     from server.app.services.song_service import lyrics_song_title, normalize_song_key
+    from server.app.services.song_tag_service import TAGGED_SONGS_SQL, matching_tags, tag_search_key
 
     text = query.strip()
     if not text:
@@ -111,7 +105,7 @@ def search_songs(query: str, limit: int = 10) -> list[dict]:
     pattern = f"%{text}%"
     key = normalize_song_key(text)
     key_pattern = f"%{key}%" if key else pattern
-    tag_key = _tag_search_key(text)
+    tag_key = tag_search_key(text)
 
     with sqlite3.connect(history_db_path()) as conn:
         conn.row_factory = sqlite3.Row
@@ -140,36 +134,29 @@ def search_songs(query: str, limit: int = 10) -> list[dict]:
             [pattern, key_pattern, *alias_params],
         ).fetchall()
 
-        matched_tags: dict[str, list[str]] = {}
+        matched_tags = matching_tags(conn, tag_key)
         tag_catalog_rows: list[sqlite3.Row] = []
         tag_song_rows: list[sqlite3.Row] = []
-        if tag_key and "song_tags" in tables:
+        if matched_tags:
             tag_pattern = f"%{tag_key}%"
-            for row in conn.execute(
-                "SELECT song_key, tag FROM song_tags WHERE REPLACE(tag, ' ', '') LIKE ? ORDER BY rowid",
+            tag_catalog_rows = conn.execute(
+                f"""
+                SELECT {_CATALOG_COLUMNS}
+                FROM {_CATALOG_FROM}
+                WHERE l.song_key IN {TAGGED_SONGS_SQL}
+                ORDER BY l.updated_at_utc DESC
+                """,
                 (tag_pattern,),
-            ):
-                matched_tags.setdefault(row["song_key"], []).append(row["tag"])
-            if matched_tags:
-                tagged = "(SELECT song_key FROM song_tags WHERE REPLACE(tag, ' ', '') LIKE ?)"
-                tag_catalog_rows = conn.execute(
-                    f"""
-                    SELECT {_CATALOG_COLUMNS}
-                    FROM {_CATALOG_FROM}
-                    WHERE l.song_key IN {tagged}
-                    ORDER BY l.updated_at_utc DESC
-                    """,
-                    (tag_pattern,),
-                ).fetchall()
-                tag_song_rows = conn.execute(
-                    f"""
-                    SELECT song_key, display_title, updated_at FROM songs
-                    WHERE song_key IN {tagged}
-                      AND song_key NOT IN (SELECT song_key FROM lyrics_catalog WHERE song_key IS NOT NULL)
-                    ORDER BY display_title
-                    """,
-                    (tag_pattern,),
-                ).fetchall()
+            ).fetchall()
+            tag_song_rows = conn.execute(
+                f"""
+                SELECT song_key, display_title, updated_at FROM songs
+                WHERE song_key IN {TAGGED_SONGS_SQL}
+                  AND song_key NOT IN (SELECT song_key FROM lyrics_catalog WHERE song_key IS NOT NULL)
+                ORDER BY display_title
+                """,
+                (tag_pattern,),
+            ).fetchall()
 
     results: list[dict] = []
     index_by_song: dict[str, int] = {}

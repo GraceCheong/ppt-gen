@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useRef, Fragment } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { TagChips } from '../components/tags/TagChips'
 import { useAuthStore } from '../store/authStore'
 import {
   Search, Upload, FolderPlus, Trash2, Download, Folder, FileText, FileImage,
@@ -503,7 +504,7 @@ export function DrivePage() {
             <Search className="w-4 h-4 text-neutral-400 shrink-0" />
             <input
               type="text"
-              placeholder="악보 검색..."
+              placeholder="악보 제목 또는 태그를 입력해주세요"
               value={q}
               onChange={e => setQ(e.target.value)}
               className="flex-1 text-xs outline-none bg-transparent text-neutral-800 placeholder:text-neutral-400"
@@ -836,6 +837,7 @@ export function DrivePage() {
                         <span className="text-[10px] text-neutral-400 font-medium shrink-0">{subGroups.length}종</span>
                       )}
                     </div>
+                    <TagChips tags={rep.tags} matched={rep.matched_tags} className="mt-1 pl-6" />
                   </td>
                   <td className="px-3 py-3 hidden sm:table-cell">
                     <div className="flex gap-1 flex-wrap">
@@ -998,6 +1000,7 @@ export function DrivePage() {
                     {rep.subtitle && (
                       <p className="text-[10px] text-neutral-400 leading-snug line-clamp-1">{rep.subtitle}</p>
                     )}
+                    <TagChips tags={rep.tags} matched={rep.matched_tags} small />
                     {/* 키 배지 목록 */}
                     {keys.some(Boolean) && (
                       <div className="flex flex-wrap gap-1">

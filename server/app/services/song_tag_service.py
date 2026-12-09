@@ -62,6 +62,46 @@ def _nocase(text: str) -> str:
     return "".join(ch.lower() if "A" <= ch <= "Z" else ch for ch in text)
 
 
+# ── 태그로 곡 찾기 (곡 검색 · 악보 검색) ─────────────────────────────────────────
+# 검색어 키(tag_search_key)가 들어 있는 태그의 곡 — 띄어쓰기 무시, ASCII 대소문자 무시(LIKE).
+# 인자는 f"%{tag_search_key(검색어)}%" 하나.
+TAGGED_SONGS_SQL = "(SELECT song_key FROM song_tags WHERE REPLACE(tag, ' ', '') LIKE ?)"
+
+
+def tag_search_key(text: str) -> str:
+    """태그 검색 키 — 태그와 같은 정규화(NFC, 앞의 '#' 떼기) 뒤 띄어쓰기를 없앤다 ('#하나님 나라' → '하나님나라')."""
+    return normalize_tag(text).replace(" ", "")
+
+
+def matching_tags(conn: sqlite3.Connection, key: str) -> dict[str, list[str]]:
+    """검색 키가 들어 있는 태그 → {song_key: [태그, ...]} (등록 순). 키가 비었거나 song_tags가 없으면 빈 dict."""
+    if not key or not _has_song_tags(conn):
+        return {}
+    found: dict[str, list[str]] = {}
+    for song_key, tag in conn.execute(
+        "SELECT song_key, tag FROM song_tags WHERE REPLACE(tag, ' ', '') LIKE ? ORDER BY rowid",
+        (f"%{key}%",),
+    ):
+        found.setdefault(song_key, []).append(tag)
+    return found
+
+
+def tags_by_song(conn: sqlite3.Connection) -> dict[str, list[str]]:
+    """모든 곡의 태그 → {song_key: [태그, ...]} (등록 순). 목록 화면용 — 태그 표는 작아서 한 번에 읽는다."""
+    if not _has_song_tags(conn):
+        return {}
+    found: dict[str, list[str]] = {}
+    for song_key, tag in conn.execute("SELECT song_key, tag FROM song_tags ORDER BY rowid"):
+        found.setdefault(song_key, []).append(tag)
+    return found
+
+
+def _has_song_tags(conn: sqlite3.Connection) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'song_tags'"
+    ).fetchone() is not None
+
+
 def _clean_tag_list(values: object, field: str) -> list[str]:
     if values is None:
         return []

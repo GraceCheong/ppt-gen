@@ -79,64 +79,82 @@ def search_sheets(
     sort_dir: str = "desc",
     status: str = "active",
 ) -> list[dict]:
-    params: list = []
-    clauses: list[str] = ["sf.status = ?"]
-    params.append(status)
+    """악보 검색. q는 악보 제목·파일 이름과 곡 태그에서 찾는다 (태그는 띄어쓰기·앞의 '#' 무시).
 
-    if q:
-        norm_q = normalize_title(q)
-        clauses.append(
-            "(sf.normalized_title LIKE ? OR sf.display_title LIKE ? OR sf.original_filename LIKE ?)"
-        )
-        like = f"%{norm_q}%"
-        params.extend([like, f"%{q}%", f"%{q}%"])
-
-    if key_root is not None:
-        clauses.append("sf.key_root = ?")
-        params.append(key_root)
-
-    if key_mode is not None:
-        clauses.append("sf.key_mode = ?")
-        params.append(key_mode)
-
-    if folder_id is not None:
-        clauses.append("sf.folder_id = ?")
-        params.append(folder_id)
-
-    if extension is not None:
-        clauses.append("LOWER(sf.extension) = ?")
-        params.append(extension.lower().lstrip("."))
-
-    if is_event_only is not None:
-        clauses.append("sf.is_event_only = ?")
-        params.append(1 if is_event_only else 0)
-
-    if has_key is True:
-        clauses.append("sf.key_root != ''")
-    elif has_key is False:
-        clauses.append("sf.key_root = ''")
-
-    if uploaded_by is not None:
-        clauses.append("sf.uploaded_by = ?")
-        params.append(uploaded_by)
-
-    allowed_sorts = {
-        "display_title", "key_root", "page_number", "version",
-        "extension", "uploaded_at", "uploaded_by",
-    }
-    col = sort_by if sort_by in allowed_sorts else "uploaded_at"
-    direction = "ASC" if sort_dir.lower() == "asc" else "DESC"
-    where = " AND ".join(clauses)
-    sql = (
-        "SELECT sf.*, s.display_title AS song_title FROM sheet_files sf "
-        "LEFT JOIN songs s ON s.song_key = sf.song_key "
-        f"WHERE {where} ORDER BY sf.{col} {direction}"
-    )
+    악보마다 곡 태그(tags)와 검색어에 맞은 태그(matched_tags)를 붙인다 — 곡에 연결되지 않은 악보는 빈 목록.
+    """
+    from server.app.services.song_tag_service import TAGGED_SONGS_SQL, matching_tags, tag_search_key, tags_by_song
 
     with sqlite3.connect(history_db_path()) as conn:
         conn.row_factory = sqlite3.Row
+        tag_key = tag_search_key(q) if q else ""
+        matched = matching_tags(conn, tag_key)
+
+        params: list = []
+        clauses: list[str] = ["sf.status = ?"]
+        params.append(status)
+
+        if q:
+            norm_q = normalize_title(q)
+            match = "sf.normalized_title LIKE ? OR sf.display_title LIKE ? OR sf.original_filename LIKE ?"
+            params.extend([f"%{norm_q}%", f"%{q}%", f"%{q}%"])
+            if matched:
+                match += f" OR sf.song_key IN {TAGGED_SONGS_SQL}"
+                params.append(f"%{tag_key}%")
+            clauses.append(f"({match})")
+
+        if key_root is not None:
+            clauses.append("sf.key_root = ?")
+            params.append(key_root)
+
+        if key_mode is not None:
+            clauses.append("sf.key_mode = ?")
+            params.append(key_mode)
+
+        if folder_id is not None:
+            clauses.append("sf.folder_id = ?")
+            params.append(folder_id)
+
+        if extension is not None:
+            clauses.append("LOWER(sf.extension) = ?")
+            params.append(extension.lower().lstrip("."))
+
+        if is_event_only is not None:
+            clauses.append("sf.is_event_only = ?")
+            params.append(1 if is_event_only else 0)
+
+        if has_key is True:
+            clauses.append("sf.key_root != ''")
+        elif has_key is False:
+            clauses.append("sf.key_root = ''")
+
+        if uploaded_by is not None:
+            clauses.append("sf.uploaded_by = ?")
+            params.append(uploaded_by)
+
+        allowed_sorts = {
+            "display_title", "key_root", "page_number", "version",
+            "extension", "uploaded_at", "uploaded_by",
+        }
+        col = sort_by if sort_by in allowed_sorts else "uploaded_at"
+        direction = "ASC" if sort_dir.lower() == "asc" else "DESC"
+        where = " AND ".join(clauses)
+        sql = (
+            "SELECT sf.*, s.display_title AS song_title FROM sheet_files sf "
+            "LEFT JOIN songs s ON s.song_key = sf.song_key "
+            f"WHERE {where} ORDER BY sf.{col} {direction}"
+        )
         rows = conn.execute(sql, params).fetchall()
-    return [_sheet_row_to_dict(r) for r in rows]
+        all_tags = tags_by_song(conn) if rows else {}
+
+    items = []
+    for row in rows:
+        item = _sheet_row_to_dict(row)
+        song_key = item.get("song_key") or ""
+        item["tags"] = all_tags.get(song_key, [])
+        item["matched_tags"] = matched.get(song_key, [])
+        items.append(item)
+    return items
 
 
 def _renumber_versions(conn: sqlite3.Connection, normalized_title: str, key_root: str, key_mode: str, page_number: int) -> None:

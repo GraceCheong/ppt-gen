@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { searchLyrics, fetchRecentLyrics } from '../../api/lyrics'
 import type { LyricsCatalogItem } from '../../types/lyrics'
 import { TIPS } from '../../constants/tooltips'
+import { TagChips } from '../tags/TagChips'
 import { Search, X, Clock } from 'lucide-react'
 
 /** 태그 하나에 곡이 수십 개라 넉넉히 받는다 (서버 최대 50) */
@@ -86,18 +87,7 @@ export function LyricsSearchDialog({ onSelect, onClose }: Props) {
                     {item.english_title && (
                       <div className="text-[10px] text-neutral-400 mt-0.5">{item.english_title}</div>
                     )}
-                    {!!item.matched_tags?.length && (
-                      <div className="flex flex-wrap gap-1 mt-1">
-                        {item.matched_tags.map(tag => (
-                          <span
-                            key={tag}
-                            className="inline-flex items-center text-[9px] font-semibold text-primary-700 bg-primary-50 border border-primary-100 rounded px-1.5 py-0.5"
-                          >
-                            <span className="text-primary-400">#</span>{tag}
-                          </span>
-                        ))}
-                      </div>
-                    )}
+                    <TagChips tags={item.matched_tags} matched={item.matched_tags} small className="mt-1" />
                   </div>
 
                   {/* 오른쪽 배지(가사 없음 · 진행 순서)는 줄 너비의 60%까지 — 긴 진행 순서는 줄바꿈해 제목 자리를 남긴다 */}

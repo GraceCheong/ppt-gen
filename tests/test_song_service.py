@@ -293,6 +293,32 @@ def test_sheet_search_returns_song_title(db):
     assert sheet["song_key"] == "거룩영원히" and sheet["song_title"] == "거룩 영원히"
 
 
+def test_sheet_search_finds_sheets_by_tag(db):
+    """악보 검색도 태그로 찾는다 — 악보마다 곡 태그(tags)와 검색어에 맞은 태그(matched_tags)."""
+    import server.app.services.db as db_mod
+    from server.app.services.sheet_service import search_sheets
+    from server.app.services.song_tag_service import patch_song_tags
+    with sqlite3.connect(db) as conn:
+        _insert_sheet(conn, "꽃들도", "꽃들도")
+        _insert_sheet(conn, "거룩영원히", "거룩영원히")
+        conn.commit()
+    db_mod.init_history_db()
+    patch_song_tags("꽃들도", add=["감사", "하나님 나라"])
+
+    for q in ("하나님나라", "#하나님 나라", "나라"):  # 띄어쓰기·앞의 '#' 무시
+        [sheet] = search_sheets(q=q)
+        assert (sheet["display_title"], sheet["tags"], sheet["matched_tags"]) == (
+            "꽃들도", ["감사", "하나님 나라"], ["하나님 나라"]), q
+    # 제목으로 찾으면 태그는 보이되 맞은 태그는 없다
+    [kkot] = search_sheets(q="꽃들")
+    assert (kkot["tags"], kkot["matched_tags"]) == (["감사", "하나님 나라"], [])
+    # 검색어가 없으면 모든 악보, 태그 없는 곡은 빈 목록
+    by_title = {s["display_title"]: s for s in search_sheets()}
+    assert by_title["꽃들도"]["tags"] == ["감사", "하나님 나라"]
+    assert (by_title["거룩영원히"]["tags"], by_title["거룩영원히"]["matched_tags"]) == ([], [])
+    assert search_sheets(q="없는태그") == []
+
+
 # ── 행사용 악보 묶음 · 곡 합치기 · 곡 검색 ─────────────────────────────────────────
 
 def _insert_event_sheet(conn, display_title: str) -> None:
