@@ -1,0 +1,24 @@
+# 태그 없는 곡에 Claude 에이전트로 태그 달기 — 등록 방법은 docs/MonthlyTags.md
+[Unit]
+Description=PO,RR monthly song tags (Claude agent)
+Wants=network-online.target
+After=network-online.target
+# 실패하면 한 시간 뒤에 다시 한다. 하루에 네 번까지
+StartLimitIntervalSec=1d
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/ws/ppt-gen
+Environment="PATH=/home/ubuntu/.local/bin:/usr/local/bin:/usr/bin:/bin"
+Environment=LANG=C.UTF-8 PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+ExecStart=/home/ubuntu/miniconda3/bin/python tools/monthly_tags/tag_songs.py --data-dir /home/ubuntu/ws/data
+TimeoutStartSec=2h
+Restart=on-failure
+RestartSec=1h
+# 에이전트 쪽에서 sudo를 쓰거나 시스템 파일을 건드릴 수 없게
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full

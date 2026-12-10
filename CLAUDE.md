@@ -111,6 +111,7 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 - `/app` 가사 편집기(`SongTagsField`, 로그인 사용자만 편집)와 악보 업로드(`UploadModal`)에서 추가/삭제
 - 태그로 찾기: 셋리스트 '노래 검색해 추가'(`search_songs`)와 악보 페이지(`/drive`, `search_sheets`)가 태그로도 찾는다 — 띄어쓰기·앞의 '#' 무시 (`song_tag_service.tag_search_key` · `matching_tags`). 악보 목록·격자는 곡 태그를 `TagChips`로 보여 주고 검색어에 맞은 태그(`matched_tags`)는 강조
 - 저장은 add/remove **delta** PATCH — 화면에 없는 다른 사람의 태그를 덮어쓰지 않음. 태그 최대 20자, 곡당 15개
+- **매달 1일 자동 태그** (`tools/monthly_tags/`, 설치·로그인은 `docs/MonthlyTags.md`): systemd 타이머 `porr-monthly-tags`(한국 시간 6시)가 태그가 하나도 없는 곡을 모아 Claude 에이전트(`claude -p`, 프롬프트 `prompt.md`)에게 맡기고 답을 저장한다. 가사가 없으면 악보 그림을 읽고, 둘 다 없으면 건너뛴다. 저장 전에 DB 백업, `created_by='auto-monthly'`
 
 **송리스트 카드 (`POST /api/exports/songlist-card`)**
 - `src/songlist_renderer.py`(Pillow)가 템플릿 PPTX를 직접 그린다 — 내장 글꼴(EOT)·회전·자간·네온까지 Canva 결과와 같게 (LibreOffice는 내장 글꼴·네온을 못 그려 디자인이 깨짐)
@@ -258,6 +259,7 @@ types/
 | 그래프 link 객체 | `graphData`를 만들 때마다 문자열 id link 사본을 넘기고, 끝점은 `linkId()`로 읽는다 | force-graph(d3 forceLink)가 link의 source/target을 노드 객체로 직접 덮어씀 → 원본을 넘기면 필터 변경 시 곡이 모두 사라지고 이웃 강조가 깨짐 |
 | 그래프 레이블 | 좌표가 있는 `graphData.nodes`(배치된 사본)로 그린다 | force-graph에 넘긴 노드는 사본이라 props의 원본 노드에는 x/y가 없음 |
 | 태그 저장 | add/remove delta PATCH, 키는 `normalize_song_key` | 전체 교체 방식은 다른 화면·사용자가 추가한 태그를 지움 |
+| 매달 태그 에이전트 | 서버의 systemd 타이머 + Claude Code CLI. 에이전트는 작업 폴더의 악보 그림만 읽고(`--restricted --tools Read`), 저장은 스크립트가 한다 | DB가 서버에 있고, 사용자 컴퓨터가 꺼져 있어도 돌아야 함. 사람 없이 돌기 때문에, 가사 속 글에 속아도 할 수 있는 일이 엉뚱한 태그뿐이게 |
 | 싫어요 게시판 | 교회 범위(`auth.church`), 영상당 1건·1인 1표, oEmbed는 서버가 만든 URL만 요청 | 교회 간 데이터 분리, 중복·어뷰징 방지, SSRF 방지 |
 | PPT 템플릿 오픈 | `build_integrated_pptx()`가 `template_path`를 임시 디렉터리에 복사한 뒤 복사본만 `Presentation()`으로 연다 | 서버 저장 템플릿(공유/Google Drive 동기화 대상)을 job 워커가 직접 읽는 경로가 있어, 원본 잠금·동시 수정 문제 방지 |
 | 송리스트 카드 렌더링 | `songlist_renderer`(Pillow)가 1순위, 실패·미지원 템플릿이면 COM → LibreOffice | LibreOffice는 Canva가 넣은 내장 글꼴(EOT)과 네온/글로우를 그리지 못함. 네온 수치는 Canva PNG와 픽셀 비교로 맞춤 |

@@ -136,7 +136,7 @@ GET  /api/jobs/{job_id}/download
 | 담당자 관리 | `CalendarView.tsx`, `history.py` | 인도자·반주자·기도자 upsert |
 | 곡 관계도 | `GraphPage.tsx` | ForceGraph2D, 동적 색상, D+N |
 | 노래 DB 자동 저장 | `lyrics.py`, `history.py` | 이력 저장 시 자동 upsert |
-| 노래 태그 | `TagInput`, `SongTagsField`, `UploadModal`, `LyricsEditorPanel`, `LyricsSearchDialog`, `DrivePage`, `TagChips` | `/api/songs/tags` delta PATCH, 곡 제목 기준 전역 태그 (곡 마스터 `songs`의 하위 테이블). 셋리스트 '노래 검색해 추가'와 악보 페이지는 태그로도 찾는다 (`/api/lyrics/search`, `/api/sheets/search` — `matched_tags`), 악보 목록·격자는 곡 태그(`tags`)를 보여 준다 |
+| 노래 태그 | `TagInput`, `SongTagsField`, `UploadModal`, `LyricsEditorPanel`, `LyricsSearchDialog`, `DrivePage`, `TagChips` | `/api/songs/tags` delta PATCH, 곡 제목 기준 전역 태그 (곡 마스터 `songs`의 하위 테이블). 셋리스트 '노래 검색해 추가'와 악보 페이지는 태그로도 찾는다 (`/api/lyrics/search`, `/api/sheets/search` — `matched_tags`), 악보 목록·격자는 곡 태그(`tags`)를 보여 준다. 매달 1일에는 Claude 에이전트가 태그 없는 곡에 태그를 단다 (`tools/monthly_tags`, `docs/MonthlyTags.md`) |
 | 이 노래 싫어요 | `DislikePage.tsx`, `Header.tsx`, `App.tsx` | `/dislikes` 탭 — 교회별 싫어요 랭킹 + YouTube 임베드 |
 | 진행 순서 입력 정리 | `SequenceInput.tsx` | 프리셋·마지막 파트 삭제 버튼 제거 (텍스트 입력 + 파트 배지) |
 | 곡 관계도 레이아웃 | `GraphPage.tsx` | 반발력↓·노드↑·많이 쓰인 곡 중앙·레이블 겹침 생략, link 객체 변형 버그 수정 |
@@ -259,12 +259,14 @@ c:\dev\ppt-gen\
 │   ├── porr_core/    코어 로직
 │   └── constants.py  SERVER_PORT 등
 ├── tools/
-│   └── song_db.py    곡 합치기 · 가사 다운로드 · 태그 일괄 작업
+│   ├── song_db.py    곡 합치기 · 가사 다운로드 · 태그 일괄 작업
+│   └── monthly_tags/ 매달 1일 Claude 에이전트로 노래 태그 달기
 ├── tests/
 ├── .env              PORR_EDIT_PASSWORD (gitignore)
 └── docs/
     ├── ARCHITECTURE_MIGRATION.md  (이 파일)
     ├── ImplementationMemory.md
+    ├── MonthlyTags.md
     └── Service.md
 ```
 

@@ -1,0 +1,11 @@
+# 매달 1일 오전 6시(한국 시간)에 porr-monthly-tags.service 실행 — 등록 방법은 docs/MonthlyTags.md
+[Unit]
+Description=PO,RR monthly song tags - 1st of every month, 06:00 KST
+
+[Timer]
+OnCalendar=*-*-01 06:00:00 Asia/Seoul
+# 그 시각에 서버가 꺼져 있었으면 다시 켜졌을 때 실행한다
+Persistent=true
+
+[Install]
+WantedBy=timers.target
