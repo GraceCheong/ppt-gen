@@ -94,7 +94,7 @@ curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' http://sccatempo.app/a
 첫 화면 HTML에 AdSense 스크립트와 소개 글이 들어 있어야 한다 (자바스크립트 없이 받은 그대로):
 
 ```bash
-curl -sS https://sccatempo.app/ | grep -oE 'adsbygoogle\.js\?client=ca-pub-4380367797710421|<title>[^<]*|예배 PPT 자동 생성'
+curl -sS https://sccatempo.app/ | grep -oE 'adsbygoogle\.js\?client=ca-pub-4380367797710421|<title>[^<]*|몇 분 만에 만드세요'
 ```
 
 개인정보처리방침에 AdSense 쿠키 고지가 들어 있어야 한다:
