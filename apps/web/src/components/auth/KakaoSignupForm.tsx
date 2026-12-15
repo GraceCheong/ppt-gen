@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
 import { fetchKakaoSignup, kakaoLoginUrl } from '../../api/auth'
 import { useChurchChoice } from '../../hooks/useChurchChoice'
@@ -130,6 +131,9 @@ export function KakaoSignupForm({ onCancel }: KakaoSignupFormProps) {
             </button>
           </>
         )}
+        <p className="text-center text-[10px] mt-4">
+          <Link to="/privacy" className="text-neutral-400 hover:text-neutral-600 underline">개인정보처리방침</Link>
+        </p>
       </div>
     </div>
   )

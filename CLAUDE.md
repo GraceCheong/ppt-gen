@@ -127,6 +127,16 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 - 카드 / 목록 보기 전환 (목록은 작은 썸네일 한 줄, 재생하면 아래로 펼침) — 선택은 브라우저에 기억 (`porr.dislikes.view`)
 - 색은 다른 탭과 같은 primary/neutral 팔레트 (danger는 오류·삭제에만)
 
+**공개 페이지 · Google AdSense** (설정·확인 방법은 `docs/AdSense.md`)
+- 로그인 없이 열리는 페이지: 첫 화면 `/`(서비스 소개, `HomePage`)와 `/privacy`(개인정보처리방침 — AdSense 쿠키 고지, 위탁·국외 이전, 보유 기간). 라우터에서 `AuthGate` 밖에 있다
+- `/`는 로그인했거나 Guest Mode면 `/app`으로, `/?kakao=…`(카카오 로그인 실패 알림)는 `/app?kakao=…`로 보낸다. 로그인 화면은 `/app` 등 앱 경로에서 나온다
+- `AuthGate`는 mode가 'loading'일 때만 세션을 확인한다 — 공개 페이지와 앱을 오가도 Guest Mode가 풀리지 않게
+- 빌드(`npm run build`) 마지막에 두 페이지를 HTML로 미리 그린다: `src/prerender.tsx`(SSR 번들) → `scripts/prerender.mjs` → `dist/home.html`, `dist/privacy/index.html`. 브라우저에서는 `createRoot`가 다시 그린다. 공개 페이지 컴포넌트는 브라우저 전용 API·서버 요청 없이 그려져야 한다
+- `index.html` `<head>`에 AdSense 스크립트·`google-adsense-account` 메타(`ca-pub-4380367797710421`), `public/ads.txt`·`robots.txt` (루트 `.gitignore`의 `*.txt` 예외)
+- 주소: 루트 도메인 `sccatempo.app`이 AdSense 사이트 — 같은 빌드를 서빙하고, 앱 화면을 열면 `AppGate`가 `porr.sccatempo.app`으로 보낸다 (`constants/site.ts`). `www`는 Caddy가 루트로 301. 운영 Caddy 설정은 `deploy/Caddyfile` (`/`→home.html, `/privacy`→privacy/index.html, 있는 파일은 그대로, 나머지는 index.html)
+- `AdSenseBanner`(`components/ads/`): 광고 단위 한 칸, 경로가 바뀌면 다시 요청. 아직 어느 화면에도 두지 않았다 — 로그인·가입, 가사 편집기, 악보 드라이브(저작권 있는 내용)에는 두지 않는다
+- 개인정보 보호책임자 이메일은 `CONTACT_EMAIL`, 방침 시행일은 `PrivacyPage.tsx`의 `EFFECTIVE_DATE`. 회원 정보·쿠키·위탁 업체가 바뀌면 방침도 고친다
+
 **카카오 로그인 · 내 정보 (`/me`)**
 - 로그인·회원가입 화면의 카카오 버튼 → 카카오 동의 → `/auth/kakao/callback`: 연동된 회원이면 로그인, 없으면 카카오 가입 화면(`/signup/kakao` — 교회·닉네임만 입력)
 - 카카오로 가입한 회원: 아이디 `kakao_<카카오 회원번호>`, 비밀번호 없음(`password_hash=''` — 아이디·비밀번호 로그인은 늘 실패), 이메일은 카카오가 확인한 주소만 받고 이메일 등록 안내 창은 띄우지 않음
@@ -210,10 +220,11 @@ api/
 
 components/
   auth/            AuthGate, LoginForm, SignupForm, KakaoSignupForm, KakaoButton, ChurchPicker, 비밀번호·이메일 모달
+  ads/             AdSenseBanner (광고 단위 — 경로가 바뀌면 다시 요청)
   deck/            DeckPanel, TemplateSelect, TemplatePreview, Checklist, JobProgressDialog
   editor/          LyricsEditor, SequenceInput
   history/         CalendarView (달력 + 토요일 상세패널 + RolesEditModal)
-  layout/          RootLayout, Header, BottomNav
+  layout/          RootLayout, Header, BottomNav, PublicLayout (공개 페이지 머리글·바닥글)
   lyrics/          LyricsSearchDialog
   setlist/         SetlistPanel, SongCard (▲▼ + drag handle)
   tags/            TagInput (칩 입력 + 자동완성), SongTagsField (/app 편집기 태그), TagChips (태그 표시 — 곡 검색·악보 목록)
@@ -226,7 +237,12 @@ lib/
   youtube.ts       YouTube URL 파서(서버와 같은 규칙), 썸네일·임베드 URL
   graphLayout.ts   곡 관계도 고정 레이아웃 (선 교차 없애기) — graphLayout.worker.ts에서 실행
 
+constants/
+  site.ts          앱 주소, 루트 도메인 → 앱 주소 보내기, AdSense 게시자 ID, 개인정보 보호책임자 이메일
+
 pages/
+  HomePage.tsx     첫 화면 / (서비스 소개 — 로그인했으면 /app으로)
+  PrivacyPage.tsx  개인정보처리방침 /privacy
   AppPage.tsx      3-panel 작업 화면
   HistoryPage.tsx  이력 (달력/목록 뷰, HistoryEntryModal, WeekCard)
   GraphPage.tsx    곡 관계도
@@ -234,6 +250,8 @@ pages/
   AdminPage.tsx    관리자 (사용자·비밀번호)
   DislikePage.tsx  이 노래 싫어요 (랭킹 + 임베드 + 링크 추가, 카드/목록 보기)
   MyPage.tsx       내 정보 (계정, 비밀번호, 카카오 연동)
+
+prerender.tsx      공개 페이지를 HTML로 미리 그리는 SSR 진입점 (scripts/prerender.mjs가 부름)
 
 store/
   projectStore.ts  Zustand (songs, selectedSongId, templateId, settings)
@@ -269,6 +287,8 @@ types/
 | SQLite 외래키 | 외래키를 쓰는 서비스의 연결에서 `PRAGMA foreign_keys = ON` (현재 `song_tag_service`, `kakao_auth_service`) | SQLite는 연결마다 꺼져 있음. 켜지 않은 연결로 들어간 고아 태그는 서버 시작 시 부모 곡을 만들어 보정 |
 | 카카오 로그인 | 인가 코드 방식, state는 무작위 값을 httponly 쿠키(`/auth/kakao` 경로, 10분)에도 넣어 콜백에서 비교, 연동 시작은 로그인 회원의 POST + state에 그 회원 아이디. 카카오 토큰은 저장하지 않고 회원번호만 연동에 쓴다. 가입 대기는 쿠키에 무작위 토큰, DB엔 해시만(30분) | 다른 사람의 인가 코드를 끼워 넣는 로그인·연동(CSRF) 방지. 토큰을 두지 않아 유출될 것이 없음 |
 | 카카오 세션 유지 | 카카오 로그인 세션만 `/auth/me`에서 만료 연장 + 쿠키 재발급 (비밀번호 세션은 예전대로 30일) | 웹은 열릴 때마다 `/auth/me`를 부르므로 따로 갱신 요청이 필요 없음 |
+| 공개 페이지 미리 그리기 | 빌드 때 `react-dom/server`로 HTML을 만들어 두고, 브라우저에서는 `createRoot`가 다시 그린다 (hydrate 안 함) | SPA의 index.html은 비어 있어 자바스크립트를 실행하지 않는 크롤러(광고 심사·검색)가 내용을 못 본다. 다시 그리면 로그인 상태에 따라 화면이 달라도 hydration 불일치가 없다 |
+| 루트 도메인 | `sccatempo.app`은 공개 페이지만, 앱 화면은 `porr.sccatempo.app`으로 보낸다 (웹앱 `AppGate`) | AdSense는 루트 도메인만 사이트로 받고 ads.txt도 루트에서 읽는다. 로그인 쿠키와 카카오 Redirect URI는 porr 한 곳에 둔다 |
 | 인덱스 | PK와 같은 열의 인덱스는 만들지 않고, 행 단위 조회 열에는 인덱스 (`_migrate_tune_indexes`, `test_db_migration.py`가 검사) | 중복 인덱스는 쓰기만 느리게 하고, 인덱스 없는 조회는 매번 전체 스캔 |
 
 ---

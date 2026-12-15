@@ -6,6 +6,9 @@
 *.txt
 !*requirements.txt
 !assets/sequences_sample.txt
+# 웹에 그대로 나가는 파일 (AdSense ads.txt, 크롤러 안내)
+!apps/web/public/ads.txt
+!apps/web/public/robots.txt
 
 # Build outputs
 *.exe

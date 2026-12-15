@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
 import { kakaoLoginUrl } from '../../api/auth'
 import { ForgotPasswordModal } from './ForgotPasswordModal'
@@ -130,6 +131,10 @@ export function LoginForm({ onSwitchToSignup, nextPath, kakaoNotice }: LoginForm
 
         <p className="text-center text-[10px] text-neutral-400 mt-5">
           로그인 없이 Guest Mode 를 사용하면 교회 데이터와 연동이 불가합니다.
+        </p>
+
+        <p className="text-center text-[10px] mt-4">
+          <Link to="/privacy" className="text-neutral-400 hover:text-neutral-600 underline">개인정보처리방침</Link>
         </p>
       </div>
 

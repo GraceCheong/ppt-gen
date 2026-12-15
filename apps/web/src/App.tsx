@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Header } from './components/layout/Header'
@@ -9,6 +9,9 @@ import { AppPage } from './pages/AppPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { AdminPage } from './pages/AdminPage'
 import { MyPage } from './pages/MyPage'
+import { HomePage } from './pages/HomePage'
+import { PrivacyPage } from './pages/PrivacyPage'
+import { appRedirectUrl } from './constants/site'
 import './index.css'
 
 // react-force-graph-2d가 크므로 관계도 페이지는 lazy load
@@ -49,12 +52,29 @@ function AdminRoute() {
   return <AdminPage />
 }
 
+/** 앱 화면은 로그인(또는 Guest Mode) 뒤에. 루트 도메인(sccatempo.app)에서 열면 앱 주소로 보낸다 */
+function AppGate() {
+  const redirectTo = appRedirectUrl(window.location)
+  useEffect(() => {
+    if (redirectTo) window.location.replace(redirectTo)
+  }, [redirectTo])
+  if (redirectTo) return null
+  return (
+    <AuthGate>
+      <Outlet />
+    </AuthGate>
+  )
+}
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <AuthGate>
-          <Routes>
+        <Routes>
+          {/* 로그인 없이 보는 공개 페이지 — 빌드 때 HTML로도 미리 그린다 (scripts/prerender.mjs) */}
+          <Route path="/" element={<HomePage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route element={<AppGate />}>
             <Route element={<RootLayout />}>
               <Route path="/app" element={<AppPage />} />
               <Route path="/history" element={<HistoryPage />} />
@@ -90,8 +110,8 @@ function App() {
               <Route path="/admin" element={<AdminRoute />} />
               <Route path="*" element={<Navigate to="/app" replace />} />
             </Route>
-          </Routes>
-        </AuthGate>
+          </Route>
+        </Routes>
       </BrowserRouter>
     </QueryClientProvider>
   )

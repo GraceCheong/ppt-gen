@@ -20,9 +20,10 @@ export function AuthGate({ children }: AuthGateProps) {
   const location = useLocation()
   const navigate = useNavigate()
 
+  // 세션은 한 번만 확인한다 — 첫 화면(/)에서 이미 확인했거나 Guest Mode를 고른 뒤 다시 확인하면 Guest Mode가 풀린다
   useEffect(() => {
-    checkSession()
-  }, [checkSession])
+    if (mode === 'loading') checkSession()
+  }, [mode, checkSession])
 
   if (mode === 'loading') {
     return (

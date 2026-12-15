@@ -1,0 +1,47 @@
+# 운영 웹 서버 설정 — 서버의 /etc/caddy/Caddyfile과 같게 둔다 (적용 방법: docs/AdSense.md)
+#
+# porr.sccatempo.app  웹앱과 API
+# sccatempo.app       같은 웹앱 파일. AdSense에 등록하는 사이트로, 공개 페이지(소개·개인정보처리방침)와 ads.txt를
+#                     보여 준다. 앱 화면을 열면 웹앱이 porr.sccatempo.app으로 보낸다 (apps/web/src/constants/site.ts)
+# www.sccatempo.app   sccatempo.app으로 보낸다
+#
+# 세 주소 모두 Cloudflare 프록시를 거치고, 인증서는 Caddy가 Let's Encrypt에서 받는다 (HTTP 확인).
+
+(porr_site) {
+	encode gzip zstd
+
+	@backend {
+		path /auth/* /api/* /health /lyrics/* /history/* /convert /generate-ppt /songlist-card /client-error-report
+	}
+
+	handle @backend {
+		reverse_proxy 127.0.0.1:8010
+	}
+
+	handle {
+		root * /var/www/ppt-gen
+
+		# 첫 화면은 빌드 때 미리 그린 소개 페이지 (apps/web/scripts/prerender.mjs)
+		@home {
+			path /
+			file /home.html
+		}
+		rewrite @home /home.html
+
+		# 있는 파일(ads.txt, robots.txt, 미리 그린 /privacy 등)은 그대로, 나머지 경로는 웹앱(index.html)
+		try_files {path} {path}/index.html /index.html
+		file_server
+	}
+}
+
+porr.sccatempo.app {
+	import porr_site
+}
+
+sccatempo.app {
+	import porr_site
+}
+
+www.sccatempo.app {
+	redir https://sccatempo.app{uri} permanent
+}
