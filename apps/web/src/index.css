@@ -49,6 +49,26 @@
   --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.04), 0 2px 4px -2px rgba(0, 0, 0, 0.04);
   --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.04), 0 4px 6px -4px rgba(0, 0, 0, 0.02);
   --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04);
+
+  /* 첫 화면(/) 배경 — 색 번짐이 천천히 떠다니고 오선이 왼쪽으로 흐른다 (components/layout/LandingBackdrop.tsx) */
+  --animate-landing-drift-a: landing-drift-a 18s ease-in-out infinite alternate;
+  --animate-landing-drift-b: landing-drift-b 23s ease-in-out infinite alternate;
+  --animate-landing-drift-c: landing-drift-c 27s ease-in-out infinite alternate;
+  --animate-landing-staff: landing-staff 32s linear infinite;
+
+  @keyframes landing-drift-a {
+    to { transform: translate(14vmax, 10vmax) scale(1.12); }
+  }
+  @keyframes landing-drift-b {
+    to { transform: translate(-16vmax, 12vmax) scale(0.9); }
+  }
+  @keyframes landing-drift-c {
+    to { transform: translate(12vmax, -14vmax) scale(1.18); }
+  }
+  /* 오선 그림은 화면 너비의 2배이고 같은 무늬가 두 번 되풀이된다 — 반만큼 옮기면 처음과 같아 끊김 없이 돈다 */
+  @keyframes landing-staff {
+    to { transform: translateX(-50%); }
+  }
 }
 
 * {

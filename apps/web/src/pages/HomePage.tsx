@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom'
 import { ArrowRight, CalendarDays, FileText, Image, Search } from 'lucide-react'
 import { useAuthStore } from '../store/authStore'
 import { PublicLayout } from '../components/layout/PublicLayout'
+import { LandingBackdrop } from '../components/layout/LandingBackdrop'
 
 /** 첫 화면(/) — 로그인했거나 Guest Mode면 앱으로, 아니면 서비스 소개 */
 export function HomePage() {
@@ -36,8 +37,8 @@ const HIGHLIGHTS: { icon: ReactNode; label: string }[] = [
  */
 export function LandingPage() {
   return (
-    <PublicLayout landing>
-      <section className="flex flex-1 flex-col items-center justify-center bg-[radial-gradient(ellipse_at_center,var(--color-primary-100),transparent_70%)] px-4 py-8 text-center">
+    <PublicLayout landing backdrop={<LandingBackdrop />}>
+      <section className="flex flex-1 flex-col items-center justify-center px-4 py-8 text-center">
         <p className="text-sm font-semibold text-primary-600 [@media(max-height:480px)]:hidden">
           교회 찬양팀을 위한 예배 준비 도구
         </p>

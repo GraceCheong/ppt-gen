@@ -129,7 +129,7 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 
 **공개 페이지 · Google AdSense** (설정·확인 방법은 `docs/AdSense.md`)
 - 로그인 없이 열리는 페이지: 첫 화면 `/`(서비스 소개, `HomePage`)와 `/privacy`(개인정보처리방침 — AdSense 쿠키 고지, 위탁·국외 이전, 보유 기간). 라우터에서 `AuthGate` 밖에 있다
-- 첫 화면은 스크롤 없는 한 화면: 제목·한 줄 소개·가운데 큰 '시작하기' 버튼·기능 칩 (`PublicLayout landing` — 머리글에는 '시작하기'가 없다). 화면이 낮으면 기능 칩부터 숨긴다
+- 첫 화면은 스크롤 없는 한 화면: 제목·한 줄 소개·가운데 큰 '시작하기' 버튼·기능 칩 (`PublicLayout landing` — 머리글에는 '시작하기'가 없다). 화면이 낮으면 기능 칩부터 숨긴다. 배경 효과는 `LandingBackdrop`(`PublicLayout backdrop`): 떠다니는 색 번짐 세 개 + 왼쪽으로 흐르는 오선, CSS 애니메이션만 쓰고(`index.css`의 `--animate-landing-*`) 기기의 '동작 줄이기' 설정이면 멈춘다
 - `/`는 로그인했거나 Guest Mode면 `/app`으로, `/?kakao=…`(카카오 로그인 실패 알림)는 `/app?kakao=…`로 보낸다. 로그인 화면은 `/app` 등 앱 경로에서 나온다
 - `AuthGate`는 mode가 'loading'일 때만 세션을 확인한다 — 공개 페이지와 앱을 오가도 Guest Mode가 풀리지 않게
 - 빌드(`npm run build`) 마지막에 두 페이지를 HTML로 미리 그린다: `src/prerender.tsx`(SSR 번들) → `scripts/prerender.mjs` → `dist/home.html`, `dist/privacy/index.html`. 브라우저에서는 `createRoot`가 다시 그린다. 공개 페이지 컴포넌트는 브라우저 전용 API·서버 요청 없이 그려져야 한다
@@ -225,7 +225,7 @@ components/
   deck/            DeckPanel, TemplateSelect, TemplatePreview, Checklist, JobProgressDialog
   editor/          LyricsEditor, SequenceInput
   history/         CalendarView (달력 + 토요일 상세패널 + RolesEditModal)
-  layout/          RootLayout, Header, BottomNav, PublicLayout (공개 페이지 머리글·바닥글)
+  layout/          RootLayout, Header, BottomNav, PublicLayout (공개 페이지 머리글·바닥글), LandingBackdrop (첫 화면 배경 효과)
   lyrics/          LyricsSearchDialog
   setlist/         SetlistPanel, SongCard (▲▼ + drag handle)
   tags/            TagInput (칩 입력 + 자동완성), SongTagsField (/app 편집기 태그), TagChips (태그 표시 — 곡 검색·악보 목록)

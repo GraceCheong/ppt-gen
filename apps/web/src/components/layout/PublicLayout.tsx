@@ -9,15 +9,22 @@ interface PublicLayoutProps {
    * '시작하기'는 본문 가운데에 크게 있으므로 머리글에서 뺀다.
    */
   landing?: boolean
+  /** 화면 전체 뒤에 까는 배경 (첫 화면의 `LandingBackdrop`) — 클릭을 막지 않고, 화면 밖으로 나간 부분은 잘린다 */
+  backdrop?: ReactNode
 }
 
 /**
  * 로그인 없이 보는 페이지(소개·개인정보처리방침)의 머리글·바닥글.
  * 빌드할 때 HTML로 미리 그려 두므로(scripts/prerender.mjs) 브라우저 전용 API나 서버 요청을 쓰지 않는다.
  */
-export function PublicLayout({ children, landing = false }: PublicLayoutProps) {
+export function PublicLayout({ children, landing = false, backdrop }: PublicLayoutProps) {
   return (
-    <div className="flex min-h-full shrink-0 flex-col bg-neutral-50 text-neutral-800">
+    <div className={`flex min-h-full shrink-0 flex-col bg-neutral-50 text-neutral-800 ${backdrop ? 'relative isolate' : ''}`}>
+      {backdrop && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+          {backdrop}
+        </div>
+      )}
       <header className={landing ? undefined : 'sticky top-0 z-10 border-b border-neutral-200 bg-white/95 backdrop-blur'}>
         <div className="mx-auto flex max-w-4xl items-center gap-3 px-4 py-3">
           <Link to="/" className="flex items-center gap-2">
