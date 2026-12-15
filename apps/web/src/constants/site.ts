@@ -15,7 +15,7 @@ const PUBLIC_ONLY_HOSTS = new Set(['sccatempo.app', 'www.sccatempo.app'])
 export const ADSENSE_CLIENT = 'ca-pub-4380367797710421'
 
 /** 개인정보 보호책임자 연락처 — 개인정보처리방침과 공개 페이지 바닥글에 나온다 */
-export const CONTACT_EMAIL = ''
+export const CONTACT_EMAIL = 'ddoa@kakao.com'
 
 /** 루트 도메인에서 앱 화면을 열었으면 보낼 앱 주소, 아니면 null */
 export function appRedirectUrl(location: Pick<Location, 'hostname' | 'pathname' | 'search' | 'hash'>): string | null {
