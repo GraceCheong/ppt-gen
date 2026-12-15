@@ -116,3 +116,8 @@ curl -sS -D - https://porr.sccatempo.app/ads.txt
 ```
 
 Cloudflare가 예전 응답을 캐시하고 있으면 Cloudflare → 캐싱 → 구성 → 캐시 제거에서 해당 주소를 지운다.
+
+Cloudflare가 내보내는 내용을 조금 바꾼다 (2026-12-15 확인):
+
+- robots.txt 앞에 AI 학습 크롤러(GPTBot, Google-Extended 등)를 막는 규칙을 붙인다 (Cloudflare 관리형 robots.txt). Googlebot과 AdSense 크롤러(Mediapartners-Google)는 막지 않는다.
+- '이메일 주소 난독화'가 켜져 있어 HTML 속 이메일이 `[email protected]`로 바뀐다. 브라우저에서는 웹앱이 다시 그려 제대로 보인다.
