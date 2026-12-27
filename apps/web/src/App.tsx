@@ -11,13 +11,19 @@ import { AdminPage } from './pages/AdminPage'
 import { MyPage } from './pages/MyPage'
 import { HomePage } from './pages/HomePage'
 import { PrivacyPage } from './pages/PrivacyPage'
+import { StatsLayout } from './components/stats/StatsLayout'
 import { appRedirectUrl } from './constants/site'
 import './index.css'
 
-// react-force-graph-2d가 크므로 관계도 페이지는 lazy load
+// react-force-graph-2d가 크므로 관계도 페이지는 lazy load (담당자 순위·악보·싫어요도 처음 열 때 받는다)
 const GraphPage = lazy(() => import('./pages/GraphPage').then(m => ({ default: m.GraphPage })))
 const DrivePage = lazy(() => import('./pages/DrivePage').then(m => ({ default: m.DrivePage })))
 const DislikePage = lazy(() => import('./pages/DislikePage').then(m => ({ default: m.DislikePage })))
+const StaffStatsPage = lazy(() => import('./pages/StaffStatsPage').then(m => ({ default: m.StaffStatsPage })))
+
+function PageLoading() {
+  return <div className="flex-1 flex items-center justify-center h-full text-sm text-gray-400">로딩 중...</div>
+}
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
@@ -78,22 +84,15 @@ function App() {
             <Route element={<RootLayout />}>
               <Route path="/app" element={<AppPage />} />
               <Route path="/history" element={<HistoryPage />} />
-              <Route
-                path="/graph"
-                element={
-                  <Suspense fallback={
-                    <div className="flex-1 flex items-center justify-center h-full text-sm text-gray-400">
-                      로딩 중...
-                    </div>
-                  }>
-                    <GraphPage />
-                  </Suspense>
-                }
-              />
+              {/* 재미로 보는 통계 — 곡 관계도 / 담당자 순위 탭 */}
+              <Route path="/graph" element={<StatsLayout />}>
+                <Route index element={<Suspense fallback={<PageLoading />}><GraphPage /></Suspense>} />
+                <Route path="staff" element={<Suspense fallback={<PageLoading />}><StaffStatsPage /></Suspense>} />
+              </Route>
               <Route
                 path="/drive"
                 element={
-                  <Suspense fallback={<div className="flex-1 flex items-center justify-center h-full text-sm text-gray-400">로딩 중...</div>}>
+                  <Suspense fallback={<PageLoading />}>
                     <DrivePage />
                   </Suspense>
                 }
@@ -101,7 +100,7 @@ function App() {
               <Route
                 path="/dislikes"
                 element={
-                  <Suspense fallback={<div className="flex-1 flex items-center justify-center h-full text-sm text-gray-400">로딩 중...</div>}>
+                  <Suspense fallback={<PageLoading />}>
                     <DislikePage />
                   </Suspense>
                 }

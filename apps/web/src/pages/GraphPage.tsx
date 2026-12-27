@@ -5,7 +5,7 @@ import { fetchGraph, type GraphNode, type GraphEdge } from '../api/graph'
 import { useGraphLayout } from '../hooks/useGraphLayout'
 import type { LayoutForces, LayoutLink, LayoutNode } from '../lib/graphLayout'
 import { TIPS } from '../constants/tooltips'
-import { GitFork, X, AlertCircle, Loader2 } from 'lucide-react'
+import { X, AlertCircle, Loader2 } from 'lucide-react'
 
 // ── 타입 ─────────────────────────────────────────────────────────────────────
 
@@ -488,16 +488,11 @@ export function GraphPage() {
 
   return (
     <div className="flex flex-col h-full bg-white select-none">
-      <div className="px-6 py-4 border-b border-neutral-200 flex flex-wrap items-center gap-4 bg-neutral-50/20">
-        <div>
-          <div className="flex items-center gap-1.5 text-sm font-bold text-neutral-800">
-            <GitFork className="w-4 h-4 text-primary-500" />
-            <span>찬양 콘티 그래프</span>
-          </div>
-          <p className="text-[10px] text-neutral-400 mt-0.5">
-            같은 셋리스트에 함께 쓴 곡끼리 선으로 이어집니다. 최근에 쓴 곡일수록 진한 분홍색, 오래 전에 쓴 곡일수록 회색입니다. 휠로 확대하고 드래그로 이동하세요.
-          </p>
-        </div>
+      <div className="px-4 sm:px-6 py-3 border-b border-neutral-200 flex flex-wrap items-center gap-x-4 gap-y-2 bg-neutral-50/20">
+        {/* 이름은 '재미로 보는 통계'의 탭(워십 그래프)이 보여 주므로 설명만 둔다 */}
+        <p className="min-w-0 flex-1 basis-64 text-[11px] leading-relaxed text-neutral-500">
+          같은 셋리스트에 함께 쓴 곡끼리 선으로 이어집니다. 최근에 쓴 곡일수록 진한 분홍색, 오래 전에 쓴 곡일수록 회색입니다. 휠로 확대하고 드래그로 이동하세요.
+        </p>
 
         <div className="ml-auto flex items-center gap-3 shrink-0">
           <div className="flex items-center gap-2">

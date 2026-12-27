@@ -84,7 +84,13 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 - 주간 이력 등록(POST) / 곡 수정(PUT) / 담당자 수정(PUT) / 삭제(DELETE) — 모두 로그인 필요, 내 교회 이력만
 - 이력 저장·수정 시 자동으로 `lyrics_catalog`에 upsert
 
-**곡 관계도 (`/graph`)**
+**재미로 보는 통계 (`/graph`)** — 머리글 메뉴 이름 (예전 '워십 그래프'). 탭 두 개 (`StatsLayout`): **워십 그래프** `/graph` (곡 관계도, 손님도) · **담당자 순위** `/graph/staff` (로그인)
+- 담당자 순위 (`StaffStatsPage`, 셈은 `lib/staffStats.ts`): 캘린더 기록(캘린더와 같은 `['history']` 쿼리)의 리더·반주·지원을 해마다 센다 — 새 API 없음. 기간 = 연도 칩(여러 해면 '전체'), 처음엔 올해(기록이 없으면 지난 해 중 가장 최근)
+- 역할마다 1위 카드(동점이면 함께) + 순위 목록 — 기준 합계/리더/반주/지원, 동점은 같은 순위(1,2,2,4)·이름 순, 0번은 빼고. 합계 막대는 역할 색 토막(`ROLE_META.bar`)
+- 셈: 담당자가 한 명이라도 있는 토요일 = 예배 1번(이벤트만 있는 주는 세지 않음). 한 칸에 이름 여럿(`,` `/` `&` `+` `·`)이면 사람마다 1번, 같은 주·같은 역할의 같은 이름은 1번. 아직 오지 않은 토요일(미리 정한 일정)도 세고 '아직 오지 않은 예배 N번 포함'으로 알린다
+
+**워십 그래프 — 곡 관계도 (`/graph` 첫 탭)**
+- 머리글엔 설명과 '최소 공동 수록 횟수'만 (이름은 탭이 보여 준다)
 - 데이터: `GET /api/graph`가 `song_usage_events` + `songs`를 읽는다 — 곡은 song_key로 묶고 이름은 songs 제목, 한 주에 같은 곡은 한 번
 - `react-force-graph-2d` — 노드 반지름: 사용 횟수 min-max 정규화의 제곱근 → 9~28 (면적 ∝ 사용 횟수)
 - 노드 색 = 최근 사용 순: 노드 `recency`(0..1, 서버가 마지막 사용 주를 최근 순으로 줄 세운 순위 — 같은 주는 같은 값; 로그인 사용자는 내 교회, 손님·기록 없는 교회는 전체 기록) → 회색 neutral-400(오래 전) → pink-300 → pink-500 → pink-600(최근, 진한 분홍)
@@ -239,10 +245,11 @@ components/
   ads/             AdSenseBanner (광고 단위 — 경로가 바뀌면 다시 요청)
   deck/            DeckPanel, TemplateSelect, TemplatePreview, Checklist, JobProgressDialog
   editor/          LyricsEditor, SequenceInput
-  history/         CalendarView (달 이동 + 토요일 상세패널 + RolesEditModal), MonthGrid (월별 달력), MonthRoster (목록 = 한 달 담당표), RoleLabel (리더·반주·지원 색 라벨), StaffCardDialog (담당표 이미지 공유)
+  history/         CalendarView (달 이동 + 토요일 상세패널 + RolesEditModal), MonthGrid (월별 달력), MonthRoster (목록 = 한 달 담당표), RoleLabel (리더·반주·지원 색 라벨), StaffCardDialog (일정표 이미지 공유)
   layout/          RootLayout, Header, BottomNav, PublicLayout (공개 페이지 머리글·바닥글), LandingBackdrop (첫 화면 배경 효과)
   lyrics/          LyricsSearchDialog
   setlist/         SetlistPanel, SongCard (▲▼ + drag handle)
+  stats/           StatsLayout (재미로 보는 통계 — 워십 그래프 / 담당자 순위 탭)
   tags/            TagInput (칩 입력 + 자동완성), SongTagsField (/app 편집기 태그), TagChips (태그 표시 — 곡 검색·악보 목록)
 
 hooks/
@@ -254,6 +261,7 @@ lib/
   youtube.ts       YouTube URL 파서(서버와 같은 규칙), 썸네일·임베드 URL
   graphLayout.ts   곡 관계도 고정 레이아웃 (선 교차 없애기) — graphLayout.worker.ts에서 실행
   monthRoster.ts   캘린더 데이터 (토요일 목록, 달력 칸, 이번 주, 역할 이름·색, 추천 이름)
+  staffStats.ts    담당자 순위 (해마다 역할별 횟수, 동점은 같은 순위)
   staffCard.ts     일정표 공유 이미지 (캔버스 2D로 그림 — 브라우저 밖에서도 같은 그림)
 
 constants/
@@ -264,7 +272,8 @@ pages/
   PrivacyPage.tsx  개인정보처리방침 /privacy
   AppPage.tsx      3-panel 작업 화면
   HistoryPage.tsx  캘린더 (월별 달력/목록 담당표 전환, '추가' 메뉴, HistoryEntryModal, ScheduleAddModal)
-  GraphPage.tsx    곡 관계도
+  GraphPage.tsx    워십 그래프 — 곡 관계도 (/graph 첫 탭)
+  StaffStatsPage.tsx  담당자 순위 /graph/staff (연도별 · 역할별 횟수)
   DrivePage.tsx    악보
   AdminPage.tsx    관리자 (사용자·비밀번호)
   DislikePage.tsx  이 노래 싫어요 (랭킹 + 임베드 + 링크 추가, 카드/목록 보기)
