@@ -81,13 +81,28 @@ def list_templates_for_scope(scope: str) -> list[dict]:
     return result
 
 
+def _template_file_in(directory: str, template_id: str) -> str | None:
+    """directory 바로 아래에서 template_id(확장자는 없어도 됨) 파일을 찾는다. 없으면 None.
+
+    입력으로 경로를 만들지 않고 폴더 목록에서 같은 이름을 찾는다 — '../'로 다른 교회 폴더나
+    서버의 다른 .pptx를 가리킬 수 없고, 업로드 때 남는 띄어쓰기·괄호·점도 그대로 찾는다.
+    (2026-12-27까지 삭제는 이름을 따로 다듬어 띄어쓰기 있는 템플릿을 못 지웠고, 조회는 '../'를 따라갔다)
+    """
+    candidate = template_id if template_id.lower().endswith(".pptx") else f"{template_id}.pptx"
+    try:
+        names = os.listdir(directory)
+    except FileNotFoundError:
+        return None
+    if candidate not in names:
+        return None
+    path = os.path.join(directory, candidate)
+    return path if os.path.isfile(path) else None
+
+
 def delete_scoped_template(scope: str, template_id: str) -> None:
     """스코프 디렉터리의 템플릿만 삭제 가능. 전역 템플릿은 거부."""
-    safe_id = re.sub(r"[^\w가-힣\-]", "_", template_id)
-    scoped_dir = _scoped_template_dir(scope)
-    candidate = safe_id if safe_id.lower().endswith(".pptx") else f"{safe_id}.pptx"
-    path = os.path.join(scoped_dir, candidate)
-    if not os.path.exists(path):
+    path = _template_file_in(_scoped_template_dir(scope), template_id)
+    if path is None:
         raise FileNotFoundError(f"템플릿을 찾을 수 없습니다: {template_id!r}")
     os.remove(path)
 
@@ -97,15 +112,14 @@ def resolve_template_path(template_id: str | None, scope: str | None = None) -> 
     template_dir = _server_template_dir()
 
     if template_id:
-        candidate = template_id if template_id.lower().endswith(".pptx") else f"{template_id}.pptx"
         # 스코프 전용 디렉터리 먼저 확인
         if scope:
-            scoped_path = os.path.join(_scoped_template_dir(scope), candidate)
-            if os.path.exists(scoped_path):
+            scoped_path = _template_file_in(_scoped_template_dir(scope), template_id)
+            if scoped_path:
                 return scoped_path
         # 전역 디렉터리 확인
-        path = os.path.join(template_dir, candidate)
-        if os.path.exists(path):
+        path = _template_file_in(template_dir, template_id)
+        if path:
             return path
 
     # 폴백: 스코프 → 전역 첫 번째 파일
@@ -128,9 +142,8 @@ def resolve_songlist_template_path(template_id: str | None = None) -> str:
     template_dir = _server_template_dir()
 
     if template_id:
-        candidate = template_id if template_id.lower().endswith(".pptx") else f"{template_id}.pptx"
-        path = os.path.join(template_dir, candidate)
-        if os.path.exists(path):
+        path = _template_file_in(template_dir, template_id)
+        if path:
             return path
 
     default = os.path.join(template_dir, "songlist_template.pptx")

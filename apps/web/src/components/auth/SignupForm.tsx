@@ -54,7 +54,7 @@ export function SignupForm({ onSwitchToLogin }: SignupFormProps) {
       return
     }
     if (!effectiveChurch) {
-      setError('교회명을 입력하세요.')
+      setError(churchChoice.mode === 'select' ? '교회를 고르세요.' : '교회명을 입력하세요.')
       return
     }
     if (!EMAIL_RE.test(email)) {

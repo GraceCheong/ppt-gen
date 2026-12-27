@@ -39,7 +39,7 @@ export function KakaoSignupForm({ onCancel }: KakaoSignupFormProps) {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!churchChoice.value) {
-      setError('교회명을 입력하세요.')
+      setError(churchChoice.mode === 'select' ? '교회를 고르세요.' : '교회명을 입력하세요.')
       return
     }
     if (!nickname.trim()) {

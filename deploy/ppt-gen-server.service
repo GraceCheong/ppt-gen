@@ -1,0 +1,23 @@
+[Unit]
+Description=PPT Generation Server (FastAPI/uvicorn)
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/ws/ppt-gen
+
+Environment="PATH=/home/ubuntu/miniconda3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin"
+
+# 127.0.0.1에서만 받는다 — 바깥 요청은 Cloudflare → Caddy(deploy/Caddyfile)를 거쳐서만 들어온다 (2026-12-27까지 0.0.0.0)
+ExecStart=/home/ubuntu/miniconda3/bin/python -m uvicorn server.convert_server:app --host 127.0.0.1 --port 8010 --log-level info
+
+Restart=on-failure
+RestartSec=5
+
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

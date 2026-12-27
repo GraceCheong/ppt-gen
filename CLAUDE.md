@@ -31,6 +31,7 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 
 - **서버 포트**: `8010` (`src/constants.py`의 `SERVER_PORT`)
 - **서버 실행**: Task Scheduler `PPTGenServer` (`docs/Service.md` 참고)
+- **운영(리눅스)**: systemd `ppt-gen-server` (`deploy/ppt-gen-server.service`) — `127.0.0.1:8010`에서만 받고, 바깥 요청은 Cloudflare → Caddy(`deploy/Caddyfile`)를 거친다
 
 ---
 
@@ -142,6 +143,7 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 
 **카카오 로그인 · 내 정보 (`/me`)**
 - 로그인·회원가입 화면의 카카오 버튼 → 카카오 동의 → `/auth/kakao/callback`: 연동된 회원이면 로그인, 없으면 카카오 가입 화면(`/signup/kakao` — 교회·닉네임만 입력)
+- 가입 화면(회원가입·카카오 가입)은 교회를 미리 고르지 않는다 — '교회를 고르세요'에서 직접 고르거나 입력해야 가입된다 (`useChurchChoice`). 첫 교회를 미리 골라 두면 그대로 가입해 남의 교회 이력을 보게 된다
 - 카카오로 가입한 회원: 아이디 `kakao_<카카오 회원번호>`, 비밀번호 없음(`password_hash=''` — 아이디·비밀번호 로그인은 늘 실패), 이메일은 카카오가 확인한 주소만 받고 이메일 등록 안내 창은 띄우지 않음
 - 내 정보(프로필 메뉴 → `/me`): 교회·닉네임·아이디·이메일(등록/변경), 비밀번호 변경, 카카오 연동/해제. 연동은 카카오 계정 하나 ↔ 회원 하나(`user_kakao_links`), 비밀번호 없는 회원은 해제 불가. 연동한 회원은 아이디·비밀번호 로그인도 그대로 된다
 - 카카오로 로그인한 세션(`auth_sessions.login_method='kakao'`)은 웹이 열릴 때(`/auth/me`)마다 만료를 30일 뒤로 늘리고 쿠키도 다시 준다
@@ -300,6 +302,8 @@ types/
 | 횟수 제한 기준 IP | `rate_limit.client_ip`: Cloudflare 주소에서 온 요청은 `CF-Connecting-IP`, 아니면 접속 주소. 서버 전체 제한은 `key_func=everyone` | 운영에서 서버가 보는 접속 주소는 모두 Cloudflare 주소라 그대로 세면 여러 사람이 한 칸을 나눠 쓴다. 헤더는 누구나 넣을 수 있어 Cloudflare에서 온 요청일 때만 믿는다. Cloudflare 주소 목록이 바뀌면 `CLOUDFLARE_NETWORKS`도 고친다 |
 | FLO 찾기 스레드 | `state.lyrics_executor`(1개) — PPT·송리스트 카드의 `state.executor`와 따로 | 같은 스레드를 쓰면 FLO 찾기가 몰릴 때 모든 사람의 PPT 생성이 멈춘다. 한 번에 하나씩이라 FLO에도 요청이 겹치지 않는다 |
 | 템플릿 크기 한도 | 다른 업로드와 같은 50MB(`PORR_MAX_UPLOAD_MB`) + 디스크 여유 1GB(`MIN_FREE_DISK_BYTES`) | 쓰는 템플릿 하나가 110MB(움직이는 GIF 배경 + 내장 글꼴 19MB)라 10MB 같은 작은 한도는 정상 템플릿을 막는다. 디스크가 작아(여유 약 2GB) 업로드가 디스크를 채우지 않게 |
+| 템플릿 이름 → 파일 | `template_service._template_file_in`: 폴더 목록에서 같은 이름만 찾는다 (삭제, PPT·송리스트 카드의 템플릿 조회) — `test_template_service.py` | 입력으로 경로를 만들면 '../'로 다른 교회 폴더의 템플릿이나 서버의 다른 .pptx를 가리킬 수 있었고, 삭제만 이름을 따로 다듬어 띄어쓰기·괄호 있는 템플릿을 못 지웠다 (2026-12-27까지) |
+| 서버 주소 | uvicorn은 `127.0.0.1:8010` (`deploy/ppt-gen-server.service`) | 바깥 요청은 Cloudflare → Caddy로만 들어오게. 0.0.0.0이면 Caddy를 건너뛰고 포트로 바로 붙을 수 있었다. 2026-09-15 이후 포트로 바로 온 바깥 요청은 없었다(예전 데스크톱 앱도 도메인으로 붙는다) |
 
 ---
 
