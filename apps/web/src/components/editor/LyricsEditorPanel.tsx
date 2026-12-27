@@ -72,8 +72,10 @@ export function LyricsEditorPanel() {
       } else {
         setDownloadMsg('FLO에서 가사를 찾지 못했습니다.')
       }
-    } catch {
-      setDownloadMsg('다운로드 중 오류가 발생했습니다.')
+    } catch (e) {
+      // 429: 서버가 FLO 찾기 횟수를 제한한다 (한 사람 분당 10번)
+      const tooMany = e instanceof Error && e.message.startsWith('[429]')
+      setDownloadMsg(tooMany ? '요청이 많아요. 1분쯤 뒤에 다시 눌러 주세요.' : '다운로드 중 오류가 발생했습니다.')
     } finally {
       setDownloading(false)
       setTimeout(() => setDownloadMsg(null), 3000)

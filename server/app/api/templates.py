@@ -1,4 +1,8 @@
-"""템플릿 목록 조회, 프리뷰, 업로드, 삭제 API."""
+"""템플릿 목록 조회, 프리뷰, 업로드, 삭제 API.
+
+업로드·삭제·기본값 지정은 로그인 사용자만 한다 (교회별 공간). 손님은 모두 같은 'guest' 공간을 보므로,
+손님이 바꾸면 다른 모든 손님의 목록과 기본값이 바뀌었다 (2026-12-27까지). 손님의 템플릿 선택은 브라우저에만 남는다.
+"""
 from __future__ import annotations
 
 import asyncio
@@ -12,7 +16,8 @@ from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 
 from server.app import state
-from server.app.api.deps import get_optional_auth_context
+from server.app.api.deps import get_optional_auth_context, require_user
+from server.app.api.rate_limit import limiter
 from server.app.config import MAX_UPLOAD_BYTES
 from server.app.models.auth import AuthContext
 from server.app.services.template_preview_service import (
@@ -34,6 +39,9 @@ from server.app.services.settings_service import (
 
 logger = logging.getLogger("ppt_gen.server")
 router = APIRouter()
+
+# 업로드해도 디스크에 이만큼은 남긴다 — 템플릿 업로드가 서버 디스크를 채우지 않게
+MIN_FREE_DISK_BYTES = 1024 * 1024 * 1024
 
 
 def _auth_scope(auth: AuthContext) -> str:
@@ -73,7 +81,7 @@ def get_default(auth: AuthContext = Depends(get_optional_auth_context)):
 
 
 @router.put("/api/templates/default")
-async def set_default(request: Request, auth: AuthContext = Depends(get_optional_auth_context)):
+async def set_default(request: Request, auth: AuthContext = Depends(require_user)):
     try:
         data = await request.json()
     except Exception as e:
@@ -96,7 +104,7 @@ async def set_default(request: Request, auth: AuthContext = Depends(get_optional
 # ── 삭제 ────────────────────────────────────────────────────────────────────
 
 @router.delete("/api/templates/{template_id}")
-def delete_template(template_id: str, auth: AuthContext = Depends(get_optional_auth_context)):
+def delete_template(template_id: str, auth: AuthContext = Depends(require_user)):
     scope = _auth_scope(auth)
     try:
         delete_scoped_template(scope, template_id)
@@ -141,23 +149,29 @@ async def template_preview(template_id: str, auth: AuthContext = Depends(get_opt
 # ── 업로드 ──────────────────────────────────────────────────────────────────
 
 @router.post("/api/templates/upload")
+@limiter.limit("10/hour")
 async def upload_template(
+    request: Request,
     file: UploadFile = File(...),
-    auth: AuthContext = Depends(get_optional_auth_context),
+    auth: AuthContext = Depends(require_user),
 ):
-    """템플릿 PPTX 업로드 (스코프별 저장).
+    """템플릿 PPTX 업로드 (스코프별 저장) — 로그인 사용자만, 한 사람 시간당 10번.
 
     호환성을 검사한 후 서버에 저장한다.
     - 호환 불가: HTTP 422 + issues/warnings/layout_names
     - 호환 가능: HTTP 200 + template_id/filename
+    - 너무 큼(PORR_MAX_UPLOAD_MB, 기본 50MB): 413 / 서버 디스크 부족: 507
+    크기는 다른 업로드와 같은 한도다 — 쓰는 템플릿에 움직이는 배경(GIF)과 내장 글꼴이 들어 100MB가 넘는 것도 있다.
     """
     filename = file.filename or "template.pptx"
     if not filename.lower().endswith(".pptx"):
         raise HTTPException(400, detail=".pptx 파일만 업로드할 수 있습니다.")
 
-    data = await file.read()
+    data = await file.read(MAX_UPLOAD_BYTES + 1)
     if not data:
         raise HTTPException(400, detail="업로드된 파일이 비어 있습니다.")
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, detail=f"템플릿 파일은 {MAX_UPLOAD_BYTES // (1024 * 1024)}MB까지 올릴 수 있습니다.")
 
     scope = _auth_scope(auth)
 
@@ -187,9 +201,13 @@ async def upload_template(
             )
 
         safe_name = _sanitize_filename(filename)
-        dest = os.path.join(_scoped_template_dir(scope), safe_name)
+        dest_dir = _scoped_template_dir(scope)
+        if shutil.disk_usage(dest_dir).free - len(data) < MIN_FREE_DISK_BYTES:
+            logger.warning("[template/upload] 디스크 여유 부족 — 저장하지 않음 (%s, scope=%s)", safe_name, scope)
+            raise HTTPException(507, detail="서버 저장 공간이 부족해 템플릿을 저장하지 못했습니다. 관리자에게 알려 주세요.")
+        dest = os.path.join(dest_dir, safe_name)
         shutil.copy2(tmp_path, dest)
-        logger.info("[template/upload] 저장 완료: %s (scope=%s)", safe_name, scope)
+        logger.info("[template/upload] 저장 완료: %s (scope=%s, user=%s)", safe_name, scope, auth.user_id)
 
         template_id = re.sub(r"\.pptx$", "", safe_name, flags=re.IGNORECASE)
         return {

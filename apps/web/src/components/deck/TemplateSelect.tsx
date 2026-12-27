@@ -2,10 +2,12 @@ import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchTemplates, fetchDefaultTemplate, saveDefaultTemplate } from '../../api/templates'
 import { useProjectStore } from '../../store/projectStore'
+import { useAuthStore } from '../../store/authStore'
 import { TIPS } from '../../constants/tooltips'
 
 export function TemplateSelect() {
   const { templateId, setTemplateId } = useProjectStore()
+  const isUser = useAuthStore(s => s.mode === 'user')
   const queryClient = useQueryClient()
 
   const { data: templates = [], isLoading } = useQuery({
@@ -50,9 +52,11 @@ export function TemplateSelect() {
       onChange={e => {
         const id = e.target.value || null
         setTemplateId(id)
-        saveDefaultTemplate(id).then(() => {
-          queryClient.invalidateQueries({ queryKey: ['template-default'] })
-        })
+        // 손님의 선택은 브라우저에만 (projectStore) — 서버의 손님 기본값은 모든 손님이 같이 쓴다
+        if (!isUser) return
+        saveDefaultTemplate(id)
+          .then(() => queryClient.invalidateQueries({ queryKey: ['template-default'] }))
+          .catch(() => {})
       }}
     >
       {templates.map(item => {

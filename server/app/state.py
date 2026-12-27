@@ -11,6 +11,8 @@ from concurrent.futures import ThreadPoolExecutor
 executor = ThreadPoolExecutor(max_workers=1)
 # 템플릿 동기화는 별도 스레드
 template_executor = ThreadPoolExecutor(max_workers=1)
+# FLO 가사 찾기는 PPT 작업과 따로 — 요청이 몰려도 PPT·송리스트 카드 생성이 멈추지 않게, FLO에는 한 번에 하나씩
+lyrics_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="flo-lyrics")
 
 # asyncio.Task — lifespan에서 설정/취소
 template_sync_task: asyncio.Task | None = None

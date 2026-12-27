@@ -74,21 +74,25 @@ export function DeckPanel() {
             <Presentation className="w-3.5 h-3.5 text-neutral-400" />
             <span>디자인 템플릿</span>
           </div>
-          <button
-            onClick={() => setShowManageModal(true)}
-            className="text-[11px] font-medium text-neutral-400 hover:text-neutral-700 flex items-center gap-1 transition-colors cursor-pointer"
-            title="템플릿 추가·삭제 및 기본값 설정"
-          >
-            <Settings className="w-3 h-3" />
-            <span>템플릿 관리</span>
-          </button>
+          {mode === 'user' && (
+            <button
+              onClick={() => setShowManageModal(true)}
+              className="text-[11px] font-medium text-neutral-400 hover:text-neutral-700 flex items-center gap-1 transition-colors cursor-pointer"
+              title="템플릿 추가·삭제 및 기본값 설정"
+            >
+              <Settings className="w-3 h-3" />
+              <span>템플릿 관리</span>
+            </button>
+          )}
         </div>
         <div className="border border-neutral-100 rounded-xl overflow-hidden shadow-sm">
           <TemplatePreview templateId={templateId} />
         </div>
         <div className="flex flex-col gap-1.5">
           <TemplateSelect />
-          <TemplateUploadSection />
+          {mode === 'user'
+            ? <TemplateUploadSection />
+            : <p className="text-[10px] text-neutral-400">로그인하면 우리 교회 템플릿을 올리고 관리할 수 있어요.</p>}
         </div>
       </section>
 

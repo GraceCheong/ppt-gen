@@ -99,20 +99,30 @@ async def lifespan(app: FastAPI):
                 pass
     state.executor.shutdown(wait=False)
     state.template_executor.shutdown(wait=False)
+    state.lyrics_executor.shutdown(wait=False)
     logger.info("[shutdown] 종료 완료")
 
 
 def create_app() -> FastAPI:
     import os
     from fastapi.middleware.cors import CORSMiddleware
-    from slowapi import _rate_limit_exceeded_handler
+    from fastapi import Request
+    from fastapi.responses import JSONResponse
     from slowapi.errors import RateLimitExceeded
     from server.app.api import health, lyrics, history, exports, errors, jobs, templates, auth, graph, sheets, tags, dislikes, kakao_auth
     from server.app.api.rate_limit import limiter
 
     app = FastAPI(title="PO,RR PPT Gen Server", lifespan=lifespan)
     app.state.limiter = limiter
-    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+    def _rate_limit_exceeded(request: Request, exc: RateLimitExceeded) -> JSONResponse:
+        # 웹은 detail을 그대로 보여 준다. error는 slowapi 기본 응답과 같은 값
+        return JSONResponse(
+            {"detail": "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.", "error": f"Rate limit exceeded: {exc.detail}"},
+            status_code=429,
+        )
+
+    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded)
 
     # CORS — PORR_CORS_ORIGINS 환경변수로 제어 (기본: Vite dev server)
     from server.app.config import CORS_ORIGINS

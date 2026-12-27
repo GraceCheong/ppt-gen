@@ -70,6 +70,7 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 **DeckPanel**
 - 슬라이드당 줄 수 / 글자 수 설정 (`type="text" inputMode="numeric"`, blur 시 검증)
 - PPT 생성 / 송리스트 카드 생성 버튼
+- 템플릿 올리기·관리(삭제·기본값)는 로그인 사용자만 — 손님에게는 안내 문구, 손님이 고른 템플릿은 브라우저에만 남는다 (서버의 손님 기본값은 모든 손님이 같이 쓰므로 바꾸지 않음)
 
 **이력 페이지 (`/history`)**
 - 달력 뷰: 월별 달력 + 선택된 토요일 상세 패널 (인도자·반주자·기도자·셋리스트)
@@ -91,7 +92,8 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 - `GET /api/lyrics/search`(`search_songs`)는 가사 DB와 songs(곡 마스터)를 함께 찾는다 — 가사·레파토리가 없어도 악보·태그로 등록된 곡이 나온다 ('가사 없음' 배지, `source='song'`). 곡당 1건, 띄어쓰기 무시, 합친 곡의 옛 이름으로도 찾고, 제목이 검색어로 시작하는 곡 → 제목으로 찾은 나머지 → 태그로만 찾은 곡 순(각각 가사 있는 곡 먼저)
 - 태그로도 찾는다: 검색어가 들어 있는 태그의 곡 — 띄어쓰기·앞의 '#' 무시('#하나님나라' → '하나님 나라'). 결과마다 맞은 태그(`matched_tags`)를 `#태그`로 보여 주고, 대화상자는 최대 50곡을 받는다 (태그 하나에 곡이 수십 개)
 - Legacy `GET /lyrics/search`는 예전대로 `lyrics_catalog`만 찾는다
-- FLO 가사 다운로드(`POST /api/lyrics/download`, 편집기 'FLO 음원 가사 자동 매칭' — 찬양 가사를 먼저 찾고, 없으면 연주곡이 아닌 첫 결과), `POST /api/lyrics/bulk`: 가사 없이도 title+sequence 일괄 등록
+- FLO 가사 다운로드(`POST /api/lyrics/download`, 편집기 'FLO 음원 가사 자동 매칭' — 찬양 가사를 먼저 찾고, 없으면 연주곡이 아닌 첫 결과). 손님도 쓸 수 있지만 가사 DB에는 로그인 사용자가 찾은 것만 저장, 한 사람 분당 10번·서버 전체 분당 30번(넘으면 429 — 편집기는 '1분쯤 뒤에'), FLO 전용 스레드(`state.lyrics_executor`)에서 돈다
+- `POST /api/lyrics/bulk`: 가사 없이도 title+sequence 일괄 등록. 가사 저장(`/api/lyrics`, `/api/lyrics/bulk`, 레거시 `/lyrics`)은 로그인 필요 — 웹앱은 부르지 않는다
 
 **곡 마스터 (`songs`)**
 - 곡 하나 = 한 행: `song_key` PK (`normalize_song_key`: NFC → 한국어 제목 → 소문자, **띄어쓰기·밑줄 무시** — '거룩 영원히' = '거룩영원히'), `display_title`, `source` (sheet / repertoire / lyrics / tag)
@@ -153,13 +155,15 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 
 ```
 GET    /api/health
-GET    /api/templates
-POST   /api/templates
+GET    /api/templates                        # 서버 공용 + 내 교회 템플릿 (손님은 공용만)
+POST   /api/templates/upload                 # 로그인 필요 — 50MB, 한 사람 시간당 10번, 디스크 여유 1GB 아래면 507
+PUT    /api/templates/default                # 로그인 필요 (내 교회 기본값)
+DELETE /api/templates/{id}                   # 로그인 필요 (내 교회 템플릿만)
 GET    /api/lyrics/search?q=&limit=      # 제목·태그로 가사 DB + 곡 목록 (가사 없는 곡도)
 GET    /api/lyrics/by-title?title=
-POST   /api/lyrics
-POST   /api/lyrics/bulk
-POST   /api/lyrics/download
+POST   /api/lyrics                           # 로그인 필요
+POST   /api/lyrics/bulk                      # 로그인 필요
+POST   /api/lyrics/download                  # FLO 찾기 — 한 사람 분당 10번·전체 30번, 저장은 로그인 사용자 요청만
 GET    /api/history/weekly?year_from=
 POST   /api/history/weekly
 PUT    /api/history/weekly/{date}/entries    # 로그인 필요 (내 교회 이력만)
@@ -200,7 +204,7 @@ POST   /generate-ppt
 POST   /songlist-card
 GET    /history/weekly
 GET    /lyrics/search
-POST   /lyrics
+POST   /lyrics                               # 로그인 필요 (2026-12-27부터 — 예전 앱은 저장 실패를 무시하고 넘어간다)
 ```
 
 ---
@@ -292,6 +296,10 @@ types/
 | 루트 도메인 | `sccatempo.app`은 공개 페이지만, 앱 화면은 `porr.sccatempo.app`으로 보낸다 (웹앱 `AppGate`) | AdSense는 루트 도메인만 사이트로 받고 ads.txt도 루트에서 읽는다. 로그인 쿠키와 카카오 Redirect URI는 porr 한 곳에 둔다 |
 | 인덱스 | PK와 같은 열의 인덱스는 만들지 않고, 행 단위 조회 열에는 인덱스 (`_migrate_tune_indexes`, `test_db_migration.py`가 검사) | 중복 인덱스는 쓰기만 느리게 하고, 인덱스 없는 조회는 매번 전체 스캔 |
 | DB 파일 내려받기 | `/api/history/db`는 관리자만, 예전 데스크톱 앱용 `/history/db`는 410 (`test_history_db_download.py`) | DB 파일에 회원 이메일·비밀번호 해시·카카오 연동이 들어 있다. 2026-12-27까지 레거시 경로로 누구나 받을 수 있었다 |
+| 손님이 바꿀 수 없는 것 | 가사 저장(`/lyrics`, `/api/lyrics`, `/api/lyrics/bulk`)과 템플릿 업로드·삭제·기본값은 로그인. FLO 찾기는 손님도 되지만 저장은 로그인 사용자 요청만 (`test_write_routes_guard.py`) | 가사 DB는 모든 교회가 같이 쓰고 'manual'이 가장 앞선다. 손님 템플릿 공간(`guest`)은 모든 손님이 같이 써서, 한 손님이 올리거나 기본값을 바꾸면 모든 손님에게 보였다 (2026-12-27까지) |
+| 횟수 제한 기준 IP | `rate_limit.client_ip`: Cloudflare 주소에서 온 요청은 `CF-Connecting-IP`, 아니면 접속 주소. 서버 전체 제한은 `key_func=everyone` | 운영에서 서버가 보는 접속 주소는 모두 Cloudflare 주소라 그대로 세면 여러 사람이 한 칸을 나눠 쓴다. 헤더는 누구나 넣을 수 있어 Cloudflare에서 온 요청일 때만 믿는다. Cloudflare 주소 목록이 바뀌면 `CLOUDFLARE_NETWORKS`도 고친다 |
+| FLO 찾기 스레드 | `state.lyrics_executor`(1개) — PPT·송리스트 카드의 `state.executor`와 따로 | 같은 스레드를 쓰면 FLO 찾기가 몰릴 때 모든 사람의 PPT 생성이 멈춘다. 한 번에 하나씩이라 FLO에도 요청이 겹치지 않는다 |
+| 템플릿 크기 한도 | 다른 업로드와 같은 50MB(`PORR_MAX_UPLOAD_MB`) + 디스크 여유 1GB(`MIN_FREE_DISK_BYTES`) | 쓰는 템플릿 하나가 110MB(움직이는 GIF 배경 + 내장 글꼴 19MB)라 10MB 같은 작은 한도는 정상 템플릿을 막는다. 디스크가 작아(여유 약 2GB) 업로드가 디스크를 채우지 않게 |
 
 ---
 

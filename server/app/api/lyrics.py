@@ -1,7 +1,7 @@
 import asyncio
 import logging
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from server.app.services.lyrics_service import (
     search_lyrics_catalog,
@@ -11,6 +11,9 @@ from server.app.services.lyrics_service import (
     upsert_lyrics_catalog,
 )
 from server.app import state
+from server.app.api.deps import get_optional_auth_context, require_user
+from server.app.api.rate_limit import everyone, limiter
+from server.app.models.auth import AuthContext
 from server.app.services import flo_lyrics
 
 logger = logging.getLogger("ppt_gen.server")
@@ -77,7 +80,8 @@ def get_lyrics_by_title(title: str = ""):
 
 @router.post("/lyrics")
 @router.post("/api/lyrics")
-async def upsert_lyrics(request: Request):
+async def upsert_lyrics(request: Request, auth: AuthContext = Depends(require_user)):
+    """가사 저장 — 로그인 사용자만. 가사 DB는 모든 교회가 같이 쓰고 'manual'이 가장 앞서기 때문 (2026-12-27까지 누구나 쓸 수 있었다)."""
     data = await _parse_json_body(request)
 
     title = str(data.get("title") or "").strip()
@@ -97,13 +101,13 @@ async def upsert_lyrics(request: Request):
     except Exception as e:
         raise HTTPException(500, detail=f"가사 저장 실패: {e}")
 
-    logger.info("[lyrics] upsert title=%s source=%s", title, source)
+    logger.info("[lyrics] upsert title=%s source=%s user=%s", title, source, auth.user_id)
     return {"status": "ok", "title": title, "source": source}
 
 
 @router.post("/api/lyrics/bulk")
-async def bulk_upsert_lyrics(request: Request):
-    """이력 등에서 여러 곡을 한 번에 카탈로그에 저장합니다. 가사 없어도 title+sequence 등록 가능."""
+async def bulk_upsert_lyrics(request: Request, auth: AuthContext = Depends(require_user)):
+    """이력 등에서 여러 곡을 한 번에 카탈로그에 저장합니다. 가사 없어도 title+sequence 등록 가능. 로그인 사용자만."""
     try:
         data = await request.json()
     except Exception as e:
@@ -123,13 +127,19 @@ async def bulk_upsert_lyrics(request: Request):
         except Exception as e:
             logger.warning("[lyrics/bulk] skip title=%s err=%s", title, e)
 
-    logger.info("[lyrics/bulk] saved=%d", saved)
+    logger.info("[lyrics/bulk] saved=%d user=%s", saved, auth.user_id)
     return {"ok": True, "saved": saved}
 
 
 @router.post("/api/lyrics/download")
-async def download_lyrics(request: Request):
-    """FLO에서 가사를 찾아 반환하고, 찾으면 카탈로그에 저장합니다 (flo_lyrics.download_lyrics)."""
+@limiter.limit("10/minute")
+@limiter.limit("30/minute", key_func=everyone)
+async def download_lyrics(request: Request, auth: AuthContext = Depends(get_optional_auth_context)):
+    """FLO에서 가사를 찾아 반환합니다 (flo_lyrics.download_lyrics). 로그인 사용자의 요청이면 카탈로그에도 저장합니다.
+
+    한 번 부를 때마다 FLO에 여러 번 요청하므로 횟수를 제한한다 — 한 사람 분당 10번, 서버 전체 분당 30번
+    (서버 IP가 FLO에 막히지 않게). FLO 찾기는 PPT 생성과 다른 스레드(state.lyrics_executor)에서 돈다.
+    """
     data = await _parse_json_body(request)
 
     title = str(data.get("title") or "").strip()
@@ -138,18 +148,21 @@ async def download_lyrics(request: Request):
 
     try:
         loop = asyncio.get_running_loop()
-        lyrics = await loop.run_in_executor(state.executor, flo_lyrics.download_lyrics, title)
+        lyrics = await loop.run_in_executor(state.lyrics_executor, flo_lyrics.download_lyrics, title)
     except Exception as e:
         raise HTTPException(500, detail=f"가사 다운로드 중 오류: {e}")
 
     if not lyrics:
         return {"found": False, "lyrics": "", "title": title}
 
-    try:
-        sequence = str(data.get("sequence") or "").strip()
-        upsert_lyrics_catalog(title, lyrics, source="flo", sequence=sequence)
-    except Exception as e:
-        logger.warning("[lyrics/download] 카탈로그 저장 실패: %s", e)
+    saved = False
+    if auth.mode == "user":  # 손님이 찾은 가사는 화면에만 — 가사 DB는 모든 교회가 같이 쓴다
+        try:
+            sequence = str(data.get("sequence") or "").strip()
+            upsert_lyrics_catalog(title, lyrics, source="flo", sequence=sequence)
+            saved = True
+        except Exception as e:
+            logger.warning("[lyrics/download] 카탈로그 저장 실패: %s", e)
 
-    logger.info("[lyrics/download] title=%s found=True", title)
+    logger.info("[lyrics/download] title=%s found=True saved=%s", title, saved)
     return {"found": True, "lyrics": lyrics, "title": title}

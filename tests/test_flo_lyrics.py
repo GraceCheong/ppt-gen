@@ -160,23 +160,30 @@ def test_download_lyrics_prefers_the_worship_song_then_falls_back(monkeypatch):
 
 
 def test_download_api_saves_flo_lyrics(tmp_path, monkeypatch):
-    """편집기 버튼(/api/lyrics/download) — FLO에서 찾은 가사를 돌려주고 source='flo'로 저장한다."""
+    """편집기 버튼(/api/lyrics/download) — FLO에서 찾은 가사를 돌려주고, 로그인 사용자의 요청이면 source='flo'로 저장한다.
+    (손님 요청·횟수 제한은 test_write_routes_guard.py)"""
     import sqlite3
 
     from fastapi.testclient import TestClient
 
+    import server.app.services.auth_service as auth_svc
     import server.app.services.db as db_mod
     import server.app.services.lyrics_service as lyrics_svc
+    from server.app.api.rate_limit import limiter
     from server.app.main import create_app
 
     path = str(tmp_path / "lyrics.db")
     monkeypatch.setattr(db_mod, "history_db_path", lambda: path)
     monkeypatch.setattr(lyrics_svc, "history_db_path", lambda: path)
+    monkeypatch.setattr(auth_svc, "history_db_path", lambda: path)
+    monkeypatch.setattr(limiter, "enabled", False)
     db_mod.init_history_db()
+    auth_svc.create_user("u1", "A교회", "u1-닉", "pw-123456", "u1@example.com")
     found = {"꽃들도": WORSHIP}
     monkeypatch.setattr(flo_lyrics, "download_lyrics", lambda title: found.get(title))
 
     client = TestClient(create_app())
+    client.cookies.set("session", auth_svc.create_session("u1"))
     r = client.post("/api/lyrics/download", json={"title": "꽃들도", "sequence": "V1 C"})
     assert r.status_code == 200 and r.json() == {"found": True, "lyrics": WORSHIP, "title": "꽃들도"}
     with sqlite3.connect(path) as conn:
