@@ -4,7 +4,7 @@ import { updateHistoryRoles, type WeeklyHistoryItem } from '../../api/history'
 import { TIPS } from '../../constants/tooltips'
 import { useAuthStore } from '../../store/authStore'
 import {
-  ROLE_FIELDS, ROLE_META, buildRoster, defaultMonth, defaultWeek, weeksMissingRoles,
+  ROLE_FIELDS, ROLE_META, buildRoster, defaultMonth, defaultWeek, shownRoles, weeksMissingRoles,
   type RoleField, type RosterWeek,
 } from '../../lib/monthRoster'
 import { staffCardInput } from '../../lib/staffCard'
@@ -167,6 +167,7 @@ function DetailPanel({
   const { item } = week
   const songs = item?.sequence_entries ?? []
   const hasRoles = ROLE_FIELDS.some(f => week.roles[f]) || !!week.event
+  const roles = shownRoles(week)
 
   return (
     <div className="flex flex-col h-full bg-white">
@@ -195,8 +196,9 @@ function DetailPanel({
               <span className="text-sm font-bold text-amber-800 truncate">{week.event}</span>
             </div>
           )}
+          {roles.length > 0 && (
           <dl className="space-y-1.5">
-            {ROLE_FIELDS.map(f => (
+            {roles.map(f => (
               <div key={f} className="flex items-center gap-3 rounded-xl bg-neutral-50 px-3 py-2.5">
                 <dt className="flex items-center gap-1.5 w-20 shrink-0 text-xs font-semibold text-neutral-500">
                   <span className={`w-2 h-2 rounded-full ${ROLE_META[f].dotClass}`} />
@@ -208,6 +210,7 @@ function DetailPanel({
               </div>
             ))}
           </dl>
+          )}
         </section>
 
         <section className="px-5 py-4">

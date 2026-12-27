@@ -3,7 +3,7 @@
  * 토요일마다 한 줄, 송리더·반주자·예배 준비를 큰 글씨로. 캔버스 2D만 쓰고 서버에 묻지 않는다.
  * 글꼴은 화면(body)과 같은 기기 시스템 글꼴이라 기기마다 글자 모양만 조금 다르다.
  */
-import { ROLE_FIELDS, ROLE_META, type RoleField, type RosterWeek } from './monthRoster'
+import { ROLE_FIELDS, ROLE_META, isEventOnly, marksUndecided, type RoleField, type RosterWeek } from './monthRoster'
 
 export interface StaffCardWeek {
   /** 1–12 */
@@ -72,8 +72,9 @@ function namesHeight(week: StaffCardWeek): number {
   return ROW_H + (nameLines(week) - 1) * NAME_LINE_H
 }
 
+/** 이벤트는 이름 아래 한 줄 더 — 담당자가 없는 이벤트 주는 이름 자리에 놓아서 줄이 늘지 않는다 */
 function rowHeight(week: StaffCardWeek): number {
-  return namesHeight(week) + (week.event ? EVENT_H : 0)
+  return namesHeight(week) + (week.event && !isEventOnly(week) ? EVENT_H : 0)
 }
 
 export function staffCardSize(input: StaffCardInput): { width: number; height: number } {
@@ -121,6 +122,22 @@ function roundRectPath(ctx: Ctx, x: number, y: number, w: number, h: number, r: 
 
 function roleCenter(index: number): number {
   return TABLE_X + DATE_W + ROLE_W * index + ROLE_W / 2
+}
+
+/** 이벤트 알약 — 역할 세 칸 너비, 글자는 가운데 */
+function drawEventPill(ctx: Ctx, event: string, top: number, h: number, size: number, family: string) {
+  const x = TABLE_X + DATE_W + 12
+  const w = TABLE_X + TABLE_W - 36 - x
+  ctx.fillStyle = COLOR.eventBg
+  roundRectPath(ctx, x, top, w, h, h / 2)
+  ctx.fill()
+  ctx.strokeStyle = COLOR.eventLine
+  ctx.lineWidth = 2
+  ctx.stroke()
+  ctx.fillStyle = COLOR.eventText
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(fitText(ctx, `★ ${event}`, w - 48, 700, size, size - 6, family), x + w / 2, top + h / 2 + 1)
 }
 
 export function drawStaffCard(ctx: Ctx, input: StaffCardInput, family: string = CARD_FONT): void {
@@ -209,37 +226,31 @@ export function drawStaffCard(ctx: Ctx, input: StaffCardInput, family: string = 
     setFont(ctx, 600, 26, family)
     ctx.fillText(week.ordinal, TABLE_X + 40, rowTop + 110)
 
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ROLE_FIELDS.forEach((field, i) => {
-      const cx = roleCenter(i)
-      const names = splitNames(week.roles[field])
-      if (!names.length) {
-        ctx.fillStyle = COLOR.faint
-        setFont(ctx, 600, 34, family)
-        ctx.fillText('미정', cx, rowTop + namesH / 2)
-        return
-      }
-      const firstY = rowTop + namesH / 2 - ((names.length - 1) * NAME_LINE_H) / 2
-      ctx.fillStyle = COLOR.ink
-      names.forEach((name, li) => {
-        ctx.fillText(fitText(ctx, name, ROLE_W - 28, 700, 42, 28, family), cx, firstY + li * NAME_LINE_H)
+    if (isEventOnly(week)) {
+      // 담당자가 없는 이벤트 주 — 이름 자리에 이벤트를 크게
+      drawEventPill(ctx, week.event, rowTop + namesH / 2 - 34, 68, 34, family)
+    } else {
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ROLE_FIELDS.forEach((field, i) => {
+        const cx = roleCenter(i)
+        const names = splitNames(week.roles[field])
+        if (!names.length) {
+          // 이벤트 주는 빈 칸을 그냥 둔다
+          if (marksUndecided(week)) {
+            ctx.fillStyle = COLOR.faint
+            setFont(ctx, 600, 34, family)
+            ctx.fillText('미정', cx, rowTop + namesH / 2)
+          }
+          return
+        }
+        const firstY = rowTop + namesH / 2 - ((names.length - 1) * NAME_LINE_H) / 2
+        ctx.fillStyle = COLOR.ink
+        names.forEach((name, li) => {
+          ctx.fillText(fitText(ctx, name, ROLE_W - 28, 700, 42, 28, family), cx, firstY + li * NAME_LINE_H)
+        })
       })
-    })
-
-    if (week.event) {
-      const x = TABLE_X + DATE_W + 12
-      const w = TABLE_X + TABLE_W - 36 - x
-      const y = rowTop + namesH - 10
-      ctx.fillStyle = COLOR.eventBg
-      roundRectPath(ctx, x, y, w, 50, 25)
-      ctx.fill()
-      ctx.strokeStyle = COLOR.eventLine
-      ctx.lineWidth = 2
-      ctx.stroke()
-      ctx.fillStyle = COLOR.eventText
-      ctx.textAlign = 'left'
-      ctx.fillText(fitText(ctx, `★ ${week.event}`, w - 48, 700, 27, 22, family), x + 24, y + 26)
+      if (week.event) drawEventPill(ctx, week.event, rowTop + namesH - 10, 50, 27, family)
     }
 
     const h = rowHeight(week)

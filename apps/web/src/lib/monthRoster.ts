@@ -137,9 +137,27 @@ export function defaultWeek(weeks: RosterWeek[]): RosterWeek | null {
   return weeks.find(w => !w.isPast) ?? weeks[weeks.length - 1] ?? null
 }
 
-/** 담당자가 한 명이라도 비어 있는 주 수 */
+/**
+ * 빈 역할에 '미정'을 다는지 — 이벤트가 있는 주는 달지 않는다.
+ * 연합 예배·수련회처럼 이벤트 주는 담당자를 따로 두지 않는 때가 많다.
+ */
+export function marksUndecided(week: { event: string }): boolean {
+  return !week.event
+}
+
+/** 담당자가 한 명도 없는 이벤트 주 — 역할 칸 자리에 이벤트를 크게 보인다 */
+export function isEventOnly(week: { event: string; roles: Record<RoleField, string> }): boolean {
+  return !!week.event && ROLE_FIELDS.every(f => !week.roles[f])
+}
+
+/** 보일 역할 — 이벤트 주는 이름이 적힌 역할만 */
+export function shownRoles(week: { event: string; roles: Record<RoleField, string> }): RoleField[] {
+  return ROLE_FIELDS.filter(f => week.roles[f] || marksUndecided(week))
+}
+
+/** '미정'이 보이는 주 수 — 이벤트 주는 세지 않는다 */
 export function weeksMissingRoles(weeks: RosterWeek[]): number {
-  return weeks.filter(w => ROLE_FIELDS.some(f => !w.roles[f])).length
+  return weeks.filter(w => marksUndecided(w) && ROLE_FIELDS.some(f => !w.roles[f])).length
 }
 
 /** 입력칸에 추천할 이름 — 이 역할에 많이 쓴 이름 먼저, 그다음 다른 역할에 적힌 이름 */

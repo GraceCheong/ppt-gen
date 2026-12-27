@@ -1,6 +1,6 @@
 import { Music2, Star } from 'lucide-react'
 import {
-  ROLE_FIELDS, ROLE_META, addDays, calendarDays, toDateStr, upcomingSaturday, type RosterWeek,
+  ROLE_META, addDays, calendarDays, shownRoles, toDateStr, upcomingSaturday, type RosterWeek,
 } from '../../lib/monthRoster'
 
 const DOW = ['일', '월', '화', '수', '목', '금', '토']
@@ -82,8 +82,12 @@ function SaturdayCell({
   selected: boolean
   onSelect: () => void
 }) {
-  const label = `${week.month}월 ${week.day}일 토요일, `
-    + ROLE_FIELDS.map(f => `${ROLE_META[f].label} ${week.roles[f] || '미정'}`).join(', ')
+  const roles = shownRoles(week)
+  const label = [
+    `${week.month}월 ${week.day}일 토요일`,
+    week.event,
+    ...roles.map(f => `${ROLE_META[f].label} ${week.roles[f] || '미정'}`),
+  ].filter(Boolean).join(', ')
   return (
     <button
       type="button"
@@ -115,8 +119,9 @@ function SaturdayCell({
         </span>
       )}
 
+      {roles.length > 0 && (
       <span className="flex flex-col gap-0.5 min-w-0">
-        {ROLE_FIELDS.map(f => (
+        {roles.map(f => (
           <span key={f} className="flex items-center gap-1 min-w-0">
             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${ROLE_META[f].dotClass}`} />
             <span className={`truncate text-xs md:text-[13px] leading-4 ${
@@ -128,6 +133,7 @@ function SaturdayCell({
           </span>
         ))}
       </span>
+      )}
     </button>
   )
 }

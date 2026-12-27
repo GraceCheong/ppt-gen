@@ -1,5 +1,5 @@
 import { Music2, Star } from 'lucide-react'
-import { ROLE_FIELDS, ROLE_META, type RosterWeek } from '../../lib/monthRoster'
+import { ROLE_FIELDS, ROLE_META, isEventOnly, marksUndecided, type RosterWeek } from '../../lib/monthRoster'
 
 /** 휴대폰: 날짜 + 역할 3칸 (이벤트·곡 수는 아랫줄), 데스크톱: 이벤트·셋리스트 칸이 하나 더 */
 const GRID = 'grid grid-cols-[4.25rem_repeat(3,minmax(0,1fr))] md:grid-cols-[6.5rem_repeat(3,minmax(0,1fr))_minmax(0,1.4fr)]'
@@ -35,8 +35,21 @@ export function MonthRoster({
   )
 }
 
+function EventPill({ event, large = false }: { event: string; large?: boolean }) {
+  return (
+    <span className={`inline-flex items-center gap-1 min-w-0 max-w-full rounded-full border border-amber-200/70 bg-amber-50 font-bold text-amber-700
+      ${large ? 'px-3 py-1 text-[13px] md:text-sm' : 'px-2 py-0.5 text-[11px] md:text-xs'}`}>
+      <Star className={`${large ? 'w-3.5 h-3.5' : 'w-3 h-3'} shrink-0 text-amber-500`} />
+      <span className="truncate">{event}</span>
+    </span>
+  )
+}
+
 function RosterRow({ week, selected, onSelect }: { week: RosterWeek; selected: boolean; onSelect: () => void }) {
-  const hasExtra = !!week.event || week.songCount > 0
+  // 담당자가 없는 이벤트 주는 역할 세 칸 자리에 이벤트를 놓는다
+  const eventOnly = isEventOnly(week)
+  const smallEvent = !!week.event && !eventOnly
+  const hasExtra = smallEvent || week.songCount > 0
   return (
     <button
       type="button"
@@ -59,13 +72,17 @@ function RosterRow({ week, selected, onSelect }: { week: RosterWeek; selected: b
         )}
       </span>
 
-      {ROLE_FIELDS.map(f => (
+      {eventOnly ? (
+        <span className="col-span-3 flex justify-center min-w-0">
+          <EventPill event={week.event} large />
+        </span>
+      ) : ROLE_FIELDS.map(f => (
         <span key={f} className="flex justify-center min-w-0">
           {week.roles[f] ? (
             <span className={`text-center text-[15px] md:text-base font-bold leading-snug break-keep ${week.isPast ? 'text-neutral-500' : 'text-neutral-900'}`}>
               {week.roles[f]}
             </span>
-          ) : (
+          ) : marksUndecided(week) && (
             <span className="rounded-full border border-dashed border-neutral-300 px-2 py-0.5 text-[11px] font-semibold text-neutral-400">
               미정
             </span>
@@ -75,12 +92,7 @@ function RosterRow({ week, selected, onSelect }: { week: RosterWeek; selected: b
 
       {hasExtra && (
         <span className="col-start-2 col-span-3 md:col-start-auto md:col-span-1 flex flex-wrap items-center gap-1.5 min-w-0 md:pl-2">
-          {week.event && (
-            <span className="inline-flex items-center gap-1 min-w-0 max-w-full rounded-full border border-amber-200/70 bg-amber-50 px-2 py-0.5 text-[11px] md:text-xs font-bold text-amber-700">
-              <Star className="w-3 h-3 shrink-0 text-amber-500" />
-              <span className="truncate">{week.event}</span>
-            </span>
-          )}
+          {smallEvent && <EventPill event={week.event} />}
           {week.songCount > 0 && (
             <span className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] md:text-xs font-semibold text-neutral-500">
               <Music2 className="w-3 h-3" />
