@@ -1,0 +1,103 @@
+"""교회 초대 코드 — 이미 있는 교회에 가입하려면 그 교회 회원에게 받은 코드가 필요하다.
+
+- 코드는 8자리(헷갈리는 0·O·1·I 없이), 화면에는 'ABCD-EFGH'로 보인다. 입력은 대소문자·띄어쓰기·'-'를 가리지 않는다.
+- 새 교회는 만들 때 코드가 생긴다. 회원은 내 정보에서 코드를 보거나 새로 만든다 — 새로 만들면 예전 코드로는 가입할 수 없다.
+- 이미 가입한 회원은 그대로다. 코드는 가입할 때만 본다.
+
+2026-12-27 전에는 가입 화면에서 교회를 고르기만 하면 그 교회 이력을 보고 고치고 지울 수 있었다.
+"""
+from __future__ import annotations
+
+import hmac
+import re
+import secrets
+import sqlite3
+from datetime import datetime, timezone
+
+from server.app.services import db as _db  # 부를 때마다 _db.history_db_path() — 테스트가 db 모듈만 바꿔도 따라가게
+
+ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+CODE_LEN = 8
+_TRIES = 10  # 다른 교회 코드와 겹치면 다시 만든다 (32^8 ≈ 1조 가지라 사실상 한 번에 된다)
+
+
+def new_code() -> str:
+    return "".join(secrets.choice(ALPHABET) for _ in range(CODE_LEN))
+
+
+def normalize_code(code: str | None) -> str:
+    return re.sub(r"[\s\-]", "", str(code or "")).upper()
+
+
+def format_code(code: str) -> str:
+    return f"{code[:4]}-{code[4:]}" if len(code) == CODE_LEN else code
+
+
+# ── 연결을 받는 함수 (마이그레이션 · 회원 만들기와 같은 트랜잭션에서) ─────────────────
+
+def _set_new_code(conn: sqlite3.Connection, name: str) -> str:
+    for _ in range(_TRIES):
+        code = new_code()
+        try:
+            conn.execute("UPDATE churches SET invite_code = ? WHERE name = ?", (code, name))
+            return code
+        except sqlite3.IntegrityError:
+            continue
+    raise RuntimeError("초대 코드를 만들지 못했습니다.")
+
+
+def assign_missing_code(conn: sqlite3.Connection, name: str) -> None:
+    """코드가 없는 교회에 코드를 만든다. 커밋은 부르는 쪽이 한다."""
+    row = conn.execute("SELECT invite_code FROM churches WHERE name = ?", (name,)).fetchone()
+    if row is not None and not row[0]:
+        _set_new_code(conn, name)
+
+
+def ensure_church(conn: sqlite3.Connection, name: str, now: str | None = None) -> None:
+    """교회가 없으면 초대 코드와 함께 등록한다 (있으면 그대로 두고, 코드가 없을 때만 만든다). 커밋은 부르는 쪽이 한다."""
+    now = now or datetime.now(timezone.utc).isoformat()
+    for _ in range(_TRIES):
+        try:
+            conn.execute(
+                "INSERT INTO churches (name, created_at, invite_code) VALUES (?, ?, ?) "
+                "ON CONFLICT(name) DO NOTHING",
+                (name, now, new_code()),
+            )
+            break
+        except sqlite3.IntegrityError:  # 코드가 다른 교회와 겹침
+            continue
+    assign_missing_code(conn, name)
+
+
+# ── API에서 쓰는 함수 ─────────────────────────────────────────────────────────
+
+def church_exists(name: str) -> bool:
+    with sqlite3.connect(_db.history_db_path()) as conn:
+        return conn.execute("SELECT 1 FROM churches WHERE name = ?", (name.strip(),)).fetchone() is not None
+
+
+def code_matches(name: str, code: str | None) -> bool:
+    """name 교회의 초대 코드가 맞는지. 코드가 없는 교회에는 가입할 수 없다."""
+    given = normalize_code(code)
+    with sqlite3.connect(_db.history_db_path()) as conn:
+        row = conn.execute("SELECT invite_code FROM churches WHERE name = ?", (name.strip(),)).fetchone()
+    stored = row[0] if row and row[0] else ""
+    return bool(stored and given) and hmac.compare_digest(stored.encode(), given.encode())
+
+
+def invite_code(name: str) -> str:
+    """교회 초대 코드 ('ABCD-EFGH'). 교회나 코드가 없으면 만든다."""
+    with sqlite3.connect(_db.history_db_path()) as conn:
+        ensure_church(conn, name.strip())
+        conn.commit()
+        row = conn.execute("SELECT invite_code FROM churches WHERE name = ?", (name.strip(),)).fetchone()
+    return format_code(row[0])
+
+
+def rotate_invite_code(name: str) -> str:
+    """초대 코드를 새로 만든다 — 예전 코드로는 더 가입할 수 없다. 새 코드('ABCD-EFGH')를 돌려준다."""
+    with sqlite3.connect(_db.history_db_path()) as conn:
+        ensure_church(conn, name.strip())
+        code = _set_new_code(conn, name.strip())
+        conn.commit()
+    return format_code(code)

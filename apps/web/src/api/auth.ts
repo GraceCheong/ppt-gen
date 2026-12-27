@@ -47,6 +47,8 @@ export async function apiSignup(payload: {
   id: string
   pw: string
   email: string
+  /** 이미 있는 교회에 가입할 때 — 그 교회 회원에게 받은 초대 코드 */
+  invite_code?: string
 }): Promise<UserInfo> {
   const res = await apiFetch<{ ok: boolean; user: UserInfo }>('/auth/signup', {
     method: 'POST',
@@ -130,6 +132,16 @@ export async function fetchKakaoSignup(): Promise<{ nickname: string; has_email:
   return apiFetch('/auth/kakao/signup')
 }
 
-export async function apiKakaoSignup(payload: { church: string; nickname: string }): Promise<void> {
+export async function apiKakaoSignup(payload: { church: string; nickname: string; invite_code?: string }): Promise<void> {
   await apiFetch('/auth/kakao/signup', { method: 'POST', body: JSON.stringify(payload) })
+}
+
+/** 내 교회 초대 코드 ('ABCD-EFGH') — 같은 교회 사람이 가입할 때 입력한다 */
+export async function fetchChurchInvite(): Promise<{ church: string; invite_code: string }> {
+  return apiFetch('/auth/church/invite')
+}
+
+/** 초대 코드를 새로 만든다 — 예전 코드로는 더 가입할 수 없다 */
+export async function rotateChurchInvite(): Promise<{ church: string; invite_code: string }> {
+  return apiFetch('/auth/church/invite', { method: 'POST' })
 }

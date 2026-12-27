@@ -48,6 +48,23 @@ export function ChurchPicker({ choice }: { choice: ChurchChoice }) {
           )}
         </>
       )}
+
+      {choice.needsCode && (
+        <div className="mt-3">
+          <label className="block text-xs font-semibold text-neutral-600 mb-1.5">초대 코드 *</label>
+          <input
+            type="text"
+            value={choice.inviteCode}
+            onChange={e => choice.setInviteCode(e.target.value)}
+            placeholder="예: K7M2-PQ4X"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            className="w-full border border-neutral-200 rounded-lg px-3 py-2 text-sm font-mono tracking-wider outline-none bg-neutral-50/50 hover:bg-neutral-50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all duration-200 placeholder:text-neutral-400 placeholder:font-sans placeholder:tracking-normal"
+          />
+          <p className="text-[10px] text-neutral-400 mt-1">이미 있는 교회는 그 교회 멤버에게 받은 초대 코드가 있어야 가입할 수 있어요. 멤버는 '내 정보'에서 코드를 볼 수 있어요.</p>
+        </div>
+      )}
     </div>
   )
 }

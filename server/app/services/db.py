@@ -75,6 +75,7 @@ def init_history_db() -> None:
         _migrate_add_event_only_column(conn)
         _migrate_add_sheet_subtitle(conn)
         _migrate_create_churches_table(conn)
+        _migrate_add_church_invite_codes(conn)
         _migrate_add_user_email(conn)
         _migrate_create_password_reset_requests(conn)
         _migrate_create_kakao_tables(conn)
@@ -422,6 +423,23 @@ def _migrate_create_churches_table(conn: sqlite3.Connection) -> None:
             "INSERT OR IGNORE INTO churches (name, created_at) VALUES (?, ?)",
             (name, now),
         )
+
+
+def _migrate_add_church_invite_codes(conn: sqlite3.Connection) -> None:
+    """churches.invite_code — 이미 있는 교회에 가입할 때 필요한 초대 코드 (church_service). 코드가 없는 교회에 만든다.
+
+    NULL은 '아직 없음' — UNIQUE 인덱스에서 NULL끼리는 겹치지 않는다.
+    """
+    try:
+        conn.execute("ALTER TABLE churches ADD COLUMN invite_code TEXT")
+    except sqlite3.OperationalError:
+        pass  # 이미 존재
+    from server.app.services.church_service import assign_missing_code
+    for (name,) in conn.execute(
+        "SELECT name FROM churches WHERE invite_code IS NULL OR invite_code = ''"
+    ).fetchall():
+        assign_missing_code(conn, name)
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_churches_invite_code ON churches(invite_code)")
 
 
 def _migrate_add_user_email(conn: sqlite3.Connection) -> None:

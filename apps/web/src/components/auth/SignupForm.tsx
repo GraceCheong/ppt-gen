@@ -57,6 +57,10 @@ export function SignupForm({ onSwitchToLogin }: SignupFormProps) {
       setError(churchChoice.mode === 'select' ? '교회를 고르세요.' : '교회명을 입력하세요.')
       return
     }
+    if (churchChoice.needsCode && !churchChoice.inviteCode.trim()) {
+      setError('교회 멤버에게 받은 초대 코드를 입력해 주세요.')
+      return
+    }
     if (!EMAIL_RE.test(email)) {
       setError('비밀번호 찾기를 위해 올바른 이메일 주소를 입력해주세요.')
       return
@@ -64,7 +68,7 @@ export function SignupForm({ onSwitchToLogin }: SignupFormProps) {
     setLoading(true)
     setError(null)
     try {
-      await signup({ church: effectiveChurch, nickname: nickname.trim(), id: id.trim(), pw, email: email.trim() })
+      await signup({ church: effectiveChurch, nickname: nickname.trim(), id: id.trim(), pw, email: email.trim(), invite_code: churchChoice.inviteCode })
     } catch (err) {
       setError(err instanceof Error ? err.message : '회원가입에 실패했습니다.')
       setLoading(false)

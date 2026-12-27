@@ -10,7 +10,7 @@ from server.app.api.deps import require_admin, require_user
 from server.app.api.rate_limit import limiter
 from server.app.config import HTTPS_MODE, PASSWORD_RESET_TTL_HOURS, PUBLIC_BASE_URL
 from server.app.models.auth import AuthContext
-from server.app.services import auth_service, email_service
+from server.app.services import auth_service, church_service, email_service
 
 router = APIRouter()
 
@@ -39,6 +39,33 @@ def get_churches():
     return {"churches": auth_service.list_churches()}
 
 
+def require_invite_code(church: str, invite_code: str | None) -> None:
+    """이미 있는 교회에 가입하려면 그 교회 초대 코드가 맞아야 한다. 새 교회는 코드 없이 만든다 (회원가입·카카오 가입 공통)."""
+    if not church_service.church_exists(church):
+        return
+    if not church_service.normalize_code(invite_code):
+        raise HTTPException(400, detail="이미 있는 교회입니다. 교회 멤버에게 받은 초대 코드를 입력해 주세요.")
+    if not church_service.code_matches(church, invite_code):
+        raise HTTPException(403, detail="초대 코드가 맞지 않습니다. 교회 멤버에게 다시 확인해 주세요.")
+
+
+@router.get("/auth/church/invite")
+def get_church_invite(ctx: AuthContext = Depends(require_user)):
+    """내 교회 초대 코드 — 같은 교회 사람이 가입할 때 입력한다."""
+    if not ctx.church:
+        raise HTTPException(404, detail="교회 정보가 없습니다.")
+    return {"church": ctx.church, "invite_code": church_service.invite_code(ctx.church)}
+
+
+@router.post("/auth/church/invite")
+@limiter.limit("10/hour")
+def rotate_church_invite(request: Request, ctx: AuthContext = Depends(require_user)):
+    """초대 코드를 새로 만든다 — 예전 코드로는 더 가입할 수 없다 (이미 가입한 회원은 그대로)."""
+    if not ctx.church:
+        raise HTTPException(404, detail="교회 정보가 없습니다.")
+    return {"church": ctx.church, "invite_code": church_service.rotate_invite_code(ctx.church)}
+
+
 @router.get("/auth/check-id")
 @limiter.limit("20/minute")
 def check_id(request: Request, id: str):
@@ -62,6 +89,7 @@ async def signup(request: Request, response: Response):
     user_id = str(data.get("id") or "").strip()
     pw = str(data.get("pw") or "")
     email = str(data.get("email") or "").strip()
+    invite_code = str(data.get("invite_code") or "")
 
     if not church:
         raise HTTPException(400, detail="교회명을 입력하세요.")
@@ -86,6 +114,7 @@ async def signup(request: Request, response: Response):
         )
     if auth_service.user_id_exists(user_id):
         raise HTTPException(409, detail="이미 사용 중인 ID입니다.")
+    require_invite_code(church, invite_code)
 
     auth_service.create_user(user_id, church, nickname, pw, email)
     token = auth_service.create_session(user_id)

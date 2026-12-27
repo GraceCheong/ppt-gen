@@ -11,6 +11,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, VerificationError, InvalidHash
 
 from server.app.config import ADMIN_USERS, PASSWORD_RESET_TTL_HOURS
+from server.app.services import church_service
 from server.app.services.db import history_db_path
 
 _ph = PasswordHasher()
@@ -142,11 +143,8 @@ def create_user(user_id: str, church: str, nickname: str, password: str, email: 
     now = datetime.now(timezone.utc).isoformat()
     pw_hash = hash_password(password)
     with sqlite3.connect(history_db_path()) as conn:
-        # 교회가 없으면 자동 등록
-        conn.execute(
-            "INSERT OR IGNORE INTO churches (name, created_at) VALUES (?, ?)",
-            (church.strip(), now),
-        )
+        # 교회가 없으면 초대 코드와 함께 등록 (church_service)
+        church_service.ensure_church(conn, church.strip(), now)
         conn.execute(
             "INSERT INTO users (id, church, nickname, password_hash, email, created_at, updated_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)",

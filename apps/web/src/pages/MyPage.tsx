@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { AtSign, Building2, CircleCheck, KeyRound, Link2Off, LogIn, User, UserCog } from 'lucide-react'
+import { AtSign, Building2, CircleCheck, KeyRound, Link2Off, LogIn, Ticket, User, UserCog } from 'lucide-react'
 import { useAuthStore } from '../store/authStore'
-import { startKakaoLink, unlinkKakao } from '../api/auth'
+import { fetchChurchInvite, rotateChurchInvite, startKakaoLink, unlinkKakao } from '../api/auth'
 import { ChangePasswordModal } from '../components/auth/ChangePasswordModal'
 import { KakaoButton } from '../components/auth/KakaoButton'
 
@@ -32,7 +32,63 @@ function Row({ icon, label, children }: { icon: ReactNode; label: string; childr
   )
 }
 
-/** 내 정보 (/me) — 계정 정보, 비밀번호, 카카오 연동 */
+const SMALL_BUTTON = 'rounded-md border border-neutral-200 px-2.5 py-1 text-xs font-semibold text-neutral-600 hover:bg-neutral-50 disabled:opacity-50 cursor-pointer'
+
+/** 우리 교회 초대 코드 — 같은 교회 사람이 가입할 때 입력한다 (보기 · 복사 · 새로 만들기) */
+function InviteCodeRow() {
+  const [code, setCode] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    fetchChurchInvite()
+      .then(r => setCode(r.invite_code))
+      .catch(err => setError(errorText(err, '초대 코드를 불러오지 못했습니다.')))
+  }, [])
+
+  async function handleCopy() {
+    if (!code) return
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setError('복사하지 못했습니다. 코드를 직접 옮겨 적어 주세요.')
+    }
+  }
+
+  async function handleRotate() {
+    if (!window.confirm('새 초대 코드를 만들까요? 예전 코드로는 더 가입할 수 없습니다. 이미 가입한 사람은 그대로입니다.')) return
+    setBusy(true)
+    setError(null)
+    try {
+      setCode((await rotateChurchInvite()).invite_code)
+    } catch (err) {
+      setError(errorText(err, '새 코드를 만들지 못했습니다.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Row icon={<Ticket className="h-4 w-4" />} label="초대 코드">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-mono text-[13px] tracking-wider">{code ?? '…'}</span>
+        <button type="button" onClick={handleCopy} disabled={!code} className={SMALL_BUTTON}>
+          {copied ? '복사됨' : '복사'}
+        </button>
+        <button type="button" onClick={handleRotate} disabled={busy || !code} className={SMALL_BUTTON}>
+          새 코드
+        </button>
+      </div>
+      <p className="mt-1 text-[11px] text-neutral-400">같은 교회 사람이 가입할 때 입력해요. 코드를 아는 사람은 누구나 우리 교회로 가입할 수 있으니, 함께 섬기는 분에게만 알려 주세요.</p>
+      {error && <p className="mt-1 text-[11px] text-danger-600">{error}</p>}
+    </Row>
+  )
+}
+
+/** 내 정보 (/me) — 계정 정보(교회 초대 코드 포함), 비밀번호, 카카오 연동 */
 export function MyPage() {
   const { user, kakaoEnabled, refreshUser, updateEmail } = useAuthStore()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -127,6 +183,7 @@ export function MyPage() {
           <h2 className="border-b border-neutral-100 px-4 py-3 text-sm font-bold text-neutral-800">계정</h2>
           <div className="divide-y divide-neutral-100">
             <Row icon={<Building2 className="h-4 w-4" />} label="교회">{user.church}</Row>
+            <InviteCodeRow />
             <Row icon={<User className="h-4 w-4" />} label="닉네임">{user.nickname}</Row>
             <Row icon={<LogIn className="h-4 w-4" />} label="아이디">
               <span className="font-mono text-[13px]">{user.id}</span>

@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from server.app import config
+from server.app.services import church_service
 from server.app.services.db import history_db_path
 
 AUTHORIZE_URL = "https://kauth.kakao.com/oauth/authorize"
@@ -138,7 +139,8 @@ def create_user(user_id: str, church: str, nickname: str, profile: KakaoProfile)
     """
     now = _now()
     with _connect() as conn:
-        conn.execute("INSERT OR IGNORE INTO churches (name, created_at) VALUES (?, ?)", (church, now))
+        # 교회가 없으면 초대 코드와 함께 등록 (church_service)
+        church_service.ensure_church(conn, church, now)
         conn.execute(
             "INSERT INTO users (id, church, nickname, password_hash, email, created_at, updated_at) "
             "VALUES (?, ?, ?, '', ?, ?, ?)",

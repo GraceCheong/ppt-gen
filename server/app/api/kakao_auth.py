@@ -5,7 +5,8 @@
   DELETE /auth/kakao/link              연동 해제 (비밀번호 없는 카카오 가입 계정은 불가)
   GET    /auth/kakao/callback          카카오가 돌려보내는 주소 (카카오 앱에 Redirect URI로 등록)
   GET    /auth/kakao/signup            가입 대기 중인 카카오 정보 (닉네임)
-  POST   /auth/kakao/signup            {church, nickname} → 비밀번호 없는 회원 + 카카오 연동 + 로그인
+  POST   /auth/kakao/signup            {church, nickname, invite_code} → 비밀번호 없는 회원 + 카카오 연동 + 로그인
+                                        (이미 있는 교회는 초대 코드가 맞아야 한다)
 
 state는 무작위 값을 httponly 쿠키에도 넣어 콜백에서 같은지 확인한다 (다른 사람의 인가 코드를 끼워 넣지 못하게).
 """
@@ -21,7 +22,7 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from server.app import config
-from server.app.api.auth import _MAX_CHURCH_LEN, _MAX_NICKNAME_LEN, _set_session_cookie
+from server.app.api.auth import _MAX_CHURCH_LEN, _MAX_NICKNAME_LEN, _set_session_cookie, require_invite_code
 from server.app.api.deps import require_user
 from server.app.api.rate_limit import limiter
 from server.app.models.auth import AuthContext
@@ -204,6 +205,7 @@ async def kakao_signup(request: Request, kakao_signup: str | None = Cookie(defau
         raise HTTPException(404, detail="카카오 가입 정보가 없거나 만료되었습니다. 카카오로 다시 로그인해 주세요.")
     if kakao.linked_user_id(profile.kakao_id):
         raise HTTPException(409, detail="이미 가입된 카카오 계정입니다. 카카오로 로그인해 주세요.")
+    require_invite_code(church, data.get("invite_code"))
 
     user_id = kakao.new_user_id(profile.kakao_id)
     try:

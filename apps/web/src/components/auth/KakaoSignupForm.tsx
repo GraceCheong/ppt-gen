@@ -42,6 +42,10 @@ export function KakaoSignupForm({ onCancel }: KakaoSignupFormProps) {
       setError(churchChoice.mode === 'select' ? '교회를 고르세요.' : '교회명을 입력하세요.')
       return
     }
+    if (churchChoice.needsCode && !churchChoice.inviteCode.trim()) {
+      setError('교회 멤버에게 받은 초대 코드를 입력해 주세요.')
+      return
+    }
     if (!nickname.trim()) {
       setError('닉네임을 입력하세요.')
       return
@@ -50,7 +54,7 @@ export function KakaoSignupForm({ onCancel }: KakaoSignupFormProps) {
     setError(null)
     try {
       // 가입되면 로그인 상태가 되고, 앱이 /app으로 넘어간다
-      await kakaoSignup({ church: churchChoice.value, nickname: nickname.trim() })
+      await kakaoSignup({ church: churchChoice.value, nickname: nickname.trim(), invite_code: churchChoice.inviteCode })
     } catch (err) {
       setError(errorText(err, '가입에 실패했습니다.'))
       setSaving(false)

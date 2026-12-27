@@ -212,7 +212,18 @@ def test_kakao_user_id_avoids_existing_ids(env):
     env["auth"].create_user("kakao_1001", "A교회", "먼저", "pw-123456")
     c = env["client"]()
     _callback(c, "code-new", _login(c))
-    assert c.post("/auth/kakao/signup", json={"church": "A교회", "nickname": "닉"}).json()["user"]["id"] == "kakao_1001_2"
+    assert c.post("/auth/kakao/signup", json={"church": "B교회", "nickname": "닉"}).json()["user"]["id"] == "kakao_1001_2"
+
+
+def test_kakao_signup_to_an_existing_church_needs_its_invite_code(env):
+    """이미 있는 교회(A교회)에 카카오로 가입할 때도 초대 코드가 맞아야 한다 — 회원가입과 같은 규칙 (test_church_invite.py)."""
+    code = env["client"]("u1").get("/auth/church/invite").json()["invite_code"]
+    c = env["client"]()
+    _callback(c, "code-new", _login(c))
+    assert c.post("/auth/kakao/signup", json={"church": "A교회", "nickname": "닉"}).status_code == 400
+    assert c.post("/auth/kakao/signup", json={"church": "A교회", "nickname": "닉", "invite_code": "WRONG-CODE"}).status_code == 403
+    r = c.post("/auth/kakao/signup", json={"church": "A교회", "nickname": "닉", "invite_code": code.lower()})
+    assert r.status_code == 200 and r.json()["user"]["church"] == "A교회"
 
 
 # ── 내 정보에서 연동 · 해제 ──────────────────────────────────────────────────────
