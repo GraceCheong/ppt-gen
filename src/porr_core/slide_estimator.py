@@ -31,15 +31,20 @@ def estimate_slide_count(
         total += 1  # 곡 제목 슬라이드
 
         for idx, part in enumerate(seq_parts):
-            base_part = get_base_key(part)
+            # 가사 파트 이름은 소문자로 저장된다(parse_lyrics_text) — ppt_builder처럼 소문자로 찾는다.
+            # 진행 순서는 보통 'V1'처럼 대문자라, 그대로 찾으면 가사를 못 찾고 파트마다 '-' 한 장으로 셌다.
+            part_lower = part.lower()
+            base_part_lower = get_base_key(part_lower)
 
-            if part in lyrics_dict:
-                text = lyrics_dict[part]
-            elif base_part in lyrics_dict:
-                text = lyrics_dict[base_part]
+            if part_lower in lyrics_dict:
+                text = lyrics_dict[part_lower]
+            elif base_part_lower in lyrics_dict:
+                text = lyrics_dict[base_part_lower]
+            elif idx == 0 and base_part_lower in ("i", "intro"):
+                continue
+            elif part.startswith("(") and part.endswith(")"):
+                text = part[1:-1].strip()
             else:
-                if idx == 0 and base_part.upper() in ("I", "INTRO"):
-                    continue
                 text = "-"
 
             text = wrap_text_by_max_chars(text, max_chars_per_line)

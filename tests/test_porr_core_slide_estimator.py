@@ -67,6 +67,12 @@ class TestEstimateSlideCount:
         # total = 2(opening) + 5 + 1(closing) = 8
         assert result == 8
 
+    def test_uppercase_sequence_finds_lyrics(self):
+        """진행 순서는 'V1'처럼 대문자, 가사 파트는 소문자로 저장된다 — ppt_builder처럼 대소문자 없이 찾는다."""
+        lyrics = {"곡": "V1\n" + "\n".join(f"줄{i}" for i in range(8))}
+        # V1 8줄, 한 장에 2줄 → 4장. total = 2(opening) + 1(title) + 4 + 1(closing) = 8
+        assert estimate_slide_count([("곡", "V1")], lyrics, 2, 18) == 8
+
     def test_opening_and_closing_always_present(self):
         result = estimate_slide_count([], {}, 4, 18)
         assert result == 3  # 2 opening + 1 closing

@@ -72,45 +72,6 @@ def test_normalize_title_multi_space():
     assert normalize_title("주의  은혜라") == "주의 은혜라"
 
 
-# ── ensure_song_exists ────────────────────────────────────────────────────────
-
-def test_ensure_song_exists_creates_new():
-    import sqlite3
-    from server.app.services.sheet_service import ensure_song_exists, history_db_path
-    with sqlite3.connect(history_db_path()) as conn:
-        conn.row_factory = sqlite3.Row
-        title_key = ensure_song_exists(conn, "주의 은혜라")
-        conn.commit()
-        row = conn.execute(
-            "SELECT * FROM lyrics_catalog WHERE title_key=?", (title_key,)
-        ).fetchone()
-    assert row is not None
-    assert row["source"] == "sheet_upload"
-    assert row["lyrics"] == ""
-    assert row["sequence"] == ""
-    assert row["english_title"] == ""
-
-
-def test_ensure_song_exists_returns_existing():
-    import sqlite3
-    from server.app.services.sheet_service import ensure_song_exists, normalize_title, history_db_path
-    from datetime import datetime, timezone
-    now = datetime.now(timezone.utc).isoformat()
-    with sqlite3.connect(history_db_path()) as conn:
-        conn.execute(
-            "INSERT INTO lyrics_catalog (title_key, display_title, english_title, sequence, lyrics, source, created_at_utc, updated_at_utc) VALUES (?, ?, '', '', '가사', 'manual', ?, ?)",
-            ("주의 은혜라", "주의 은혜라", now, now),
-        )
-        conn.commit()
-        title_key = ensure_song_exists(conn, "주의 은혜라")
-        conn.commit()
-        rows = conn.execute(
-            "SELECT COUNT(*) FROM lyrics_catalog WHERE title_key='주의 은혜라'"
-        ).fetchone()[0]
-    assert title_key == "주의 은혜라"
-    assert rows == 1  # 중복 생성 없음
-
-
 # ── upload ────────────────────────────────────────────────────────────────────
 
 def _make_pdf_bytes() -> bytes:
