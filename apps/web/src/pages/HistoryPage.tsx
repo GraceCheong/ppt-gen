@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -12,9 +12,13 @@ import {
 } from '../api/history'
 import { useProjectStore } from '../store/projectStore'
 import { useAuthStore } from '../store/authStore'
-import { CalendarView, formatWeekLabel } from '../components/history/CalendarView'
+import { CalendarView, formatWeekLabel, RoleSuggestionLists } from '../components/history/CalendarView'
+import { ROLE_FIELDS, ROLE_META } from '../lib/monthRoster'
+import { useRoleSuggestions } from '../hooks/useRoleSuggestions'
 import { TIPS } from '../constants/tooltips'
-import { Plus, X, List, Calendar as CalendarIcon, ArrowLeftRight, AlertCircle, Loader2 } from 'lucide-react'
+import {
+  Plus, X, List, Calendar as CalendarIcon, ArrowLeftRight, AlertCircle, Loader2, ChevronDown, Users, ListMusic,
+} from 'lucide-react'
 
 // ── 날짜 ─────────────────────────────────────────────────────────────────────
 
@@ -62,14 +66,16 @@ function parseRepertoireLine(line: string): { title: string; sequence: string } 
 
 interface HistoryEntryModalProps {
   existing?: WeeklyHistoryItem
+  /** 새로 적을 때 처음 날짜 — 캘린더에서 고른 토요일 */
+  initialDate?: string
   onClose: () => void
   onSaved: () => void
 }
 
-function HistoryEntryModal({ existing, onClose, onSaved }: HistoryEntryModalProps) {
+function HistoryEntryModal({ existing, initialDate, onClose, onSaved }: HistoryEntryModalProps) {
   const isEdit = !!existing
   const [date, setDate] = useState(() =>
-    existing ? existing.week_end_date : thisOrNextSaturday()
+    existing ? existing.week_end_date : (initialDate ?? thisOrNextSaturday())
   )
   const [entries, setEntries] = useState<ManualEntry[]>(() =>
     existing?.sequence_entries.length
@@ -265,6 +271,13 @@ function emptyRow(date: string): ScheduleRow {
   return { date, worshipLeader: '', accompanist: '', prayerPerson: '' }
 }
 
+/** 일정 입력칸 ↔ 이력의 역할 열 */
+const SCHEDULE_FIELDS = [
+  { key: 'worshipLeader', role: 'worship_leader' },
+  { key: 'accompanist', role: 'accompanist' },
+  { key: 'prayerPerson', role: 'prayer_person' },
+] as const
+
 interface ConflictEntry {
   newRow: ScheduleRow
   existing: WeeklyHistoryItem
@@ -286,6 +299,7 @@ function ScheduleAddModal({
   const [conflicts, setConflicts] = useState<ConflictEntry[] | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const suggestions = useRoleSuggestions(existingData)
 
   function addRow() {
     const last = rows[rows.length - 1]?.date
@@ -370,12 +384,12 @@ function ScheduleAddModal({
         <div className="flex items-center justify-between px-6 pt-5 pb-3 border-b border-neutral-100 bg-neutral-50/20">
           <div>
             <h2 className="text-sm font-bold text-neutral-900">
-              {isConflictStage ? '일정 충돌 확인' : '일정 추가'}
+              {isConflictStage ? '일정 충돌 확인' : '담당자 일정 추가'}
             </h2>
-            <p className="text-[10px] text-neutral-400 mt-0.5">
+            <p className="text-[11px] text-neutral-500 mt-0.5 break-keep">
               {isConflictStage
                 ? '이미 저장된 일정과 겹칩니다. 각 날짜별로 유지할 일정을 선택하세요.'
-                : '날짜와 담당자를 입력하고 한꺼번에 저장합니다.'}
+                : '토요일마다 송리더·반주자·예배 준비를 적고 한꺼번에 저장합니다.'}
             </p>
           </div>
           <button onClick={onClose} className="text-neutral-400 hover:text-neutral-600 hover:bg-neutral-100 rounded-lg p-1.5 transition-colors cursor-pointer">
@@ -383,39 +397,56 @@ function ScheduleAddModal({
           </button>
         </div>
 
-        <div className="overflow-y-auto flex-1 px-6 py-4">
+        <div className="overflow-y-auto flex-1 px-4 sm:px-6 py-4">
           {!isConflictStage ? (
             <>
-              <div className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 mb-2 px-1">
-                {['날짜', '인도자', '반주자', '기도자', ''].map((h, i) => (
-                  <span key={i} className="text-[10px] font-bold text-neutral-400">{h}</span>
+              {/* 큰 화면은 표, 휴대폰은 토요일마다 카드 (날짜 한 줄 + 담당자 세 칸) */}
+              <div className="hidden sm:grid grid-cols-[1.25fr_1fr_1fr_1fr_1.75rem] gap-2 mb-2 px-1">
+                {['날짜', ...ROLE_FIELDS.map(f => ROLE_META[f].label)].map(h => (
+                  <span key={h} className="text-[11px] font-bold text-neutral-500">{h}</span>
                 ))}
               </div>
               <div className="flex flex-col gap-2">
                 {rows.map((row, i) => (
-                  <div key={i} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
-                    <input
-                      type="date"
-                      value={row.date}
-                      onChange={e => updateRow(i, 'date', e.target.value)}
-                      className="border border-neutral-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold outline-none bg-neutral-50/50 hover:bg-neutral-50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all text-neutral-800"
-                    />
-                    {(['worshipLeader', 'accompanist', 'prayerPerson'] as const).map(field => (
+                  <div key={i} className="flex flex-col gap-2 rounded-xl border border-neutral-200 p-3 sm:grid sm:grid-cols-[1.25fr_1fr_1fr_1fr_1.75rem] sm:items-center sm:rounded-none sm:border-0 sm:p-0">
+                    <div className="flex items-center gap-2 min-w-0">
                       <input
-                        key={field}
-                        type="text"
-                        value={row[field]}
-                        placeholder="—"
-                        onChange={e => updateRow(i, field, e.target.value)}
-                        className="border border-neutral-200 rounded-lg px-2.5 py-1.5 text-xs outline-none bg-neutral-50/50 hover:bg-neutral-50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all text-neutral-700"
+                        type="date"
+                        value={row.date}
+                        onChange={e => updateRow(i, 'date', e.target.value)}
+                        className="flex-1 min-w-0 border border-neutral-200 rounded-lg px-2.5 py-1.5 text-base sm:text-xs font-semibold outline-none bg-neutral-50/50 hover:bg-neutral-50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all text-neutral-800"
                       />
-                    ))}
-                    <button onClick={() => removeRow(i)} className="text-neutral-300 hover:text-danger-500 p-1 rounded hover:bg-neutral-100 shrink-0 cursor-pointer transition-colors">
+                      <button onClick={() => removeRow(i)} title={TIPS.history.rowRemove} className="sm:hidden text-neutral-400 hover:text-danger-500 p-1.5 rounded hover:bg-neutral-100 shrink-0 cursor-pointer transition-colors">
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    {/* 휴대폰은 칸 위에 역할 이름 — 칸이 좁아 안내 글자가 잘린다 (크롬은 추천 목록 단추 자리도 비워 둔다) */}
+                    <div className="grid grid-cols-3 gap-2 sm:contents">
+                      {SCHEDULE_FIELDS.map(({ key, role }) => (
+                        <label key={key} className="flex flex-col gap-1 min-w-0 sm:contents">
+                          <span className="sm:hidden flex items-center gap-1 text-[11px] font-bold text-neutral-500">
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${ROLE_META[role].dotClass}`} />
+                            {ROLE_META[role].label}
+                          </span>
+                          <input
+                            type="text"
+                            list={`schedule-suggest-${role}`}
+                            value={row[key]}
+                            placeholder="이름"
+                            aria-label={ROLE_META[role].label}
+                            onChange={e => updateRow(i, key, e.target.value)}
+                            className="w-full min-w-0 border border-neutral-200 rounded-lg px-2 sm:px-2.5 py-1.5 text-base sm:text-xs outline-none bg-neutral-50/50 hover:bg-neutral-50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all text-neutral-700 placeholder:text-neutral-300"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    <button onClick={() => removeRow(i)} title={TIPS.history.rowRemove} className="hidden sm:block text-neutral-300 hover:text-danger-500 p-1 rounded hover:bg-neutral-100 shrink-0 cursor-pointer transition-colors">
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 ))}
               </div>
+              <RoleSuggestionLists idPrefix="schedule-suggest" suggestions={suggestions} />
               <button
                 onClick={addRow}
                 className="mt-3 text-xs font-semibold text-primary-500 hover:text-primary-600 flex items-center gap-1 cursor-pointer select-none py-1"
@@ -510,7 +541,7 @@ function RolesDisplay({ leader, accompanist, prayer }: { leader: string; accompa
   if (empty) return <p className="text-[10px] text-neutral-300 font-medium">담당자 없음</p>
   return (
     <div className="flex flex-col gap-0.5">
-      {[['인도', leader], ['반주', accompanist], ['기도', prayer]].map(([label, val]) =>
+      {[['송리더', leader], ['반주자', accompanist], ['예배 준비', prayer]].map(([label, val]) =>
         val ? (
           <p key={label} className="text-[10px] text-neutral-600">
             <span className="text-neutral-400 font-bold">{label} </span>{val}
@@ -532,17 +563,20 @@ function WeekCard({
   onDelete: () => void
 }) {
   const hasRoles = item.worship_leader || item.accompanist || item.prayer_person || item.event
+  const songCount = item.sequence_entries.length
 
   return (
     <div className="border border-neutral-200/80 rounded-2xl bg-white overflow-hidden shadow-sm hover:shadow-md transition-all duration-200">
-      <div className="flex items-center justify-between px-5 py-4 bg-neutral-50/30 border-b border-neutral-100">
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="text-xs font-bold text-neutral-800 shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 sm:px-5 py-3.5 bg-neutral-50/30 border-b border-neutral-100">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-sm font-bold text-neutral-800 shrink-0">
             {formatWeekLabel(item.week_end_date)}
           </span>
-          <span className="text-[10px] font-bold text-neutral-400 bg-neutral-100 rounded-full px-2.5 py-0.5 shrink-0 border border-neutral-200/40">{item.sequence_entries.length}곡 구성</span>
+          <span className="text-[11px] font-bold text-neutral-500 bg-neutral-100 rounded-full px-2 py-0.5 shrink-0 border border-neutral-200/40">
+            {songCount ? `${songCount}곡` : '곡 없음'}
+          </span>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0 ml-2">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={onDelete}
             title="이 주차 이력 삭제"
@@ -557,35 +591,37 @@ function WeekCard({
           >
             수정
           </button>
-          <button
-            onClick={onLoad}
-            title={TIPS.history.weekLoad}
-            className="text-[11px] font-bold text-primary-500 hover:text-primary-600 border border-primary-200/50 hover:bg-primary-50/30 rounded-lg px-2.5 py-1 bg-white transition-all cursor-pointer shadow-sm"
-          >
-            불러오기
-          </button>
+          {songCount > 0 && (
+            <button
+              onClick={onLoad}
+              title={TIPS.history.weekLoad}
+              className="text-[11px] font-bold text-primary-500 hover:text-primary-600 border border-primary-200/50 hover:bg-primary-50/30 rounded-lg px-2.5 py-1 bg-white transition-all cursor-pointer shadow-sm"
+            >
+              불러오기
+            </button>
+          )}
         </div>
       </div>
 
       {hasRoles && (
-        <div className="px-5 py-3 bg-primary-50/20 border-b border-neutral-100/50 flex flex-col gap-2 text-xs select-none">
+        <div className="px-4 sm:px-5 py-3 bg-primary-50/20 border-b border-neutral-100/50 flex flex-col gap-2 text-xs select-none">
           {item.event && (
             <div className="flex items-center gap-1.5">
-              <span className="text-[9px] font-bold text-amber-500 uppercase shrink-0">이벤트</span>
-              <span className="text-xs font-bold text-amber-700 truncate">{item.event}</span>
+              <span className="text-[11px] font-bold text-amber-500 shrink-0">이벤트</span>
+              <span className="text-sm font-bold text-amber-700 truncate">{item.event}</span>
             </div>
           )}
           <div className="grid grid-cols-3 gap-4">
-            {[
-              { label: '인도자', val: item.worship_leader, bold: true },
-              { label: '반주자', val: item.accompanist,   bold: false },
-              { label: '기도자', val: item.prayer_person,  bold: false },
-            ].map(({ label, val, bold }) => val ? (
-              <div key={label} className="min-w-0">
-                <p className="text-[9px] text-neutral-400 font-bold uppercase">{label}</p>
-                <p className={`text-xs ${bold ? 'font-bold text-primary-700' : 'font-semibold text-neutral-700'} truncate mt-0.5`}>{val}</p>
+            {ROLE_FIELDS.map((f, i) => (
+              <div key={f} className="min-w-0">
+                <p className="text-[11px] text-neutral-400 font-bold">{ROLE_META[f].label}</p>
+                <p className={`text-sm truncate mt-0.5 ${
+                  !item[f] ? 'font-semibold text-neutral-300'
+                    : i === 0 ? 'font-bold text-primary-700' : 'font-semibold text-neutral-700'}`}>
+                  {item[f] || '미정'}
+                </p>
               </div>
-            ) : null)}
+            ))}
           </div>
         </div>
       )}
@@ -605,6 +641,61 @@ function WeekCard({
   )
 }
 
+// ── '추가' 메뉴 ──────────────────────────────────────────────────────────────
+
+function AddMenu({ onAddSchedule, onAddEntry }: { onAddSchedule: () => void; onAddEntry: () => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    function handleOutside(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [open])
+
+  const items = [
+    { icon: Users, title: '담당자 일정', desc: '여러 주의 송리더·반주자·예배 준비를 한 번에', onClick: onAddSchedule },
+    { icon: ListMusic, title: '셋리스트 기록', desc: '부른 곡과 진행 순서를 저장', onClick: onAddEntry },
+  ]
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        onClick={() => setOpen(o => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title={TIPS.history.add}
+        className="shrink-0 text-xs font-bold bg-primary-600 text-white hover:bg-primary-700 rounded-xl pl-3 pr-2.5 py-2 cursor-pointer shadow-sm transition-colors flex items-center gap-1"
+      >
+        <Plus className="w-3.5 h-3.5" />
+        <span>추가</span>
+        <ChevronDown className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-full mt-1.5 w-64 bg-white border border-neutral-200 rounded-2xl shadow-xl z-30 p-1.5">
+          {items.map(({ icon: Icon, title, desc, onClick }) => (
+            <button
+              key={title}
+              role="menuitem"
+              onClick={() => { setOpen(false); onClick() }}
+              className="w-full text-left flex items-start gap-3 px-3 py-2.5 rounded-xl hover:bg-neutral-50 transition-colors cursor-pointer"
+            >
+              <Icon className="w-4 h-4 text-primary-500 mt-0.5 shrink-0" />
+              <span className="min-w-0">
+                <span className="block text-sm font-bold text-neutral-800">{title}</span>
+                <span className="block text-[11px] text-neutral-500 mt-0.5">{desc}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ── 페이지 ───────────────────────────────────────────────────────────────────
 
 type ViewMode = 'calendar' | 'list'
@@ -614,7 +705,8 @@ export function HistoryPage() {
   const { loadSongs } = useProjectStore()
   const { mode: authMode } = useAuthStore()
   const queryClient = useQueryClient()
-  const [showAdd, setShowAdd] = useState(false)
+  /** 셋리스트 새로 적기 — 값은 처음 날짜 (null이면 닫힘, ''이면 다가오는 토요일) */
+  const [addEntryDate, setAddEntryDate] = useState<string | null>(null)
   const [showAddSchedule, setShowAddSchedule] = useState(false)
   const [editingItem, setEditingItem] = useState<WeeklyHistoryItem | null>(null)
   const [viewMode, setViewMode] = useState<ViewMode>('calendar')
@@ -678,29 +770,13 @@ export function HistoryPage() {
   return (
     <div className="flex flex-col h-full bg-white select-none">
       {/* 상단 헤더 */}
-      <div className="px-6 py-3 border-b border-neutral-200 flex items-center gap-3 shrink-0 justify-between bg-neutral-50/20">
-        <div>
-          <h1 className="text-sm font-bold text-neutral-800">예배 주간 이력</h1>
-          <p className="text-[10px] text-neutral-400 mt-0.5">지난 예배에서 불렀던 곡 목록과 담당 예배 팀원 구성 이력을 조회합니다.</p>
+      <div className="px-4 sm:px-6 py-3 border-b border-neutral-200 flex items-center gap-3 shrink-0 justify-between bg-white">
+        <div className="min-w-0">
+          <h1 className="text-base font-bold text-neutral-900">예배 캘린더</h1>
+          <p className="hidden sm:block text-[11px] text-neutral-500 mt-0.5">토요일 예배의 담당자와 셋리스트를 한 달씩 봅니다.</p>
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => setShowAddSchedule(true)}
-            className="shrink-0 text-xs font-bold border border-neutral-200 text-neutral-700 bg-white hover:bg-neutral-50 rounded-xl px-4 py-2 cursor-pointer transition-all flex items-center gap-1.5"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">일정 추가</span>
-          </button>
-          <button
-            onClick={() => setShowAdd(true)}
-            title={TIPS.history.add}
-            className="shrink-0 text-xs font-bold bg-primary-600 text-white hover:bg-primary-700 rounded-xl px-4 py-2 cursor-pointer shadow-sm shadow-primary-600/5 hover:shadow-md hover:shadow-primary-600/10 transition-all flex items-center gap-1.5"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">이력 추가</span>
-          </button>
-
           {viewMode === 'list' && (
             <button
               onClick={() => setSortOrder(o => o === 'desc' ? 'asc' : 'desc')}
@@ -722,10 +798,12 @@ export function HistoryPage() {
                   ${viewMode === v ? 'bg-neutral-900 text-white' : 'bg-transparent text-neutral-500 hover:text-neutral-800'}`}
               >
                 {v === 'calendar' ? <CalendarIcon className="w-3 h-3" /> : <List className="w-3 h-3" />}
-                <span className="hidden sm:inline">{v === 'calendar' ? '달력' : '목록'}</span>
+                <span>{v === 'calendar' ? '월별' : '목록'}</span>
               </button>
             ))}
           </div>
+
+          <AddMenu onAddSchedule={() => setShowAddSchedule(true)} onAddEntry={() => setAddEntryDate('')} />
         </div>
       </div>
 
@@ -747,6 +825,7 @@ export function HistoryPage() {
           history={data}
           onLoad={handleLoad}
           onEditEntries={setEditingItem}
+          onAddEntries={setAddEntryDate}
         />
       )}
 
@@ -789,9 +868,10 @@ export function HistoryPage() {
         />
       )}
 
-      {showAdd && (
+      {addEntryDate !== null && (
         <HistoryEntryModal
-          onClose={() => setShowAdd(false)}
+          initialDate={addEntryDate || undefined}
+          onClose={() => setAddEntryDate(null)}
           onSaved={handleSaved}
         />
       )}

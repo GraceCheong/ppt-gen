@@ -1,0 +1,136 @@
+/**
+ * 캘린더의 한 달 담당표 — 그달 토요일마다 송리더·반주자·예배 준비, 이벤트, 셋리스트 곡 수.
+ * 화면(MonthRoster)과 공유 이미지(staffCard)가 같은 데이터를 쓴다.
+ * 날짜는 로컬 날짜 문자열(YYYY-MM-DD)로만 다룬다 — toISOString은 UTC라 한국 시간에서 하루가 밀린다.
+ */
+import type { WeeklyHistoryItem } from '../api/history'
+
+/** 담당 역할 — 이력의 열 이름. 이 순서로 화면·이미지에 놓는다 */
+export const ROLE_FIELDS = ['worship_leader', 'accompanist', 'prayer_person'] as const
+export type RoleField = (typeof ROLE_FIELDS)[number]
+
+/** 역할 이름과 색 — 표의 점, 공유 이미지의 점이 같은 색 */
+export const ROLE_META: Record<RoleField, { label: string; color: string; dotClass: string }> = {
+  worship_leader: { label: '송리더', color: '#4785b9', dotClass: 'bg-primary-500' },
+  accompanist: { label: '반주자', color: '#8b7cf6', dotClass: 'bg-[#8b7cf6]' },
+  prayer_person: { label: '예배 준비', color: '#10b981', dotClass: 'bg-success-500' },
+}
+
+const ORDINALS = ['첫째 주', '둘째 주', '셋째 주', '넷째 주', '다섯째 주']
+
+export interface RosterWeek {
+  /** 토요일 YYYY-MM-DD */
+  date: string
+  /** 1–12 */
+  month: number
+  day: number
+  /** 그달 몇째 토요일인지 — '첫째 주' */
+  ordinal: string
+  item: WeeklyHistoryItem | null
+  roles: Record<RoleField, string>
+  event: string
+  songCount: number
+  isPast: boolean
+  /** 오늘이거나 오늘 뒤 가장 가까운 토요일 — 이번 주 예배 */
+  isThisWeek: boolean
+  /** 오늘부터 며칠 남았는지 (오늘 0, 지난 예배는 음수) */
+  daysLeft: number
+}
+
+export function toDateStr(date: Date): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+/** 오늘이 토요일이면 오늘, 아니면 다음 토요일 */
+export function upcomingSaturday(today: Date = new Date()): string {
+  const d = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7))
+  return toDateStr(d)
+}
+
+/** 처음 보여 줄 달 — 다가오는 예배가 있는 달 (그달 토요일이 다 지났으면 다음 달) */
+export function defaultMonth(today: Date = new Date()): Date {
+  const [y, m] = upcomingSaturday(today).split('-').map(Number)
+  return new Date(y, m - 1, 1)
+}
+
+/** 그달의 토요일 — month는 0–11 */
+export function saturdaysOf(year: number, month: number): string[] {
+  const result: string[] = []
+  const d = new Date(year, month, 1)
+  d.setDate(1 + ((6 - d.getDay() + 7) % 7))
+  while (d.getMonth() === month) {
+    result.push(toDateStr(d))
+    d.setDate(d.getDate() + 7)
+  }
+  return result
+}
+
+function daysBetween(from: string, to: string): number {
+  const [y1, m1, d1] = from.split('-').map(Number)
+  const [y2, m2, d2] = to.split('-').map(Number)
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86_400_000)
+}
+
+/** 그달 토요일마다 한 줄 — 기록이 없는 토요일도 빈 줄로 넣는다. month는 0–11 */
+export function buildRoster(
+  byDate: Map<string, WeeklyHistoryItem>,
+  year: number,
+  month: number,
+  today: Date = new Date(),
+): RosterWeek[] {
+  const todayStr = toDateStr(today)
+  const thisWeek = upcomingSaturday(today)
+  return saturdaysOf(year, month).map((date, i) => {
+    const item = byDate.get(date) ?? null
+    return {
+      date,
+      month: month + 1,
+      day: Number(date.slice(8)),
+      ordinal: ORDINALS[i] ?? `${i + 1}째 주`,
+      item,
+      roles: {
+        worship_leader: (item?.worship_leader ?? '').trim(),
+        accompanist: (item?.accompanist ?? '').trim(),
+        prayer_person: (item?.prayer_person ?? '').trim(),
+      },
+      event: (item?.event ?? '').trim(),
+      songCount: item?.sequence_entries.length ?? 0,
+      isPast: date < todayStr,
+      isThisWeek: date === thisWeek,
+      daysLeft: daysBetween(todayStr, date),
+    }
+  })
+}
+
+/** 처음 고를 토요일 — 지나지 않은 첫 토요일 (이번 달이면 이번 주), 다 지난 달이면 마지막 토요일 */
+export function defaultWeek(weeks: RosterWeek[]): RosterWeek | null {
+  return weeks.find(w => !w.isPast) ?? weeks[weeks.length - 1] ?? null
+}
+
+/** 담당자가 한 명이라도 비어 있는 주 수 */
+export function weeksMissingRoles(weeks: RosterWeek[]): number {
+  return weeks.filter(w => ROLE_FIELDS.some(f => !w.roles[f])).length
+}
+
+/** 입력칸에 추천할 이름 — 이 역할에 많이 쓴 이름 먼저, 그다음 다른 역할에 적힌 이름 */
+export function roleSuggestions(history: WeeklyHistoryItem[], field: RoleField): string[] {
+  const own = new Map<string, number>()
+  const other = new Map<string, number>()
+  for (const item of history) {
+    for (const f of ROLE_FIELDS) {
+      const name = (item[f] ?? '').trim()
+      if (!name) continue
+      const counts = f === field ? own : other
+      counts.set(name, (counts.get(name) ?? 0) + 1)
+    }
+  }
+  const byCount = (m: Map<string, number>) =>
+    [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko')).map(([name]) => name)
+  const first = byCount(own)
+  const seen = new Set(first)
+  return [...first, ...byCount(other).filter(name => !seen.has(name))]
+}

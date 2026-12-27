@@ -1,0 +1,292 @@
+/**
+ * 한 달 예배 담당표 이미지 — 캘린더의 '담당표 공유'가 그려서 공유하거나 저장한다.
+ * 토요일마다 한 줄, 송리더·반주자·예배 준비를 큰 글씨로. 캔버스 2D만 쓰고 서버에 묻지 않는다.
+ * 글꼴은 화면(body)과 같은 기기 시스템 글꼴이라 기기마다 글자 모양만 조금 다르다.
+ */
+import { ROLE_FIELDS, ROLE_META, type RoleField, type RosterWeek } from './monthRoster'
+
+export interface StaffCardWeek {
+  /** 1–12 */
+  month: number
+  day: number
+  /** '첫째 주' */
+  ordinal: string
+  roles: Record<RoleField, string>
+  event: string
+}
+
+export interface StaffCardInput {
+  year: number
+  /** 1–12 */
+  month: number
+  /** 교회 이름 — 비어 있으면 줄을 비운다 */
+  church: string
+  weeks: StaffCardWeek[]
+}
+
+export const CARD_FONT =
+  'system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", sans-serif'
+
+const WIDTH = 1080
+const TABLE_X = 48
+const TABLE_W = WIDTH - TABLE_X * 2
+const DATE_W = 216
+const ROLE_W = (TABLE_W - DATE_W) / 3
+/** 제목 영역 — 표가 이 높이에서 시작한다 */
+const HEADER_H = 336
+const HEAD_ROW_H = 92
+/** 이름이 한 줄인 토요일 줄의 높이 */
+const ROW_H = 140
+/** 한 칸에 여러 명이면 한 줄에 한 명 — 늘어나는 줄 간격 */
+const NAME_LINE_H = 52
+const EVENT_H = 62
+const TABLE_PAD_BOTTOM = 12
+const FOOTER_H = 116
+
+const COLOR = {
+  ink: '#18181b', // neutral-900
+  sub: '#71717a', // neutral-500
+  faint: '#a1a1aa', // neutral-400
+  line: '#e9eef3',
+  brand: '#396da1', // primary-600
+  bgTop: '#e5eff6', // primary-100
+  bgBottom: '#f3f8fc', // primary-50
+  headBand: '#f6f9fc',
+  eventBg: '#fffbeb',
+  eventLine: '#fde68a',
+  eventText: '#b45309',
+}
+
+type Ctx = CanvasRenderingContext2D
+
+/** 한 칸에 여러 명 — 쉼표·빗금·가운뎃점 등으로 나눈다 (띄어쓰기는 '김하늘 집사'처럼 한 사람일 수 있어 나누지 않는다) */
+export function splitNames(value: string): string[] {
+  return value.split(/\s*[,，、/·&+]\s*/).map(s => s.trim()).filter(Boolean)
+}
+
+function nameLines(week: StaffCardWeek): number {
+  return Math.max(1, ...ROLE_FIELDS.map(f => splitNames(week.roles[f]).length))
+}
+
+function namesHeight(week: StaffCardWeek): number {
+  return ROW_H + (nameLines(week) - 1) * NAME_LINE_H
+}
+
+function rowHeight(week: StaffCardWeek): number {
+  return namesHeight(week) + (week.event ? EVENT_H : 0)
+}
+
+export function staffCardSize(input: StaffCardInput): { width: number; height: number } {
+  const rows = input.weeks.reduce((sum, w) => sum + rowHeight(w), 0)
+  return { width: WIDTH, height: HEADER_H + HEAD_ROW_H + rows + TABLE_PAD_BOTTOM + FOOTER_H }
+}
+
+export function staffCardInput(weeks: RosterWeek[], year: number, month: number, church: string): StaffCardInput {
+  return {
+    year,
+    month,
+    church: church.trim(),
+    weeks: weeks.map(w => ({ month: w.month, day: w.day, ordinal: w.ordinal, roles: w.roles, event: w.event })),
+  }
+}
+
+function setFont(ctx: Ctx, weight: number, size: number, family: string) {
+  ctx.font = `${weight} ${size}px ${family}`
+}
+
+/** 너비에 맞을 때까지 글자를 줄이고, 가장 작게 해도 넘치면 말줄임 — 고른 크기로 ctx.font를 맞춰 둔다 */
+function fitText(ctx: Ctx, text: string, maxWidth: number, weight: number, size: number, minSize: number, family: string): string {
+  let s = size
+  setFont(ctx, weight, s, family)
+  while (ctx.measureText(text).width > maxWidth && s > minSize) {
+    s -= 2
+    setFont(ctx, weight, s, family)
+  }
+  if (ctx.measureText(text).width <= maxWidth) return text
+  let cut = text
+  while (cut.length > 1 && ctx.measureText(`${cut}…`).width > maxWidth) cut = cut.slice(0, -1)
+  return `${cut}…`
+}
+
+/** 둥근 사각형 경로 — ctx.roundRect가 없는 예전 iOS도 그리게 arcTo로 */
+function roundRectPath(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath()
+  ctx.moveTo(x + r, y)
+  ctx.arcTo(x + w, y, x + w, y + h, r)
+  ctx.arcTo(x + w, y + h, x, y + h, r)
+  ctx.arcTo(x, y + h, x, y, r)
+  ctx.arcTo(x, y, x + w, y, r)
+  ctx.closePath()
+}
+
+function roleCenter(index: number): number {
+  return TABLE_X + DATE_W + ROLE_W * index + ROLE_W / 2
+}
+
+export function drawStaffCard(ctx: Ctx, input: StaffCardInput, family: string = CARD_FONT): void {
+  const { width, height } = staffCardSize(input)
+
+  // 배경 — 옅은 하늘색, 오른쪽 위에 첫 화면과 같은 연보라 번짐
+  const bg = ctx.createLinearGradient(0, 0, 0, height)
+  bg.addColorStop(0, COLOR.bgTop)
+  bg.addColorStop(1, COLOR.bgBottom)
+  ctx.fillStyle = bg
+  ctx.fillRect(0, 0, width, height)
+  const glow = ctx.createRadialGradient(width - 140, 40, 0, width - 140, 40, 460)
+  glow.addColorStop(0, 'rgba(214, 205, 251, 0.85)')
+  glow.addColorStop(1, 'rgba(214, 205, 251, 0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(0, 0, width, HEADER_H)
+
+  // 제목
+  const textLeft = TABLE_X + 24
+  const textMax = TABLE_W - 48
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  if (input.church) {
+    ctx.fillStyle = COLOR.brand
+    ctx.fillText(fitText(ctx, input.church, textMax, 700, 34, 24, family), textLeft, 122)
+  }
+  ctx.fillStyle = COLOR.ink
+  ctx.fillText(fitText(ctx, `${input.month}월 예배 담당`, textMax, 800, 84, 56, family), textLeft, 216)
+  ctx.fillStyle = COLOR.sub
+  ctx.fillText(
+    fitText(ctx, `${input.year}년 ${input.month}월 · 토요일 예배 ${input.weeks.length}번`, textMax, 500, 32, 24, family),
+    textLeft, 276,
+  )
+
+  // 표 — 그림자 진 흰 카드
+  const tableTop = HEADER_H
+  const tableH = height - HEADER_H - FOOTER_H
+  ctx.save()
+  ctx.shadowColor = 'rgba(48, 88, 132, 0.16)'
+  ctx.shadowBlur = 44
+  ctx.shadowOffsetY = 14
+  ctx.fillStyle = '#ffffff'
+  roundRectPath(ctx, TABLE_X, tableTop, TABLE_W, tableH, 40)
+  ctx.fill()
+  ctx.restore()
+
+  // 열 이름 — 역할마다 화면과 같은 색 점
+  ctx.save()
+  roundRectPath(ctx, TABLE_X, tableTop, TABLE_W, tableH, 40)
+  ctx.clip()
+  ctx.fillStyle = COLOR.headBand
+  ctx.fillRect(TABLE_X, tableTop, TABLE_W, HEAD_ROW_H)
+  ctx.restore()
+  const headMid = tableTop + HEAD_ROW_H / 2
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'left'
+  setFont(ctx, 700, 28, family)
+  ctx.fillStyle = COLOR.sub
+  ctx.fillText('날짜', TABLE_X + 40, headMid)
+  ROLE_FIELDS.forEach((field, i) => {
+    const label = ROLE_META[field].label
+    const dot = 9
+    const gap = 12
+    const start = roleCenter(i) - (dot * 2 + gap + ctx.measureText(label).width) / 2
+    ctx.fillStyle = ROLE_META[field].color
+    ctx.beginPath()
+    ctx.arc(start + dot, headMid, dot, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = COLOR.sub
+    ctx.fillText(label, start + dot * 2 + gap, headMid)
+  })
+  ctx.fillStyle = COLOR.line
+  ctx.fillRect(TABLE_X, tableTop + HEAD_ROW_H - 2, TABLE_W, 2)
+
+  // 토요일마다 한 줄
+  let rowTop = tableTop + HEAD_ROW_H
+  input.weeks.forEach((week, wi) => {
+    const namesH = namesHeight(week)
+
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillStyle = COLOR.ink
+    setFont(ctx, 800, 50, family)
+    ctx.fillText(`${week.month}/${week.day}`, TABLE_X + 40, rowTop + 72)
+    ctx.fillStyle = COLOR.faint
+    setFont(ctx, 600, 26, family)
+    ctx.fillText(week.ordinal, TABLE_X + 40, rowTop + 110)
+
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ROLE_FIELDS.forEach((field, i) => {
+      const cx = roleCenter(i)
+      const names = splitNames(week.roles[field])
+      if (!names.length) {
+        ctx.fillStyle = COLOR.faint
+        setFont(ctx, 600, 34, family)
+        ctx.fillText('미정', cx, rowTop + namesH / 2)
+        return
+      }
+      const firstY = rowTop + namesH / 2 - ((names.length - 1) * NAME_LINE_H) / 2
+      ctx.fillStyle = COLOR.ink
+      names.forEach((name, li) => {
+        ctx.fillText(fitText(ctx, name, ROLE_W - 28, 700, 42, 28, family), cx, firstY + li * NAME_LINE_H)
+      })
+    })
+
+    if (week.event) {
+      const x = TABLE_X + DATE_W + 12
+      const w = TABLE_X + TABLE_W - 36 - x
+      const y = rowTop + namesH - 10
+      ctx.fillStyle = COLOR.eventBg
+      roundRectPath(ctx, x, y, w, 50, 25)
+      ctx.fill()
+      ctx.strokeStyle = COLOR.eventLine
+      ctx.lineWidth = 2
+      ctx.stroke()
+      ctx.fillStyle = COLOR.eventText
+      ctx.textAlign = 'left'
+      ctx.fillText(fitText(ctx, `★ ${week.event}`, w - 48, 700, 27, 22, family), x + 24, y + 26)
+    }
+
+    const h = rowHeight(week)
+    if (wi < input.weeks.length - 1) {
+      ctx.fillStyle = COLOR.line
+      ctx.fillRect(TABLE_X + 32, rowTop + h - 1, TABLE_W - 64, 2)
+    }
+    rowTop += h
+  })
+
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'alphabetic'
+  ctx.fillStyle = COLOR.faint
+  setFont(ctx, 700, 26, family)
+  ctx.fillText('PO,RR · sccatempo.app', width / 2, height - 48)
+}
+
+/** 캔버스 — 브라우저의 HTMLCanvasElement, 확인용으로는 node 캔버스 */
+export interface CanvasLike {
+  width: number
+  height: number
+  getContext(contextId: '2d'): CanvasRenderingContext2D | null
+}
+
+export function renderStaffCard<T extends CanvasLike>(
+  input: StaffCardInput,
+  createCanvas: (width: number, height: number) => T,
+  family: string = CARD_FONT,
+): T {
+  const { width, height } = staffCardSize(input)
+  const canvas = createCanvas(width, height)
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('이 브라우저에서는 이미지를 그릴 수 없어요')
+  drawStaffCard(ctx, input, family)
+  return canvas
+}
+
+/** 브라우저에서 PNG로 */
+export async function staffCardBlob(input: StaffCardInput): Promise<Blob> {
+  await document.fonts?.ready
+  const canvas = renderStaffCard(input, (width, height) => {
+    const c = document.createElement('canvas')
+    c.width = width
+    c.height = height
+    return c
+  })
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('이미지를 만들지 못했어요'))), 'image/png')
+  })
+}

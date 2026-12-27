@@ -73,9 +73,14 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 - PPT 생성 / 송리스트 카드 생성 버튼
 - 템플릿 올리기·관리(삭제·기본값)는 로그인 사용자만 — 손님에게는 안내 문구, 손님이 고른 템플릿은 브라우저에만 남는다 (서버의 손님 기본값은 모든 손님이 같이 쓰므로 바꾸지 않음)
 
-**이력 페이지 (`/history`)**
-- 달력 뷰: 월별 달력 + 선택된 토요일 상세 패널 (인도자·반주자·기도자·셋리스트)
-- 목록 뷰: `N주차, YY.MM.DD` 형식, 인도자 굵게
+**캘린더 페이지 (`/history`)**
+- 월별 보기 = 한 달 담당표 (`MonthRoster`, 데이터는 `lib/monthRoster.ts`): 그달 토요일마다 한 줄 — 송리더·반주자·예배 준비(`worship_leader`·`accompanist`·`prayer_person`), 이벤트, 셋리스트 곡 수. 빈 역할은 '미정', 위에 담당자가 빈 주 수
+- 처음에는 다가오는 예배가 있는 달(그달 토요일이 다 지났으면 다음 달)과 이번 주를 연다. 이번 주 줄은 왼쪽 파란 선 + '이번 주' 표시
+- 줄을 누르면 상세 패널(데스크톱 오른쪽, 휴대폰은 담당표 아래): 담당자·셋리스트·불러오기·D-N. 기록이 없는 토요일은 그 날짜로 바로 셋리스트 기록
+- '담당표 공유': 그달 담당표를 PNG로 그려(`lib/staffCard.ts`, 캔버스 2D, 너비 1080px) 휴대폰 공유 창(Web Share — 카카오톡 등)으로 보내거나 저장 (`StaffCardDialog`). 서버 요청 없음
+- 역할 이름은 송리더 · 반주자 · 예배 준비로 통일 (`ROLE_META` — 표·이미지의 점 색도 같음). 담당자 입력칸은 전에 쓴 이름을 추천(datalist, `useRoleSuggestions`), 휴대폰에서 글자 16px (아이폰 확대 방지)
+- 머리글 '추가' 메뉴: 담당자 일정(여러 주를 한 번에) / 셋리스트 기록
+- 목록 뷰: `N주차, YY.MM.DD` 형식, 송리더 굵게, 빈 역할은 '미정'
 - 주간 이력 등록(POST) / 곡 수정(PUT) / 담당자 수정(PUT) / 삭제(DELETE) — 모두 로그인 필요, 내 교회 이력만
 - 이력 저장·수정 시 자동으로 `lyrics_catalog`에 upsert
 
@@ -230,7 +235,7 @@ components/
   ads/             AdSenseBanner (광고 단위 — 경로가 바뀌면 다시 요청)
   deck/            DeckPanel, TemplateSelect, TemplatePreview, Checklist, JobProgressDialog
   editor/          LyricsEditor, SequenceInput
-  history/         CalendarView (달력 + 토요일 상세패널 + RolesEditModal)
+  history/         CalendarView (한 달 담당표 + 토요일 상세패널 + RolesEditModal), MonthRoster, StaffCardDialog (담당표 이미지 공유)
   layout/          RootLayout, Header, BottomNav, PublicLayout (공개 페이지 머리글·바닥글), LandingBackdrop (첫 화면 배경 효과)
   lyrics/          LyricsSearchDialog
   setlist/         SetlistPanel, SongCard (▲▼ + drag handle)
@@ -239,10 +244,13 @@ components/
 hooks/
   useDebouncedValue.ts
   useChurchChoice.ts  가입 화면 교회 고르기 (목록 / 직접 입력)
+  useRoleSuggestions.ts  담당자 입력칸 추천 이름 (역할마다 많이 쓴 순)
 
 lib/
   youtube.ts       YouTube URL 파서(서버와 같은 규칙), 썸네일·임베드 URL
   graphLayout.ts   곡 관계도 고정 레이아웃 (선 교차 없애기) — graphLayout.worker.ts에서 실행
+  monthRoster.ts   캘린더 한 달 담당표 (토요일 목록, 이번 주, 역할 이름·색, 추천 이름)
+  staffCard.ts     담당표 공유 이미지 (캔버스 2D로 그림 — 브라우저 밖에서도 같은 그림)
 
 constants/
   site.ts          앱 주소, 루트 도메인 → 앱 주소 보내기, AdSense 게시자 ID, 개인정보 보호책임자 이메일
@@ -251,7 +259,7 @@ pages/
   HomePage.tsx     첫 화면 / (서비스 소개 — 로그인했으면 /app으로)
   PrivacyPage.tsx  개인정보처리방침 /privacy
   AppPage.tsx      3-panel 작업 화면
-  HistoryPage.tsx  이력 (달력/목록 뷰, HistoryEntryModal, WeekCard)
+  HistoryPage.tsx  캘린더 (월별 담당표/목록 뷰, '추가' 메뉴, HistoryEntryModal, ScheduleAddModal, WeekCard)
   GraphPage.tsx    곡 관계도
   DrivePage.tsx    악보
   AdminPage.tsx    관리자 (사용자·비밀번호)
@@ -287,6 +295,7 @@ types/
 | 매달 태그 에이전트 | 서버의 systemd 타이머 + Claude Code CLI. 에이전트는 작업 폴더의 악보 그림만 읽고(`--restricted --tools Read`), 저장은 스크립트가 한다 | DB가 서버에 있고, 사용자 컴퓨터가 꺼져 있어도 돌아야 함. 사람 없이 돌기 때문에, 가사 속 글에 속아도 할 수 있는 일이 엉뚱한 태그뿐이게 |
 | 싫어요 게시판 | 교회 범위(`auth.church`), 영상당 1건·1인 1표, oEmbed는 서버가 만든 URL만 요청 | 교회 간 데이터 분리, 중복·어뷰징 방지, SSRF 방지 |
 | PPT 템플릿 오픈 | `build_integrated_pptx()`가 `template_path`를 임시 디렉터리에 복사한 뒤 복사본만 `Presentation()`으로 연다 | 서버 저장 템플릿(공유/Google Drive 동기화 대상)을 job 워커가 직접 읽는 경로가 있어, 원본 잠금·동시 수정 문제 방지 |
+| 담당표 공유 이미지 | 브라우저 캔버스 2D로 그리고(서버 요청 없음) Web Share API로 공유, 못 하면 PNG 저장. 대화상자를 열 때 미리 그려 둔다 | 화면에 이미 있는 데이터라 서버를 거칠 필요가 없고 웹만 배포하면 된다. 사파리는 누른 직후에만 공유 창을 열어 주므로 누른 뒤에 그리면 공유가 막힌다 |
 | 송리스트 카드 렌더링 | `songlist_renderer`(Pillow)가 1순위, 실패·미지원 템플릿이면 COM → LibreOffice | LibreOffice는 Canva가 넣은 내장 글꼴(EOT)과 네온/글로우를 그리지 못함. 네온 수치는 Canva PNG와 픽셀 비교로 맞춤 |
 | 곡 마스터 | 곡 하위 데이터는 `songs(song_key)`를 외래키로 참조, 곡 등록은 `ensure_song()` (ON CONFLICT DO NOTHING) | 악보·레파토리·태그가 같은 곡 키를 공유. 태그 편집이 악보·레파토리 곡 이름을 바꾸지 않음 |
 | 곡 합치기 | `song_aliases`에 옛 이름 → 합친 곡을 저장(외래키 없음), 쓰기·조회가 별칭을 따라간다 | 악보 이름은 서버 시작·Drive 동기화 때마다 다시 연결되므로, 합친 결과가 유지되려면 결정을 따로 저장해야 함. 외래키가 없어야 곡이 지워지거나 다시 만들어져도 결정이 남음 |
