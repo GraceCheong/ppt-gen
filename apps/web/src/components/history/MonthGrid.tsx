@@ -1,0 +1,133 @@
+import { Music2, Star } from 'lucide-react'
+import {
+  ROLE_FIELDS, ROLE_META, addDays, calendarDays, toDateStr, upcomingSaturday, type RosterWeek,
+} from '../../lib/monthRoster'
+
+const DOW = ['일', '월', '화', '수', '목', '금', '토']
+
+/** 토요일 칸을 넓게 — 담당자 세 명이 들어간다 */
+const COLS = 'grid grid-cols-[repeat(6,minmax(0,1fr))_minmax(0,2.5fr)] lg:grid-cols-[repeat(6,minmax(0,1fr))_minmax(0,1.7fr)]'
+
+/** 칸 사이 선 — 마지막 열과 마지막 줄은 바깥 테두리와 겹치지 않게 뺀다 */
+const CELL = 'border-b border-r border-neutral-100 [&:nth-child(7n)]:border-r-0 [&:nth-last-child(-n+7)]:border-b-0'
+
+type Tone = 'out' | 'past' | 'normal'
+
+function DayNumber({ day, dow, isToday, tone }: { day: number; dow: number; isToday: boolean; tone: Tone }) {
+  const color = isToday ? 'bg-primary-600 text-white'
+    : dow === 0 ? { out: 'text-danger-500/30', past: 'text-danger-500/50', normal: 'text-danger-500' }[tone]
+    : dow === 6 ? { out: 'text-primary-600/30', past: 'text-primary-600/50', normal: 'text-primary-600' }[tone]
+    : { out: 'text-neutral-300', past: 'text-neutral-400', normal: 'text-neutral-700' }[tone]
+  return (
+    <span className={`inline-flex w-6 h-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${color}`}>
+      {day}
+    </span>
+  )
+}
+
+/** 월별 달력 — 토요일 칸에 송리더·반주자·예배 준비, 누르면 그 주를 고른다. month는 0–11 */
+export function MonthGrid({
+  year, month, weeks, selectedDate, onSelect,
+}: {
+  year: number
+  month: number
+  weeks: RosterWeek[]
+  selectedDate: string | null
+  onSelect: (date: string) => void
+}) {
+  const now = new Date()
+  const today = toDateStr(now)
+  const thisSaturday = upcomingSaturday(now)
+  const thisSunday = addDays(thisSaturday, -6)
+  const bySaturday = new Map(weeks.map(w => [w.date, w]))
+
+  return (
+    <div className="rounded-2xl border border-neutral-200 bg-white overflow-hidden shadow-sm flex flex-col md:flex-1">
+      <div className={`${COLS} bg-neutral-50 border-b border-neutral-200`}>
+        {DOW.map((d, i) => (
+          <span key={d} className={`py-2 text-center text-[11px] md:text-xs font-bold
+            ${i === 0 ? 'text-danger-500' : i === 6 ? 'text-primary-600' : 'text-neutral-400'}`}>
+            {d}
+          </span>
+        ))}
+      </div>
+
+      <div className={`${COLS} auto-rows-[minmax(3.5rem,auto)] md:flex-1 md:auto-rows-[minmax(5.5rem,1fr)]`}>
+        {calendarDays(year, month).map(c => {
+          const inThisWeek = c.date >= thisSunday && c.date <= thisSaturday
+          const week = c.inMonth ? bySaturday.get(c.date) : undefined
+          if (week) {
+            return (
+              <SaturdayCell key={c.date} week={week} isToday={c.date === today}
+                selected={week.date === selectedDate} onSelect={() => onSelect(week.date)} />
+            )
+          }
+          const tone: Tone = !c.inMonth ? 'out' : c.date < today ? 'past' : 'normal'
+          return (
+            <div key={c.date} className={`${CELL} p-1 md:p-2 ${inThisWeek ? 'bg-primary-50/70' : ''}`}>
+              <DayNumber day={c.day} dow={c.dow} isToday={c.date === today} tone={tone} />
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function SaturdayCell({
+  week, isToday, selected, onSelect,
+}: {
+  week: RosterWeek
+  isToday: boolean
+  selected: boolean
+  onSelect: () => void
+}) {
+  const label = `${week.month}월 ${week.day}일 토요일, `
+    + ROLE_FIELDS.map(f => `${ROLE_META[f].label} ${week.roles[f] || '미정'}`).join(', ')
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={selected}
+      aria-label={label}
+      className={`${CELL} min-w-0 p-1.5 md:p-2 flex flex-col gap-1 text-left transition-colors cursor-pointer
+        ${selected ? 'bg-primary-50 ring-2 ring-inset ring-primary-500'
+          : week.isThisWeek ? 'bg-primary-50/70 hover:bg-primary-50' : 'hover:bg-neutral-50'}`}
+    >
+      <span className="flex items-center gap-1 min-w-0">
+        <DayNumber day={week.day} dow={6} isToday={isToday} tone={week.isPast ? 'past' : 'normal'} />
+        {week.isThisWeek && !isToday && (
+          <span className="shrink-0 rounded-full bg-primary-600 px-1.5 py-px text-[10px] font-bold text-white">이번 주</span>
+        )}
+        {week.songCount > 0 && (
+          <span className="ml-auto shrink-0 inline-flex items-center gap-0.5 text-[10px] md:text-[11px] font-semibold text-neutral-400"
+            title={`셋리스트 ${week.songCount}곡`}>
+            <Music2 className="w-3 h-3" />
+            {week.songCount}
+          </span>
+        )}
+      </span>
+
+      {week.event && (
+        <span className="flex items-center gap-0.5 min-w-0 rounded-md border border-amber-200/70 bg-amber-50 px-1 py-px text-[10px] md:text-[11px] font-bold text-amber-700">
+          <Star className="w-2.5 h-2.5 shrink-0 text-amber-500" />
+          <span className="truncate">{week.event}</span>
+        </span>
+      )}
+
+      <span className="flex flex-col gap-0.5 min-w-0">
+        {ROLE_FIELDS.map(f => (
+          <span key={f} className="flex items-center gap-1 min-w-0">
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${ROLE_META[f].dotClass}`} />
+            <span className={`truncate text-xs md:text-[13px] leading-4 ${
+              week.roles[f]
+                ? `font-bold ${week.isPast ? 'text-neutral-500' : 'text-neutral-800'}`
+                : 'font-medium text-neutral-300'}`}>
+              {week.roles[f] || '미정'}
+            </span>
+          </span>
+        ))}
+      </span>
+    </button>
+  )
+}

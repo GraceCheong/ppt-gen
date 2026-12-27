@@ -552,95 +552,6 @@ function RolesDisplay({ leader, accompanist, prayer }: { leader: string; accompa
   )
 }
 
-// ── 목록 뷰 카드 ─────────────────────────────────────────────────────────────
-
-function WeekCard({
-  item, onLoad, onEdit, onDelete,
-}: {
-  item: WeeklyHistoryItem
-  onLoad: () => void
-  onEdit: () => void
-  onDelete: () => void
-}) {
-  const hasRoles = item.worship_leader || item.accompanist || item.prayer_person || item.event
-  const songCount = item.sequence_entries.length
-
-  return (
-    <div className="border border-neutral-200/80 rounded-2xl bg-white overflow-hidden shadow-sm hover:shadow-md transition-all duration-200">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 sm:px-5 py-3.5 bg-neutral-50/30 border-b border-neutral-100">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-sm font-bold text-neutral-800 shrink-0">
-            {formatWeekLabel(item.week_end_date)}
-          </span>
-          <span className="text-[11px] font-bold text-neutral-500 bg-neutral-100 rounded-full px-2 py-0.5 shrink-0 border border-neutral-200/40">
-            {songCount ? `${songCount}곡` : '곡 없음'}
-          </span>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            onClick={onDelete}
-            title="이 주차 이력 삭제"
-            className="text-[11px] font-semibold text-neutral-400 hover:text-danger-600 border border-neutral-200 hover:border-danger-200 rounded-lg px-2.5 py-1 bg-white hover:bg-danger-50 transition-all cursor-pointer shadow-sm"
-          >
-            삭제
-          </button>
-          <button
-            onClick={onEdit}
-            title={TIPS.history.weekEdit}
-            className="text-[11px] font-semibold text-neutral-600 hover:text-neutral-800 border border-neutral-200 hover:border-neutral-300 rounded-lg px-2.5 py-1 bg-white hover:bg-neutral-50 transition-all cursor-pointer shadow-sm"
-          >
-            수정
-          </button>
-          {songCount > 0 && (
-            <button
-              onClick={onLoad}
-              title={TIPS.history.weekLoad}
-              className="text-[11px] font-bold text-primary-500 hover:text-primary-600 border border-primary-200/50 hover:bg-primary-50/30 rounded-lg px-2.5 py-1 bg-white transition-all cursor-pointer shadow-sm"
-            >
-              불러오기
-            </button>
-          )}
-        </div>
-      </div>
-
-      {hasRoles && (
-        <div className="px-4 sm:px-5 py-3 bg-primary-50/20 border-b border-neutral-100/50 flex flex-col gap-2 text-xs select-none">
-          {item.event && (
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-bold text-amber-500 shrink-0">이벤트</span>
-              <span className="text-sm font-bold text-amber-700 truncate">{item.event}</span>
-            </div>
-          )}
-          <div className="grid grid-cols-3 gap-4">
-            {ROLE_FIELDS.map((f, i) => (
-              <div key={f} className="min-w-0">
-                <p className="text-[11px] text-neutral-400 font-bold">{ROLE_META[f].label}</p>
-                <p className={`text-sm truncate mt-0.5 ${
-                  !item[f] ? 'font-semibold text-neutral-300'
-                    : i === 0 ? 'font-bold text-primary-700' : 'font-semibold text-neutral-700'}`}>
-                  {item[f] || '미정'}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <ol className="divide-y divide-neutral-100/50">
-        {item.sequence_entries.map((e, i) => (
-          <li key={i} className="flex items-center gap-3.5 px-5 py-3 hover:bg-neutral-50/20 transition-all">
-            <span className="text-[10px] font-bold bg-neutral-100 text-neutral-500 w-5 h-5 flex items-center justify-center rounded-full shrink-0 select-none">{i + 1}</span>
-            <span className="text-xs font-semibold text-neutral-800 flex-1 truncate">{e.title}</span>
-            {e.sequence && (
-              <span className="text-[9px] font-bold font-mono bg-neutral-100 border border-neutral-200/50 rounded px-1.5 py-0.5 text-neutral-400 shrink-0 select-none uppercase">{e.sequence}</span>
-            )}
-          </li>
-        ))}
-      </ol>
-    </div>
-  )
-}
-
 // ── '추가' 메뉴 ──────────────────────────────────────────────────────────────
 
 function AddMenu({ onAddSchedule, onAddEntry }: { onAddSchedule: () => void; onAddEntry: () => void }) {
@@ -710,7 +621,6 @@ export function HistoryPage() {
   const [showAddSchedule, setShowAddSchedule] = useState(false)
   const [editingItem, setEditingItem] = useState<WeeklyHistoryItem | null>(null)
   const [viewMode, setViewMode] = useState<ViewMode>('calendar')
-  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc')
 
   const { data = [], isLoading, isError } = useQuery({
     queryKey: ['history'],
@@ -758,7 +668,8 @@ export function HistoryPage() {
   }
 
   async function handleDelete(item: WeeklyHistoryItem) {
-    if (!window.confirm(`${formatWeekLabel(item.week_end_date)} 이력을 삭제할까요?`)) return
+    const [, m, d] = item.week_end_date.split('-').map(Number)
+    if (!window.confirm(`${m}월 ${d}일 기록을 지울까요?\n담당자와 셋리스트가 모두 지워집니다.`)) return
     try {
       await deleteHistoryEntry(item.week_end_date)
       handleSaved()
@@ -777,17 +688,6 @@ export function HistoryPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          {viewMode === 'list' && (
-            <button
-              onClick={() => setSortOrder(o => o === 'desc' ? 'asc' : 'desc')}
-              title={sortOrder === 'desc' ? TIPS.history.sortDesc : TIPS.history.sortAsc}
-              className="shrink-0 text-xs font-semibold text-neutral-700 border border-neutral-200 hover:border-neutral-300 rounded-xl px-3 py-2 hover:bg-neutral-50 transition-colors text-center cursor-pointer bg-white"
-            >
-              <span className="hidden sm:inline">{sortOrder === 'desc' ? '최신 순 ↓' : '과거 순 ↑'}</span>
-              <span className="sm:hidden">{sortOrder === 'desc' ? '↓' : '↑'}</span>
-            </button>
-          )}
-
           <div className="flex rounded-xl overflow-hidden border border-neutral-200 shrink-0 p-0.5 gap-0.5 bg-white">
             {(['calendar', 'list'] as ViewMode[]).map(v => (
               <button
@@ -820,44 +720,15 @@ export function HistoryPage() {
         </div>
       )}
 
-      {!isLoading && !isError && viewMode === 'calendar' && (
+      {!isLoading && !isError && (
         <CalendarView
           history={data}
+          view={viewMode}
           onLoad={handleLoad}
           onEditEntries={setEditingItem}
           onAddEntries={setAddEntryDate}
+          onDelete={handleDelete}
         />
-      )}
-
-      {!isLoading && !isError && viewMode === 'list' && (
-        <div className="flex-1 overflow-y-auto p-5 bg-neutral-50/20">
-          {data.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 px-4 text-center gap-2">
-              <CalendarIcon className="w-6 h-6 text-neutral-300" />
-              <p className="text-xs text-neutral-400 font-semibold">
-                저장된 예배 이력이 없습니다.
-              </p>
-            </div>
-          ) : (
-            <div className="max-w-2xl mx-auto flex flex-col gap-4">
-              {[...data]
-                .sort((a, b) =>
-                  sortOrder === 'desc'
-                    ? b.week_end_date.localeCompare(a.week_end_date)
-                    : a.week_end_date.localeCompare(b.week_end_date)
-                )
-                .map(item => (
-                  <WeekCard
-                    key={item.week_end_date}
-                    item={item}
-                    onLoad={() => handleLoad(item)}
-                    onEdit={() => setEditingItem(item)}
-                    onDelete={() => handleDelete(item)}
-                  />
-                ))}
-            </div>
-          )}
-        </div>
       )}
 
       {showAddSchedule && (

@@ -65,12 +65,8 @@ export const TIPS = {
 
   history: {
     add:             '날짜와 곡 목록을 입력해 이력을 수동으로 추가합니다',
-    sortDesc:        '최신순 (클릭 시 오래된 순)',
-    sortAsc:         '오래된 순 (클릭 시 최신순)',
-    viewCalendar:    '한 달 담당표 보기',
-    viewList:        '모든 주를 목록으로 보기',
-    weekEdit:        '셋리스트 곡 목록을 수정합니다',
-    weekLoad:        '이 주의 셋리스트를 현재 작업에 불러옵니다',
+    viewCalendar:    '달력으로 보기',
+    viewList:        '토요일마다 담당자를 한 줄씩 보기',
     modalClose:      '닫기',
     modalCancel:     '변경 사항을 저장하지 않고 닫습니다',
     modalSave:       (isEdit: boolean) =>
@@ -94,6 +90,7 @@ export const TIPS = {
     entriesEdit:     '셋리스트 곡 목록을 고칩니다',
     entriesAdd:      '이 날의 셋리스트를 기록합니다',
     load:            '이 주의 셋리스트를 현재 작업에 불러옵니다',
+    delete:          '이 토요일의 담당자와 셋리스트 기록을 지웁니다',
     rolesClose:      '닫기',
     rolesCancel:     '변경 사항을 저장하지 않고 닫습니다',
     rolesSave:       '담당자 정보를 저장합니다',

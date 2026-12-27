@@ -9,9 +9,10 @@ import {
 } from '../../lib/monthRoster'
 import { staffCardInput } from '../../lib/staffCard'
 import { useRoleSuggestions } from '../../hooks/useRoleSuggestions'
+import { MonthGrid } from './MonthGrid'
 import { MonthRoster } from './MonthRoster'
 import { StaffCardDialog } from './StaffCardDialog'
-import { ChevronLeft, ChevronRight, X, Edit, Plus, FolderOpen, Star, Share2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X, Edit, Plus, FolderOpen, Star, Share2, Trash2 } from 'lucide-react'
 
 // ── 날짜 유틸 ─────────────────────────────────────────────────────────────────
 
@@ -143,7 +144,7 @@ function RolesEditModal({
   )
 }
 
-// ── 고른 토요일 상세 (데스크톱 오른쪽, 휴대폰은 담당표 아래) ─────────────────
+// ── 고른 토요일 상세 (데스크톱 오른쪽, 휴대폰은 달력·담당표 아래) ────────────
 
 function DayBadge({ week }: { week: RosterWeek }) {
   const base = 'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold'
@@ -154,13 +155,14 @@ function DayBadge({ week }: { week: RosterWeek }) {
 }
 
 function DetailPanel({
-  week, onLoad, onEditRoles, onEditEntries, onAddEntries,
+  week, onLoad, onEditRoles, onEditEntries, onAddEntries, onDelete,
 }: {
   week: RosterWeek
   onLoad: (item: WeeklyHistoryItem) => void
   onEditRoles: () => void
   onEditEntries: (item: WeeklyHistoryItem) => void
   onAddEntries?: (date: string) => void
+  onDelete?: (item: WeeklyHistoryItem) => void
 }) {
   const { item } = week
   const songs = item?.sequence_entries ?? []
@@ -245,6 +247,17 @@ function DetailPanel({
             <p className="text-xs text-neutral-400">아직 곡이 없어요.</p>
           )}
         </section>
+
+        {item && onDelete && (
+          <section className="px-5 py-3">
+            <button onClick={() => onDelete(item)}
+              title={TIPS.calendar.delete}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-neutral-400 hover:text-danger-600 transition-colors cursor-pointer">
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>이 날 기록 지우기</span>
+            </button>
+          </section>
+        )}
       </div>
 
       {item && songs.length > 0 && (
@@ -261,17 +274,21 @@ function DetailPanel({
   )
 }
 
-// ── 달력 본체: 한 달 담당표 ───────────────────────────────────────────────────
+// ── 캘린더 본체: 월별 달력 / 목록(한 달 담당표) ───────────────────────────────
 
 interface Props {
   history: WeeklyHistoryItem[]
+  /** 월별 = 달력, 목록 = 토요일마다 한 줄인 담당표. 달·고른 토요일은 둘이 같이 쓴다 */
+  view: 'calendar' | 'list'
   onLoad: (item: WeeklyHistoryItem) => void
   onEditEntries: (item: WeeklyHistoryItem) => void
   /** 기록이 없는 토요일에 셋리스트를 새로 적는다 */
   onAddEntries?: (date: string) => void
+  /** 그 토요일 기록(담당자·셋리스트)을 지운다 */
+  onDelete?: (item: WeeklyHistoryItem) => void
 }
 
-export function CalendarView({ history, onLoad, onEditEntries, onAddEntries }: Props) {
+export function CalendarView({ history, view, onLoad, onEditEntries, onAddEntries, onDelete }: Props) {
   const queryClient = useQueryClient()
   const church = useAuthStore(s => s.user?.church ?? '')
 
@@ -301,7 +318,7 @@ export function CalendarView({ history, onLoad, onEditEntries, onAddEntries }: P
   return (
     <div className="flex flex-col md:flex-row flex-1 min-h-0 md:overflow-hidden bg-white">
 
-      {/* ── 한 달 담당표 ── */}
+      {/* ── 달력 / 한 달 담당표 ── */}
       <div className="flex flex-col flex-1 min-w-0 md:overflow-y-auto bg-neutral-50/60 border-b md:border-b-0 md:border-r border-neutral-100">
 
         <div className="flex items-center gap-1 px-3 md:px-5 py-3 border-b border-neutral-100 bg-white shrink-0">
@@ -331,14 +348,28 @@ export function CalendarView({ history, onLoad, onEditEntries, onAddEntries }: P
           </button>
         </div>
 
-        <div className="p-3 md:p-5 flex flex-col gap-2.5">
-          <p className="px-1 text-xs text-neutral-500">
-            토요일 예배 {weeks.length}번 ·{' '}
-            {missing > 0
-              ? <span className="font-bold text-amber-700">담당자가 빈 주 {missing}번</span>
-              : <span className="font-semibold text-success-600">담당자가 모두 정해졌어요</span>}
-          </p>
-          <MonthRoster weeks={weeks} selectedDate={selectedWeek?.date ?? null} onSelect={setSelectedDate} />
+        <div className="p-3 md:p-5 flex flex-col gap-2.5 md:flex-1">
+          <div className="px-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <p className="text-xs text-neutral-500">
+              토요일 예배 {weeks.length}번 ·{' '}
+              {missing > 0
+                ? <span className="font-bold text-amber-700">담당자가 빈 주 {missing}번</span>
+                : <span className="font-semibold text-success-600">담당자가 모두 정해졌어요</span>}
+            </p>
+            {view === 'calendar' && (
+              <ul className="flex items-center gap-2.5 text-[11px] font-semibold text-neutral-500">
+                {ROLE_FIELDS.map(f => (
+                  <li key={f} className="flex items-center gap-1">
+                    <span className={`w-2 h-2 rounded-full ${ROLE_META[f].dotClass}`} />
+                    {ROLE_META[f].label}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          {view === 'calendar'
+            ? <MonthGrid year={year} month={month} weeks={weeks} selectedDate={selectedWeek?.date ?? null} onSelect={setSelectedDate} />
+            : <MonthRoster weeks={weeks} selectedDate={selectedWeek?.date ?? null} onSelect={setSelectedDate} />}
         </div>
       </div>
 
@@ -351,6 +382,7 @@ export function CalendarView({ history, onLoad, onEditEntries, onAddEntries }: P
             onEditRoles={() => setEditingDate(selectedWeek.date)}
             onEditEntries={onEditEntries}
             onAddEntries={onAddEntries}
+            onDelete={onDelete}
           />
         )}
       </div>

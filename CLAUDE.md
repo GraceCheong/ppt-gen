@@ -74,13 +74,12 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 - 템플릿 올리기·관리(삭제·기본값)는 로그인 사용자만 — 손님에게는 안내 문구, 손님이 고른 템플릿은 브라우저에만 남는다 (서버의 손님 기본값은 모든 손님이 같이 쓰므로 바꾸지 않음)
 
 **캘린더 페이지 (`/history`)**
-- 월별 보기 = 한 달 담당표 (`MonthRoster`, 데이터는 `lib/monthRoster.ts`): 그달 토요일마다 한 줄 — 송리더·반주자·예배 준비(`worship_leader`·`accompanist`·`prayer_person`), 이벤트, 셋리스트 곡 수. 빈 역할은 '미정', 위에 담당자가 빈 주 수
-- 처음에는 다가오는 예배가 있는 달(그달 토요일이 다 지났으면 다음 달)과 이번 주를 연다. 이번 주 줄은 왼쪽 파란 선 + '이번 주' 표시
-- 줄을 누르면 상세 패널(데스크톱 오른쪽, 휴대폰은 담당표 아래): 담당자·셋리스트·불러오기·D-N. 기록이 없는 토요일은 그 날짜로 바로 셋리스트 기록
+- 두 보기가 같은 달·같은 토요일을 본다 (`CalendarView`의 `view`, 데이터는 `lib/monthRoster.ts`): **월별** = 달력 (`MonthGrid` — 토요일 칸을 넓게, 칸에 이벤트·곡 수와 송리더·반주자·예배 준비(`worship_leader`·`accompanist`·`prayer_person`)), **목록** = 한 달 담당표 (`MonthRoster` — 토요일마다 한 줄). 빈 역할은 '미정', 위에 담당자가 빈 주 수
+- 처음에는 다가오는 예배가 있는 달(그달 토요일이 다 지났으면 다음 달)과 이번 주를 연다. 달력은 이번 주 줄을 옅은 파랑으로, 담당표는 왼쪽 파란 선 + '이번 주' 표시
+- 토요일을 누르면 상세 패널(데스크톱 오른쪽, 휴대폰은 아래): 담당자·셋리스트·불러오기·D-N·기록 지우기. 기록이 없는 토요일은 그 날짜로 바로 셋리스트 기록
 - '담당표 공유': 그달 담당표를 PNG로 그려(`lib/staffCard.ts`, 캔버스 2D, 너비 1080px) 휴대폰 공유 창(Web Share — 카카오톡 등)으로 보내거나 저장 (`StaffCardDialog`). 서버 요청 없음
 - 역할 이름은 송리더 · 반주자 · 예배 준비로 통일 (`ROLE_META` — 표·이미지의 점 색도 같음). 담당자 입력칸은 전에 쓴 이름을 추천(datalist, `useRoleSuggestions`), 휴대폰에서 글자 16px (아이폰 확대 방지)
 - 머리글 '추가' 메뉴: 담당자 일정(여러 주를 한 번에) / 셋리스트 기록
-- 목록 뷰: `N주차, YY.MM.DD` 형식, 송리더 굵게, 빈 역할은 '미정'
 - 주간 이력 등록(POST) / 곡 수정(PUT) / 담당자 수정(PUT) / 삭제(DELETE) — 모두 로그인 필요, 내 교회 이력만
 - 이력 저장·수정 시 자동으로 `lyrics_catalog`에 upsert
 
@@ -235,7 +234,7 @@ components/
   ads/             AdSenseBanner (광고 단위 — 경로가 바뀌면 다시 요청)
   deck/            DeckPanel, TemplateSelect, TemplatePreview, Checklist, JobProgressDialog
   editor/          LyricsEditor, SequenceInput
-  history/         CalendarView (한 달 담당표 + 토요일 상세패널 + RolesEditModal), MonthRoster, StaffCardDialog (담당표 이미지 공유)
+  history/         CalendarView (달 이동 + 토요일 상세패널 + RolesEditModal), MonthGrid (월별 달력), MonthRoster (목록 = 한 달 담당표), StaffCardDialog (담당표 이미지 공유)
   layout/          RootLayout, Header, BottomNav, PublicLayout (공개 페이지 머리글·바닥글), LandingBackdrop (첫 화면 배경 효과)
   lyrics/          LyricsSearchDialog
   setlist/         SetlistPanel, SongCard (▲▼ + drag handle)
@@ -249,7 +248,7 @@ hooks/
 lib/
   youtube.ts       YouTube URL 파서(서버와 같은 규칙), 썸네일·임베드 URL
   graphLayout.ts   곡 관계도 고정 레이아웃 (선 교차 없애기) — graphLayout.worker.ts에서 실행
-  monthRoster.ts   캘린더 한 달 담당표 (토요일 목록, 이번 주, 역할 이름·색, 추천 이름)
+  monthRoster.ts   캘린더 데이터 (토요일 목록, 달력 칸, 이번 주, 역할 이름·색, 추천 이름)
   staffCard.ts     담당표 공유 이미지 (캔버스 2D로 그림 — 브라우저 밖에서도 같은 그림)
 
 constants/
@@ -259,7 +258,7 @@ pages/
   HomePage.tsx     첫 화면 / (서비스 소개 — 로그인했으면 /app으로)
   PrivacyPage.tsx  개인정보처리방침 /privacy
   AppPage.tsx      3-panel 작업 화면
-  HistoryPage.tsx  캘린더 (월별 담당표/목록 뷰, '추가' 메뉴, HistoryEntryModal, ScheduleAddModal, WeekCard)
+  HistoryPage.tsx  캘린더 (월별 달력/목록 담당표 전환, '추가' 메뉴, HistoryEntryModal, ScheduleAddModal)
   GraphPage.tsx    곡 관계도
   DrivePage.tsx    악보
   AdminPage.tsx    관리자 (사용자·비밀번호)

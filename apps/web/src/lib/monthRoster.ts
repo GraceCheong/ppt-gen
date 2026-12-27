@@ -69,6 +69,32 @@ export function saturdaysOf(year: number, month: number): string[] {
   return result
 }
 
+export interface CalendarDay {
+  /** YYYY-MM-DD */
+  date: string
+  day: number
+  /** 0 일요일 – 6 토요일 */
+  dow: number
+  /** 그달 날짜인지 — 첫 주 앞, 마지막 주 뒤는 앞뒤 달 날짜 */
+  inMonth: boolean
+}
+
+/** 달력 칸 — 일요일부터 한 주씩, 첫 주 앞과 마지막 주 뒤는 앞뒤 달 날짜로 채운다. month는 0–11 */
+export function calendarDays(year: number, month: number): CalendarDay[] {
+  const lead = new Date(year, month, 1).getDay()
+  const total = Math.ceil((lead + new Date(year, month + 1, 0).getDate()) / 7) * 7
+  return Array.from({ length: total }, (_, i) => {
+    const d = new Date(year, month, 1 - lead + i)
+    return { date: toDateStr(d), day: d.getDate(), dow: d.getDay(), inMonth: d.getMonth() === month }
+  })
+}
+
+/** 날짜 문자열에 날 수를 더한다 */
+export function addDays(date: string, days: number): string {
+  const [y, m, d] = date.split('-').map(Number)
+  return toDateStr(new Date(y, m - 1, d + days))
+}
+
 function daysBetween(from: string, to: string): number {
   const [y1, m1, d1] = from.split('-').map(Number)
   const [y2, m2, d2] = to.split('-').map(Number)
