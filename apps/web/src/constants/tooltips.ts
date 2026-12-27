@@ -84,7 +84,7 @@ export const TIPS = {
     prevMonth:       '이전 달',
     nextMonth:       '다음 달',
     today:           '다가오는 예배가 있는 달로 돌아갑니다',
-    share:           '이 달 담당표를 이미지로 만들어 메신저로 보내거나 저장합니다',
+    share:           '이 달 일정표를 이미지로 만들어 메신저로 보내거나 저장합니다',
     rolesEdit:       '리더·반주·지원 담당자를 고칩니다',
     rolesAdd:        '이 날의 리더·반주·지원을 정합니다',
     entriesEdit:     '셋리스트 곡 목록을 고칩니다',

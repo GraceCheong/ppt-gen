@@ -1,10 +1,10 @@
-import { Music2, Star } from 'lucide-react'
+import { Star } from 'lucide-react'
 import {
   ROLE_META, addDays, calendarDays, shownRoles, toDateStr, upcomingSaturday, type RosterWeek,
 } from '../../lib/monthRoster'
 import { RoleLabel } from './RoleLabel'
 
-const DOW = ['일', '월', '화', '수', '목', '금', '토']
+const DOW = ['일', '월', '화', '수', '목', '금', '안식일']
 
 /** 토요일 칸을 넓게 — 담당자 세 명이 들어간다 */
 const COLS = 'grid grid-cols-[repeat(6,minmax(0,1fr))_minmax(0,2.5fr)] lg:grid-cols-[repeat(6,minmax(0,1fr))_minmax(0,1.7fr)]'
@@ -109,13 +109,6 @@ function SaturdayCell({
         <DayNumber day={week.day} dow={6} isToday={isToday} tone={week.isPast ? 'past' : 'normal'} />
         {week.isThisWeek && !isToday && (
           <span className="shrink-0 rounded-full bg-primary-600 px-1.5 py-px text-[10px] font-semibold text-white">이번 주</span>
-        )}
-        {week.songCount > 0 && (
-          <span className="ml-auto shrink-0 inline-flex items-center gap-0.5 text-[10px] md:text-[11px] font-medium text-neutral-400"
-            title={`셋리스트 ${week.songCount}곡`}>
-            <Music2 className="w-3 h-3" />
-            {week.songCount}
-          </span>
         )}
       </span>
 

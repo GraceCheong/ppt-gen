@@ -1,8 +1,8 @@
-import { Music2, Star } from 'lucide-react'
+import { Star } from 'lucide-react'
 import { ROLE_FIELDS, isEventOnly, marksUndecided, type RosterWeek } from '../../lib/monthRoster'
 import { RoleLabel } from './RoleLabel'
 
-/** 휴대폰: 날짜 + 역할 3칸 (이벤트·곡 수는 아랫줄), 데스크톱: 이벤트·셋리스트 칸이 하나 더 */
+/** 휴대폰: 날짜 + 역할 3칸 (이벤트는 아랫줄), 데스크톱: 이벤트 칸이 하나 더 */
 const GRID = 'grid grid-cols-[4.25rem_repeat(3,minmax(0,1fr))] md:grid-cols-[6.5rem_repeat(3,minmax(0,1fr))_minmax(0,1.4fr)]'
 
 /** 한 달 담당표 — 토요일마다 한 줄, 누르면 그 주를 고른다 */
@@ -22,7 +22,7 @@ export function MonthRoster({
             <RoleLabel role={f} />
           </span>
         ))}
-        <span className="hidden md:block pl-2">이벤트 · 셋리스트</span>
+        <span className="hidden md:block pl-2">이벤트</span>
       </div>
       <ul className="divide-y divide-neutral-100">
         {weeks.map(week => (
@@ -49,7 +49,6 @@ function RosterRow({ week, selected, onSelect }: { week: RosterWeek; selected: b
   // 담당자가 없는 이벤트 주는 역할 세 칸 자리에 이벤트를 놓는다
   const eventOnly = isEventOnly(week)
   const smallEvent = !!week.event && !eventOnly
-  const hasExtra = smallEvent || week.songCount > 0
   return (
     <button
       type="button"
@@ -90,15 +89,9 @@ function RosterRow({ week, selected, onSelect }: { week: RosterWeek; selected: b
         </span>
       ))}
 
-      {hasExtra && (
+      {smallEvent && (
         <span className="col-start-2 col-span-3 md:col-start-auto md:col-span-1 flex flex-wrap items-center gap-1.5 min-w-0 md:pl-2">
-          {smallEvent && <EventPill event={week.event} />}
-          {week.songCount > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] md:text-xs font-medium text-neutral-500">
-              <Music2 className="w-3 h-3" />
-              {week.songCount}곡
-            </span>
-          )}
+          <EventPill event={week.event} />
         </span>
       )}
     </button>

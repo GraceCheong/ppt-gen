@@ -9,7 +9,7 @@ import { staffCardBlob, type StaffCardInput } from '../../lib/staffCard'
 export function StaffCardDialog({ input, onClose }: { input: StaffCardInput; onClose: () => void }) {
   const [card, setCard] = useState<{ file: File; url: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const fileName = `예배담당표_${input.year}-${String(input.month).padStart(2, '0')}.png`
+  const fileName = `예배일정표_${input.year}-${String(input.month).padStart(2, '0')}.png`
 
   useEffect(() => {
     let alive = true
@@ -36,7 +36,7 @@ export function StaffCardDialog({ input, onClose }: { input: StaffCardInput; onC
     if (!card) return
     setError(null)
     try {
-      await navigator.share({ files: [card.file], title: `${input.month}월 예배 담당` })
+      await navigator.share({ files: [card.file], title: `${input.month}월 예배 일정표` })
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return
       setError('공유하지 못했어요. 이미지 저장을 눌러 주세요.')
@@ -65,7 +65,7 @@ export function StaffCardDialog({ input, onClose }: { input: StaffCardInput; onC
         <div className="flex items-start justify-between gap-3 px-5 pt-4 pb-3 border-b border-neutral-100">
           <div>
             <h2 id="staff-card-title" className="text-sm font-bold text-neutral-900">
-              {input.year}년 {input.month}월 담당표
+              {input.year}년 {input.month}월 일정표
             </h2>
             <p className="text-xs text-neutral-500 mt-0.5">카카오톡 같은 메신저로 바로 보내거나 사진으로 저장하세요.</p>
           </div>
@@ -76,7 +76,7 @@ export function StaffCardDialog({ input, onClose }: { input: StaffCardInput; onC
 
         <div className="flex-1 min-h-[16rem] overflow-y-auto bg-neutral-100/70 p-4 flex items-center justify-center">
           {card ? (
-            <img src={card.url} alt={`${input.year}년 ${input.month}월 예배 담당표`} className="w-full max-w-sm rounded-xl shadow-md" />
+            <img src={card.url} alt={`${input.year}년 ${input.month}월 예배 일정표`} className="w-full max-w-sm rounded-xl shadow-md" />
           ) : error ? (
             <p className="text-xs text-danger-600 font-medium text-center">{error}</p>
           ) : (

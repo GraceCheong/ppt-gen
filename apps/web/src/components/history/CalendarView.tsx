@@ -216,7 +216,7 @@ function DetailPanel({
         <section className="px-5 py-4">
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-xs font-semibold text-neutral-500">
-              셋리스트{songs.length > 0 && <span className="font-medium text-neutral-400"> · {songs.length}곡</span>}
+              셋리스트
             </h3>
             {item ? (
               <button onClick={() => onEditEntries(item)}
@@ -347,7 +347,7 @@ export function CalendarView({ history, view, onLoad, onEditEntries, onAddEntrie
             title={TIPS.calendar.share}
             className="ml-auto inline-flex items-center gap-1.5 text-xs font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 border border-primary-200 rounded-xl px-3 py-2 transition-colors cursor-pointer">
             <Share2 className="w-3.5 h-3.5" />
-            <span>담당표 공유</span>
+            <span>일정표 공유</span>
           </button>
         </div>
 

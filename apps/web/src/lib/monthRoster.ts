@@ -1,5 +1,5 @@
 /**
- * 캘린더의 한 달 담당표 — 그달 토요일마다 리더·반주·지원, 이벤트, 셋리스트 곡 수.
+ * 캘린더의 한 달 담당표 — 그달 토요일마다 리더·반주·지원, 이벤트.
  * 화면(MonthRoster)과 공유 이미지(staffCard)가 같은 데이터를 쓴다.
  * 날짜는 로컬 날짜 문자열(YYYY-MM-DD)로만 다룬다 — toISOString은 UTC라 한국 시간에서 하루가 밀린다.
  */
@@ -36,7 +36,6 @@ export interface RosterWeek {
   item: WeeklyHistoryItem | null
   roles: Record<RoleField, string>
   event: string
-  songCount: number
   isPast: boolean
   /** 오늘이거나 오늘 뒤 가장 가까운 토요일 — 이번 주 예배 */
   isThisWeek: boolean
@@ -131,7 +130,6 @@ export function buildRoster(
         prayer_person: (item?.prayer_person ?? '').trim(),
       },
       event: (item?.event ?? '').trim(),
-      songCount: item?.sequence_entries.length ?? 0,
       isPast: date < todayStr,
       isThisWeek: date === thisWeek,
       daysLeft: daysBetween(todayStr, date),
