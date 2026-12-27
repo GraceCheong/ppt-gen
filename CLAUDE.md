@@ -74,12 +74,12 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 - 템플릿 올리기·관리(삭제·기본값)는 로그인 사용자만 — 손님에게는 안내 문구, 손님이 고른 템플릿은 브라우저에만 남는다 (서버의 손님 기본값은 모든 손님이 같이 쓰므로 바꾸지 않음)
 
 **캘린더 페이지 (`/history`)**
-- 두 보기가 같은 달·같은 토요일을 본다 (`CalendarView`의 `view`, 데이터는 `lib/monthRoster.ts`): **월별** = 달력 (`MonthGrid` — 토요일 칸을 넓게, 칸에 이벤트·곡 수와 송리더·반주자·예배 준비(`worship_leader`·`accompanist`·`prayer_person`). 줄마다 같은 최소 높이('날짜 + 담당자 세 줄')에서 시작해 이벤트·긴 이름은 자르지 않고 줄을 바꿔 그만큼 늘어난다), **목록** = 한 달 담당표 (`MonthRoster` — 토요일마다 한 줄). 빈 역할은 '미정', 위에 '미정'이 있는 주 수
+- 두 보기가 같은 달·같은 토요일을 본다 (`CalendarView`의 `view`, 데이터는 `lib/monthRoster.ts`): **월별** = 달력 (`MonthGrid` — 토요일 칸을 넓게, 칸에 이벤트·곡 수와 역할 라벨 + 이름. 줄마다 같은 최소 높이('날짜 + 담당자 세 줄')에서 시작해 이벤트·긴 이름은 자르지 않고 줄을 바꿔 그만큼 늘어난다), **목록** = 한 달 담당표 (`MonthRoster` — 토요일마다 한 줄). 빈 역할은 '미정', 위에 '미정'이 있는 주 수
 - 이벤트가 있는 주는 '미정'을 달지 않는다 (`marksUndecided` — 연합 예배·수련회처럼 담당자를 따로 두지 않는 주가 많다). 담당자가 아무도 없으면 역할 칸 자리에 이벤트를 크게 (`isEventOnly`). 달력·담당표·상세 패널·공유 이미지가 같은 규칙
 - 처음에는 다가오는 예배가 있는 달(그달 토요일이 다 지났으면 다음 달)과 이번 주를 연다. 달력은 이번 주 줄을 옅은 파랑으로, 담당표는 왼쪽 파란 선 + '이번 주' 표시
 - 토요일을 누르면 상세 패널(데스크톱 오른쪽, 휴대폰은 아래): 담당자·셋리스트·불러오기·D-N·기록 지우기. 기록이 없는 토요일은 그 날짜로 바로 셋리스트 기록
 - '담당표 공유': 그달 담당표를 PNG로 그려(`lib/staffCard.ts`, 캔버스 2D, 너비 1080px) 휴대폰 공유 창(Web Share — 카카오톡 등)으로 보내거나 저장 (`StaffCardDialog`). 서버 요청 없음
-- 역할 이름은 송리더 · 반주자 · 예배 준비로 통일 (`ROLE_META` — 표·이미지의 점 색도 같음). 담당자 입력칸은 전에 쓴 이름을 추천(datalist, `useRoleSuggestions`), 휴대폰에서 글자 16px (아이폰 확대 방지)
+- 역할은 짧은 이름의 색 라벨 **리더 · 반주 · 지원** (`worship_leader`·`accompanist`·`prayer_person`, 지원 = 예배 준비·기도. `ROLE_META` + `RoleLabel` — 달력 칸·담당표 머리·상세 패널·입력 창·공유 이미지가 같은 색). 이름은 보통 굵기, 굵은 글씨는 제목에만 (작은 글씨가 굵으면 읽기 어렵다). 담당자 입력칸은 전에 쓴 이름을 추천(datalist, `useRoleSuggestions`), 휴대폰에서 글자 16px (아이폰 확대 방지)
 - 머리글 '추가' 메뉴: 담당자 일정(여러 주를 한 번에) / 셋리스트 기록
 - 주간 이력 등록(POST) / 곡 수정(PUT) / 담당자 수정(PUT) / 삭제(DELETE) — 모두 로그인 필요, 내 교회 이력만
 - 이력 저장·수정 시 자동으로 `lyrics_catalog`에 upsert
@@ -235,7 +235,7 @@ components/
   ads/             AdSenseBanner (광고 단위 — 경로가 바뀌면 다시 요청)
   deck/            DeckPanel, TemplateSelect, TemplatePreview, Checklist, JobProgressDialog
   editor/          LyricsEditor, SequenceInput
-  history/         CalendarView (달 이동 + 토요일 상세패널 + RolesEditModal), MonthGrid (월별 달력), MonthRoster (목록 = 한 달 담당표), StaffCardDialog (담당표 이미지 공유)
+  history/         CalendarView (달 이동 + 토요일 상세패널 + RolesEditModal), MonthGrid (월별 달력), MonthRoster (목록 = 한 달 담당표), RoleLabel (리더·반주·지원 색 라벨), StaffCardDialog (담당표 이미지 공유)
   layout/          RootLayout, Header, BottomNav, PublicLayout (공개 페이지 머리글·바닥글), LandingBackdrop (첫 화면 배경 효과)
   lyrics/          LyricsSearchDialog
   setlist/         SetlistPanel, SongCard (▲▼ + drag handle)

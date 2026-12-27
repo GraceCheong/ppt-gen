@@ -2,6 +2,7 @@ import { Music2, Star } from 'lucide-react'
 import {
   ROLE_META, addDays, calendarDays, shownRoles, toDateStr, upcomingSaturday, type RosterWeek,
 } from '../../lib/monthRoster'
+import { RoleLabel } from './RoleLabel'
 
 const DOW = ['일', '월', '화', '수', '목', '금', '토']
 
@@ -25,13 +26,13 @@ function DayNumber({ day, dow, isToday, tone }: { day: number; dow: number; isTo
     : dow === 6 ? { out: 'text-primary-600/30', past: 'text-primary-600/50', normal: 'text-primary-600' }[tone]
     : { out: 'text-neutral-300', past: 'text-neutral-400', normal: 'text-neutral-700' }[tone]
   return (
-    <span className={`inline-flex w-6 h-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${color}`}>
+    <span className={`inline-flex w-6 h-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${color}`}>
       {day}
     </span>
   )
 }
 
-/** 월별 달력 — 토요일 칸에 송리더·반주자·예배 준비, 누르면 그 주를 고른다. month는 0–11 */
+/** 월별 달력 — 토요일 칸에 리더·반주·지원 (색 라벨 + 이름), 누르면 그 주를 고른다. month는 0–11 */
 export function MonthGrid({
   year, month, weeks, selectedDate, onSelect,
 }: {
@@ -51,7 +52,7 @@ export function MonthGrid({
     <div className="rounded-2xl border border-neutral-200 bg-white overflow-hidden shadow-sm flex flex-col md:flex-1">
       <div className={`${COLS} bg-neutral-50 border-b border-neutral-200`}>
         {DOW.map((d, i) => (
-          <span key={d} className={`py-2 text-center text-[11px] md:text-xs font-bold
+          <span key={d} className={`py-2 text-center text-[11px] md:text-xs font-semibold
             ${i === 0 ? 'text-danger-500' : i === 6 ? 'text-primary-600' : 'text-neutral-400'}`}>
             {d}
           </span>
@@ -107,10 +108,10 @@ function SaturdayCell({
       <span className="flex flex-wrap items-center gap-1 min-w-0">
         <DayNumber day={week.day} dow={6} isToday={isToday} tone={week.isPast ? 'past' : 'normal'} />
         {week.isThisWeek && !isToday && (
-          <span className="shrink-0 rounded-full bg-primary-600 px-1.5 py-px text-[10px] font-bold text-white">이번 주</span>
+          <span className="shrink-0 rounded-full bg-primary-600 px-1.5 py-px text-[10px] font-semibold text-white">이번 주</span>
         )}
         {week.songCount > 0 && (
-          <span className="ml-auto shrink-0 inline-flex items-center gap-0.5 text-[10px] md:text-[11px] font-semibold text-neutral-400"
+          <span className="ml-auto shrink-0 inline-flex items-center gap-0.5 text-[10px] md:text-[11px] font-medium text-neutral-400"
             title={`셋리스트 ${week.songCount}곡`}>
             <Music2 className="w-3 h-3" />
             {week.songCount}
@@ -120,7 +121,7 @@ function SaturdayCell({
 
       {/* 이벤트·이름은 자르지 않고 줄을 바꾼다 — 칸이 그만큼 늘어난다 */}
       {week.event && (
-        <span className="flex items-start gap-0.5 min-w-0 rounded-md border border-amber-200/70 bg-amber-50 px-1 py-px text-[10px] leading-3.5 md:text-[11px] md:leading-4 font-bold text-amber-700">
+        <span className="flex items-start gap-0.5 min-w-0 rounded-md border border-amber-200/70 bg-amber-50 px-1 py-px text-[10px] leading-3.5 md:text-[11px] md:leading-4 font-semibold text-amber-700">
           <Star className="w-2.5 h-2.5 shrink-0 mt-0.5 md:mt-[3px] text-amber-500" />
           <span className="min-w-0 break-keep [overflow-wrap:anywhere]">{week.event}</span>
         </span>
@@ -130,11 +131,11 @@ function SaturdayCell({
       <span className="flex flex-col gap-0.5 min-w-0">
         {roles.map(f => (
           <span key={f} className="flex items-start gap-1 min-w-0">
-            <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-[5px] ${ROLE_META[f].dotClass}`} />
+            <RoleLabel role={f} size="xs" />
             <span className={`min-w-0 break-keep [overflow-wrap:anywhere] text-xs md:text-[13px] leading-4 ${
               week.roles[f]
-                ? `font-bold ${week.isPast ? 'text-neutral-500' : 'text-neutral-800'}`
-                : 'font-medium text-neutral-300'}`}>
+                ? `font-medium ${week.isPast ? 'text-neutral-500' : 'text-neutral-800'}`
+                : 'text-neutral-400'}`}>
               {week.roles[f] || '미정'}
             </span>
           </span>

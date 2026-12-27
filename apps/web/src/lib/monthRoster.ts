@@ -1,5 +1,5 @@
 /**
- * 캘린더의 한 달 담당표 — 그달 토요일마다 송리더·반주자·예배 준비, 이벤트, 셋리스트 곡 수.
+ * 캘린더의 한 달 담당표 — 그달 토요일마다 리더·반주·지원, 이벤트, 셋리스트 곡 수.
  * 화면(MonthRoster)과 공유 이미지(staffCard)가 같은 데이터를 쓴다.
  * 날짜는 로컬 날짜 문자열(YYYY-MM-DD)로만 다룬다 — toISOString은 UTC라 한국 시간에서 하루가 밀린다.
  */
@@ -9,11 +9,14 @@ import type { WeeklyHistoryItem } from '../api/history'
 export const ROLE_FIELDS = ['worship_leader', 'accompanist', 'prayer_person'] as const
 export type RoleField = (typeof ROLE_FIELDS)[number]
 
-/** 역할 이름과 색 — 표의 점, 공유 이미지의 점이 같은 색 */
-export const ROLE_META: Record<RoleField, { label: string; color: string; dotClass: string }> = {
-  worship_leader: { label: '송리더', color: '#4785b9', dotClass: 'bg-primary-500' },
-  accompanist: { label: '반주자', color: '#8b7cf6', dotClass: 'bg-[#8b7cf6]' },
-  prayer_person: { label: '예배 준비', color: '#10b981', dotClass: 'bg-success-500' },
+/**
+ * 역할 라벨 — 화면의 색 라벨(chipClass)과 공유 이미지의 라벨(chipBg·chipText)이 같은 색.
+ * 열 이름은 그대로 두고 화면에는 짧은 이름만 쓴다 (지원 = 예배 준비·기도, 열 이름 prayer_person).
+ */
+export const ROLE_META: Record<RoleField, { label: string; chipClass: string; chipBg: string; chipText: string }> = {
+  worship_leader: { label: '리더', chipClass: 'bg-primary-100 text-primary-700', chipBg: '#e5eff6', chipText: '#305884' },
+  accompanist: { label: '반주', chipClass: 'bg-[#ede9fe] text-[#6d28d9]', chipBg: '#ede9fe', chipText: '#6d28d9' },
+  prayer_person: { label: '지원', chipClass: 'bg-success-100 text-[#047857]', chipBg: '#d1fae5', chipText: '#047857' },
 }
 
 const ORDINALS = ['첫째 주', '둘째 주', '셋째 주', '넷째 주', '다섯째 주']

@@ -1,6 +1,6 @@
 /**
  * 한 달 예배 담당표 이미지 — 캘린더의 '담당표 공유'가 그려서 공유하거나 저장한다.
- * 토요일마다 한 줄, 송리더·반주자·예배 준비를 큰 글씨로. 캔버스 2D만 쓰고 서버에 묻지 않는다.
+ * 토요일마다 한 줄, 리더·반주·지원(열 머리의 색 라벨)을 큰 글씨로. 캔버스 2D만 쓰고 서버에 묻지 않는다.
  * 글꼴은 화면(body)과 같은 기기 시스템 글꼴이라 기기마다 글자 모양만 조금 다르다.
  */
 import { ROLE_FIELDS, ROLE_META, isEventOnly, marksUndecided, type RoleField, type RosterWeek } from './monthRoster'
@@ -137,7 +137,7 @@ function drawEventPill(ctx: Ctx, event: string, top: number, h: number, size: nu
   ctx.fillStyle = COLOR.eventText
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText(fitText(ctx, `★ ${event}`, w - 48, 700, size, size - 6, family), x + w / 2, top + h / 2 + 1)
+  ctx.fillText(fitText(ctx, `★ ${event}`, w - 48, 600, size, size - 6, family), x + w / 2, top + h / 2 + 1)
 }
 
 export function drawStaffCard(ctx: Ctx, input: StaffCardInput, family: string = CARD_FONT): void {
@@ -184,7 +184,7 @@ export function drawStaffCard(ctx: Ctx, input: StaffCardInput, family: string = 
   ctx.fill()
   ctx.restore()
 
-  // 열 이름 — 역할마다 화면과 같은 색 점
+  // 열 이름 — 역할마다 화면과 같은 색 라벨
   ctx.save()
   roundRectPath(ctx, TABLE_X, tableTop, TABLE_W, tableH, 40)
   ctx.clip()
@@ -194,20 +194,19 @@ export function drawStaffCard(ctx: Ctx, input: StaffCardInput, family: string = 
   const headMid = tableTop + HEAD_ROW_H / 2
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'left'
-  setFont(ctx, 700, 28, family)
+  setFont(ctx, 600, 28, family)
   ctx.fillStyle = COLOR.sub
   ctx.fillText('날짜', TABLE_X + 40, headMid)
+  ctx.textAlign = 'center'
   ROLE_FIELDS.forEach((field, i) => {
-    const label = ROLE_META[field].label
-    const dot = 9
-    const gap = 12
-    const start = roleCenter(i) - (dot * 2 + gap + ctx.measureText(label).width) / 2
-    ctx.fillStyle = ROLE_META[field].color
-    ctx.beginPath()
-    ctx.arc(start + dot, headMid, dot, 0, Math.PI * 2)
+    const { label, chipBg, chipText } = ROLE_META[field]
+    const chipW = ctx.measureText(label).width + 44
+    const chipH = 50
+    ctx.fillStyle = chipBg
+    roundRectPath(ctx, roleCenter(i) - chipW / 2, headMid - chipH / 2, chipW, chipH, 14)
     ctx.fill()
-    ctx.fillStyle = COLOR.sub
-    ctx.fillText(label, start + dot * 2 + gap, headMid)
+    ctx.fillStyle = chipText
+    ctx.fillText(label, roleCenter(i), headMid + 1)
   })
   ctx.fillStyle = COLOR.line
   ctx.fillRect(TABLE_X, tableTop + HEAD_ROW_H - 2, TABLE_W, 2)
@@ -220,10 +219,10 @@ export function drawStaffCard(ctx: Ctx, input: StaffCardInput, family: string = 
     ctx.textAlign = 'left'
     ctx.textBaseline = 'alphabetic'
     ctx.fillStyle = COLOR.ink
-    setFont(ctx, 800, 50, family)
+    setFont(ctx, 700, 50, family)
     ctx.fillText(`${week.month}/${week.day}`, TABLE_X + 40, rowTop + 72)
     ctx.fillStyle = COLOR.faint
-    setFont(ctx, 600, 26, family)
+    setFont(ctx, 500, 26, family)
     ctx.fillText(week.ordinal, TABLE_X + 40, rowTop + 110)
 
     if (isEventOnly(week)) {
@@ -239,7 +238,7 @@ export function drawStaffCard(ctx: Ctx, input: StaffCardInput, family: string = 
           // 이벤트 주는 빈 칸을 그냥 둔다
           if (marksUndecided(week)) {
             ctx.fillStyle = COLOR.faint
-            setFont(ctx, 600, 34, family)
+            setFont(ctx, 500, 34, family)
             ctx.fillText('미정', cx, rowTop + namesH / 2)
           }
           return
@@ -247,7 +246,7 @@ export function drawStaffCard(ctx: Ctx, input: StaffCardInput, family: string = 
         const firstY = rowTop + namesH / 2 - ((names.length - 1) * NAME_LINE_H) / 2
         ctx.fillStyle = COLOR.ink
         names.forEach((name, li) => {
-          ctx.fillText(fitText(ctx, name, ROLE_W - 28, 700, 42, 28, family), cx, firstY + li * NAME_LINE_H)
+          ctx.fillText(fitText(ctx, name, ROLE_W - 28, 500, 42, 28, family), cx, firstY + li * NAME_LINE_H)
         })
       })
       if (week.event) drawEventPill(ctx, week.event, rowTop + namesH - 10, 50, 27, family)

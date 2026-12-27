@@ -14,6 +14,7 @@ import { useProjectStore } from '../store/projectStore'
 import { useAuthStore } from '../store/authStore'
 import { CalendarView, formatWeekLabel, RoleSuggestionLists } from '../components/history/CalendarView'
 import { ROLE_FIELDS, ROLE_META } from '../lib/monthRoster'
+import { RoleLabel } from '../components/history/RoleLabel'
 import { useRoleSuggestions } from '../hooks/useRoleSuggestions'
 import { TIPS } from '../constants/tooltips'
 import {
@@ -389,7 +390,7 @@ function ScheduleAddModal({
             <p className="text-[11px] text-neutral-500 mt-0.5 break-keep">
               {isConflictStage
                 ? '이미 저장된 일정과 겹칩니다. 각 날짜별로 유지할 일정을 선택하세요.'
-                : '토요일마다 송리더·반주자·예배 준비를 적고 한꺼번에 저장합니다.'}
+                : '토요일마다 리더·반주·지원을 적고 한꺼번에 저장합니다.'}
             </p>
           </div>
           <button onClick={onClose} className="text-neutral-400 hover:text-neutral-600 hover:bg-neutral-100 rounded-lg p-1.5 transition-colors cursor-pointer">
@@ -402,8 +403,9 @@ function ScheduleAddModal({
             <>
               {/* 큰 화면은 표, 휴대폰은 토요일마다 카드 (날짜 한 줄 + 담당자 세 칸) */}
               <div className="hidden sm:grid grid-cols-[1.25fr_1fr_1fr_1fr_1.75rem] gap-2 mb-2 px-1">
-                {['날짜', ...ROLE_FIELDS.map(f => ROLE_META[f].label)].map(h => (
-                  <span key={h} className="text-[11px] font-bold text-neutral-500">{h}</span>
+                <span className="text-[11px] font-semibold text-neutral-500">날짜</span>
+                {ROLE_FIELDS.map(f => (
+                  <span key={f}><RoleLabel role={f} /></span>
                 ))}
               </div>
               <div className="flex flex-col gap-2">
@@ -424,9 +426,8 @@ function ScheduleAddModal({
                     <div className="grid grid-cols-3 gap-2 sm:contents">
                       {SCHEDULE_FIELDS.map(({ key, role }) => (
                         <label key={key} className="flex flex-col gap-1 min-w-0 sm:contents">
-                          <span className="sm:hidden flex items-center gap-1 text-[11px] font-bold text-neutral-500">
-                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${ROLE_META[role].dotClass}`} />
-                            {ROLE_META[role].label}
+                          <span className="sm:hidden">
+                            <RoleLabel role={role} size="xs" />
                           </span>
                           <input
                             type="text"
@@ -541,7 +542,7 @@ function RolesDisplay({ leader, accompanist, prayer }: { leader: string; accompa
   if (empty) return <p className="text-[10px] text-neutral-300 font-medium">담당자 없음</p>
   return (
     <div className="flex flex-col gap-0.5">
-      {[['송리더', leader], ['반주자', accompanist], ['예배 준비', prayer]].map(([label, val]) =>
+      {[[ROLE_META.worship_leader.label, leader], [ROLE_META.accompanist.label, accompanist], [ROLE_META.prayer_person.label, prayer]].map(([label, val]) =>
         val ? (
           <p key={label} className="text-[10px] text-neutral-600">
             <span className="text-neutral-400 font-bold">{label} </span>{val}
@@ -568,7 +569,7 @@ function AddMenu({ onAddSchedule, onAddEntry }: { onAddSchedule: () => void; onA
   }, [open])
 
   const items = [
-    { icon: Users, title: '담당자 일정', desc: '여러 주의 송리더·반주자·예배 준비를 한 번에', onClick: onAddSchedule },
+    { icon: Users, title: '담당자 일정', desc: '여러 주의 리더·반주·지원을 한 번에', onClick: onAddSchedule },
     { icon: ListMusic, title: '셋리스트 기록', desc: '부른 곡과 진행 순서를 저장', onClick: onAddEntry },
   ]
 

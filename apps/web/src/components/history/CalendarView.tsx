@@ -4,13 +4,14 @@ import { updateHistoryRoles, type WeeklyHistoryItem } from '../../api/history'
 import { TIPS } from '../../constants/tooltips'
 import { useAuthStore } from '../../store/authStore'
 import {
-  ROLE_FIELDS, ROLE_META, buildRoster, defaultMonth, defaultWeek, shownRoles, weeksMissingRoles,
+  ROLE_FIELDS, buildRoster, defaultMonth, defaultWeek, shownRoles, weeksMissingRoles,
   type RoleField, type RosterWeek,
 } from '../../lib/monthRoster'
 import { staffCardInput } from '../../lib/staffCard'
 import { useRoleSuggestions } from '../../hooks/useRoleSuggestions'
 import { MonthGrid } from './MonthGrid'
 import { MonthRoster } from './MonthRoster'
+import { RoleLabel } from './RoleLabel'
 import { StaffCardDialog } from './StaffCardDialog'
 import { ChevronLeft, ChevronRight, X, Edit, Plus, FolderOpen, Star, Share2, Trash2 } from 'lucide-react'
 
@@ -106,9 +107,9 @@ function RolesEditModal({
         <div className="px-6 py-4 space-y-4">
           {ROLE_FIELDS.map(f => (
             <label key={f} className="flex flex-col gap-1.5">
-              <span className="text-xs font-bold text-neutral-500 flex items-center gap-1.5">
-                <span className={`w-2 h-2 rounded-full ${ROLE_META[f].dotClass}`} />
-                {ROLE_META[f].label}
+              <span className="flex items-center gap-1.5 text-xs font-medium text-neutral-400">
+                <RoleLabel role={f} />
+                {f === 'prayer_person' && <span>예배 준비·기도</span>}
               </span>
               <input
                 type="text"
@@ -116,12 +117,12 @@ function RolesEditModal({
                 value={roles[f]}
                 onChange={e => setRoles(r => ({ ...r, [f]: e.target.value }))}
                 className={ROLE_INPUT_CLASS}
-                placeholder={f === 'prayer_person' ? '예배 준비·기도 담당' : '이름'}
+                placeholder="이름"
               />
             </label>
           ))}
           <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-bold text-neutral-500 flex items-center gap-1.5">
+            <span className="text-xs font-semibold text-neutral-500 flex items-center gap-1.5">
               <Star className="w-3.5 h-3.5 text-amber-400" />
               이벤트 <span className="font-medium text-neutral-400">(선택)</span>
             </span>
@@ -147,7 +148,7 @@ function RolesEditModal({
 // ── 고른 토요일 상세 (데스크톱 오른쪽, 휴대폰은 달력·담당표 아래) ────────────
 
 function DayBadge({ week }: { week: RosterWeek }) {
-  const base = 'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold'
+  const base = 'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold'
   if (week.daysLeft === 0) return <span className={`${base} bg-primary-600 text-white`}>오늘</span>
   if (week.isThisWeek) return <span className={`${base} bg-primary-100 text-primary-700`}>이번 주 · D-{week.daysLeft}</span>
   if (week.daysLeft > 0) return <span className={`${base} bg-neutral-100 text-neutral-600`}>D-{week.daysLeft}</span>
@@ -173,19 +174,19 @@ function DetailPanel({
     <div className="flex flex-col h-full bg-white">
       <div className="px-5 py-4 border-b border-neutral-100 shrink-0">
         <div className="flex items-center gap-2 flex-wrap">
-          <h2 className="text-base font-extrabold text-neutral-900">{week.month}월 {week.day}일 토요일</h2>
+          <h2 className="text-base font-bold text-neutral-900">{week.month}월 {week.day}일 토요일</h2>
           <DayBadge week={week} />
         </div>
-        <p className="text-[11px] text-neutral-400 font-semibold mt-1">{week.ordinal} · {formatWeekLabel(week.date)}</p>
+        <p className="text-[11px] text-neutral-400 font-medium mt-1">{week.ordinal} · {formatWeekLabel(week.date)}</p>
       </div>
 
       <div className="flex-1 overflow-y-auto divide-y divide-neutral-100">
         <section className="px-5 py-4">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-xs font-bold text-neutral-500">담당자</h3>
+            <h3 className="text-xs font-semibold text-neutral-500">담당자</h3>
             <button onClick={onEditRoles}
               title={hasRoles ? TIPS.calendar.rolesEdit : TIPS.calendar.rolesAdd}
-              className="text-xs font-bold text-primary-600 hover:text-primary-700 flex items-center gap-1 cursor-pointer">
+              className="text-xs font-semibold text-primary-600 hover:text-primary-700 flex items-center gap-1 cursor-pointer">
               {hasRoles ? <Edit className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
               <span>{hasRoles ? '수정' : '정하기'}</span>
             </button>
@@ -193,18 +194,17 @@ function DetailPanel({
           {week.event && (
             <div className="mb-2 flex items-center gap-2 rounded-xl border border-amber-200/60 bg-amber-50 px-3 py-2">
               <Star className="w-4 h-4 text-amber-500 shrink-0" />
-              <span className="text-sm font-bold text-amber-800 truncate">{week.event}</span>
+              <span className="text-sm font-semibold text-amber-800 break-keep">{week.event}</span>
             </div>
           )}
           {roles.length > 0 && (
           <dl className="space-y-1.5">
             {roles.map(f => (
               <div key={f} className="flex items-center gap-3 rounded-xl bg-neutral-50 px-3 py-2.5">
-                <dt className="flex items-center gap-1.5 w-20 shrink-0 text-xs font-semibold text-neutral-500">
-                  <span className={`w-2 h-2 rounded-full ${ROLE_META[f].dotClass}`} />
-                  {ROLE_META[f].label}
+                <dt className="w-12 shrink-0">
+                  <RoleLabel role={f} />
                 </dt>
-                <dd className={`min-w-0 truncate text-sm ${week.roles[f] ? 'font-bold text-neutral-900' : 'font-semibold text-neutral-400'}`}>
+                <dd className={`min-w-0 break-keep text-sm ${week.roles[f] ? 'font-medium text-neutral-900' : 'text-neutral-400'}`}>
                   {week.roles[f] || '미정'}
                 </dd>
               </div>
@@ -215,20 +215,20 @@ function DetailPanel({
 
         <section className="px-5 py-4">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-xs font-bold text-neutral-500">
-              셋리스트{songs.length > 0 && <span className="font-semibold text-neutral-400"> · {songs.length}곡</span>}
+            <h3 className="text-xs font-semibold text-neutral-500">
+              셋리스트{songs.length > 0 && <span className="font-medium text-neutral-400"> · {songs.length}곡</span>}
             </h3>
             {item ? (
               <button onClick={() => onEditEntries(item)}
                 title={TIPS.calendar.entriesEdit}
-                className="text-xs font-bold text-primary-600 hover:text-primary-700 flex items-center gap-1 cursor-pointer">
+                className="text-xs font-semibold text-primary-600 hover:text-primary-700 flex items-center gap-1 cursor-pointer">
                 {songs.length ? <Edit className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
                 <span>{songs.length ? '수정' : '곡 넣기'}</span>
               </button>
             ) : onAddEntries && (
               <button onClick={() => onAddEntries(week.date)}
                 title={TIPS.calendar.entriesAdd}
-                className="text-xs font-bold text-primary-600 hover:text-primary-700 flex items-center gap-1 cursor-pointer">
+                className="text-xs font-semibold text-primary-600 hover:text-primary-700 flex items-center gap-1 cursor-pointer">
                 <Plus className="w-3.5 h-3.5" />
                 <span>기록하기</span>
               </button>
@@ -238,10 +238,10 @@ function DetailPanel({
             <ol className="space-y-1.5">
               {songs.map((e, i) => (
                 <li key={i} className="flex gap-3 items-center rounded-xl border border-neutral-100 bg-neutral-50/50 px-3 py-2">
-                  <span className="text-[11px] font-bold bg-neutral-200 text-neutral-600 w-5 h-5 flex items-center justify-center rounded-full shrink-0">{i + 1}</span>
-                  <span className="flex-1 min-w-0 text-sm font-semibold text-neutral-800 truncate">{e.title}</span>
+                  <span className="text-[11px] font-semibold bg-neutral-200 text-neutral-600 w-5 h-5 flex items-center justify-center rounded-full shrink-0">{i + 1}</span>
+                  <span className="flex-1 min-w-0 text-sm font-medium text-neutral-800 truncate">{e.title}</span>
                   {e.sequence && (
-                    <span className="shrink-0 text-[10px] font-bold font-mono bg-neutral-200/60 text-neutral-500 rounded px-1.5 py-0.5">{e.sequence}</span>
+                    <span className="shrink-0 text-[10px] font-medium font-mono bg-neutral-200/60 text-neutral-500 rounded px-1.5 py-0.5">{e.sequence}</span>
                   )}
                 </li>
               ))}
@@ -267,7 +267,7 @@ function DetailPanel({
         <div className="px-5 py-4 border-t border-neutral-100 shrink-0">
           <button onClick={() => onLoad(item)}
             title={TIPS.calendar.load}
-            className="w-full text-sm font-bold bg-primary-600 text-white rounded-xl py-3 hover:bg-primary-700 active:bg-primary-800 transition-colors flex items-center justify-center gap-1.5 cursor-pointer">
+            className="w-full text-sm font-semibold bg-primary-600 text-white rounded-xl py-3 hover:bg-primary-700 active:bg-primary-800 transition-colors flex items-center justify-center gap-1.5 cursor-pointer">
             <FolderOpen className="w-4 h-4" />
             <span>셋리스트 불러오기</span>
           </button>
@@ -330,7 +330,7 @@ export function CalendarView({ history, view, onLoad, onEditEntries, onAddEntrie
             className="text-neutral-500 hover:text-neutral-800 w-9 h-9 flex items-center justify-center rounded-lg hover:bg-neutral-100 transition-colors cursor-pointer">
             <ChevronLeft className="w-5 h-5" />
           </button>
-          <h2 className="min-w-[6.5rem] text-center text-base font-extrabold text-neutral-900">{year}년 {month + 1}월</h2>
+          <h2 className="min-w-[6.5rem] text-center text-base font-bold text-neutral-900">{year}년 {month + 1}월</h2>
           <button onClick={() => showMonth(new Date(year, month + 1, 1))}
             title={TIPS.calendar.nextMonth}
             className="text-neutral-500 hover:text-neutral-800 w-9 h-9 flex items-center justify-center rounded-lg hover:bg-neutral-100 transition-colors cursor-pointer">
@@ -339,37 +339,25 @@ export function CalendarView({ history, view, onLoad, onEditEntries, onAddEntrie
           {!isHomeMonth && (
             <button onClick={() => showMonth(defaultMonth())}
               title={TIPS.calendar.today}
-              className="ml-1 text-xs font-bold text-primary-600 border border-primary-200 hover:bg-primary-50 rounded-full px-2.5 py-1 transition-colors cursor-pointer">
+              className="ml-1 text-xs font-semibold text-primary-600 border border-primary-200 hover:bg-primary-50 rounded-full px-2.5 py-1 transition-colors cursor-pointer">
               오늘
             </button>
           )}
           <button onClick={() => setSharing(true)}
             title={TIPS.calendar.share}
-            className="ml-auto inline-flex items-center gap-1.5 text-xs font-bold text-primary-700 bg-primary-50 hover:bg-primary-100 border border-primary-200 rounded-xl px-3 py-2 transition-colors cursor-pointer">
+            className="ml-auto inline-flex items-center gap-1.5 text-xs font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 border border-primary-200 rounded-xl px-3 py-2 transition-colors cursor-pointer">
             <Share2 className="w-3.5 h-3.5" />
             <span>담당표 공유</span>
           </button>
         </div>
 
         <div className="p-3 md:p-5 flex flex-col gap-2.5 md:flex-1">
-          <div className="px-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <p className="text-xs text-neutral-500">
-              토요일 예배 {weeks.length}번 ·{' '}
-              {missing > 0
-                ? <span className="font-bold text-amber-700">담당자가 빈 주 {missing}번</span>
-                : <span className="font-semibold text-success-600">담당자가 모두 정해졌어요</span>}
-            </p>
-            {view === 'calendar' && (
-              <ul className="flex items-center gap-2.5 text-[11px] font-semibold text-neutral-500">
-                {ROLE_FIELDS.map(f => (
-                  <li key={f} className="flex items-center gap-1">
-                    <span className={`w-2 h-2 rounded-full ${ROLE_META[f].dotClass}`} />
-                    {ROLE_META[f].label}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          <p className="px-1 text-xs text-neutral-500">
+            토요일 예배 {weeks.length}번 ·{' '}
+            {missing > 0
+              ? <span className="font-semibold text-amber-700">담당자가 빈 주 {missing}번</span>
+              : <span className="font-medium text-success-600">담당자가 모두 정해졌어요</span>}
+          </p>
           {view === 'calendar'
             ? <MonthGrid year={year} month={month} weeks={weeks} selectedDate={selectedWeek?.date ?? null} onSelect={setSelectedDate} />
             : <MonthRoster weeks={weeks} selectedDate={selectedWeek?.date ?? null} onSelect={setSelectedDate} />}
