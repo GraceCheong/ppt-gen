@@ -8,6 +8,12 @@ const DOW = ['일', '월', '화', '수', '목', '금', '토']
 /** 토요일 칸을 넓게 — 담당자 세 명이 들어간다 */
 const COLS = 'grid grid-cols-[repeat(6,minmax(0,1fr))_minmax(0,2.5fr)] lg:grid-cols-[repeat(6,minmax(0,1fr))_minmax(0,1.7fr)]'
 
+/**
+ * 줄 높이 — 모든 줄이 '날짜 + 담당자 세 줄' 높이에서 시작하고, 이벤트나 긴 이름이 있으면 그만큼 늘어난다.
+ * 데스크톱은 남는 높이를 줄마다 고르게 나눈다 (auto 줄은 그리드 높이에 맞춰 늘어남).
+ */
+const ROWS = 'auto-rows-[minmax(6rem,auto)] md:flex-1 md:auto-rows-[minmax(6.25rem,auto)]'
+
 /** 칸 사이 선 — 마지막 열과 마지막 줄은 바깥 테두리와 겹치지 않게 뺀다 */
 const CELL = 'border-b border-r border-neutral-100 [&:nth-child(7n)]:border-r-0 [&:nth-last-child(-n+7)]:border-b-0'
 
@@ -52,7 +58,7 @@ export function MonthGrid({
         ))}
       </div>
 
-      <div className={`${COLS} auto-rows-[minmax(3.5rem,auto)] md:flex-1 md:auto-rows-[minmax(5.5rem,1fr)]`}>
+      <div className={`${COLS} ${ROWS}`}>
         {calendarDays(year, month).map(c => {
           const inThisWeek = c.date >= thisSunday && c.date <= thisSaturday
           const week = c.inMonth ? bySaturday.get(c.date) : undefined
@@ -98,7 +104,7 @@ function SaturdayCell({
         ${selected ? 'bg-primary-50 ring-2 ring-inset ring-primary-500'
           : week.isThisWeek ? 'bg-primary-50/70 hover:bg-primary-50' : 'hover:bg-neutral-50'}`}
     >
-      <span className="flex items-center gap-1 min-w-0">
+      <span className="flex flex-wrap items-center gap-1 min-w-0">
         <DayNumber day={week.day} dow={6} isToday={isToday} tone={week.isPast ? 'past' : 'normal'} />
         {week.isThisWeek && !isToday && (
           <span className="shrink-0 rounded-full bg-primary-600 px-1.5 py-px text-[10px] font-bold text-white">이번 주</span>
@@ -112,19 +118,20 @@ function SaturdayCell({
         )}
       </span>
 
+      {/* 이벤트·이름은 자르지 않고 줄을 바꾼다 — 칸이 그만큼 늘어난다 */}
       {week.event && (
-        <span className="flex items-center gap-0.5 min-w-0 rounded-md border border-amber-200/70 bg-amber-50 px-1 py-px text-[10px] md:text-[11px] font-bold text-amber-700">
-          <Star className="w-2.5 h-2.5 shrink-0 text-amber-500" />
-          <span className="truncate">{week.event}</span>
+        <span className="flex items-start gap-0.5 min-w-0 rounded-md border border-amber-200/70 bg-amber-50 px-1 py-px text-[10px] leading-3.5 md:text-[11px] md:leading-4 font-bold text-amber-700">
+          <Star className="w-2.5 h-2.5 shrink-0 mt-0.5 md:mt-[3px] text-amber-500" />
+          <span className="min-w-0 break-keep [overflow-wrap:anywhere]">{week.event}</span>
         </span>
       )}
 
       {roles.length > 0 && (
       <span className="flex flex-col gap-0.5 min-w-0">
         {roles.map(f => (
-          <span key={f} className="flex items-center gap-1 min-w-0">
-            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${ROLE_META[f].dotClass}`} />
-            <span className={`truncate text-xs md:text-[13px] leading-4 ${
+          <span key={f} className="flex items-start gap-1 min-w-0">
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-[5px] ${ROLE_META[f].dotClass}`} />
+            <span className={`min-w-0 break-keep [overflow-wrap:anywhere] text-xs md:text-[13px] leading-4 ${
               week.roles[f]
                 ? `font-bold ${week.isPast ? 'text-neutral-500' : 'text-neutral-800'}`
                 : 'font-medium text-neutral-300'}`}>
