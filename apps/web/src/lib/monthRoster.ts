@@ -12,14 +12,14 @@ export type RoleField = (typeof ROLE_FIELDS)[number]
 /**
  * 역할 라벨 — 화면(RoleLabel)과 공유 이미지(staffCard)가 이 색 하나를 같이 쓴다.
  * 앱 팔레트에서 가져온 색: 리더는 primary-100/700 그대로, 반주·지원은 그와 같은 밝기(OKLCH)에
- * 색만 첫 화면 배경의 라벤더(#d6cdfb)와 success 초록으로 돌린 것 — 셋이 같은 무게로 보이고
- * 글자 대비도 모두 6:1 안팎 (작은 글씨도 읽힌다).
+ * 색만 첫 화면 배경의 라벤더(#d6cdfb)와 곡 관계도의 분홍으로 돌린 것 — 셋이 같은 무게로 보이고
+ * 글자 대비도 모두 6:1 안팎 (작은 글씨도 읽힌다). 노랑·주황은 이벤트 표시, 빨강은 오류·삭제의 색이라 쓰지 않는다.
  * 열 이름은 그대로 두고 화면에는 짧은 이름만 쓴다 (지원 = 예배 준비·기도, 열 이름 prayer_person).
  */
 export const ROLE_META: Record<RoleField, { label: string; chipBg: string; chipText: string }> = {
   worship_leader: { label: '리더', chipBg: '#e5eff6', chipText: '#305884' },
   accompanist: { label: '반주', chipBg: '#ebe7f8', chipText: '#594c81' },
-  prayer_person: { label: '지원', chipBg: '#e0f2e9', chipText: '#1b6448' },
+  prayer_person: { label: '지원', chipBg: '#f7e4eb', chipText: '#7a415b' },
 }
 
 const ORDINALS = ['첫째 주', '둘째 주', '셋째 주', '넷째 주', '다섯째 주']
