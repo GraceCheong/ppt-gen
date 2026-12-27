@@ -74,7 +74,7 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 **이력 페이지 (`/history`)**
 - 달력 뷰: 월별 달력 + 선택된 토요일 상세 패널 (인도자·반주자·기도자·셋리스트)
 - 목록 뷰: `N주차, YY.MM.DD` 형식, 인도자 굵게
-- 주간 이력 등록(POST) / 곡 수정(PUT) / 담당자 수정(PUT) — 모두 비밀번호 필요
+- 주간 이력 등록(POST) / 곡 수정(PUT) / 담당자 수정(PUT) / 삭제(DELETE) — 모두 로그인 필요, 내 교회 이력만
 - 이력 저장·수정 시 자동으로 `lyrics_catalog`에 upsert
 
 **곡 관계도 (`/graph`)**
@@ -162,9 +162,9 @@ POST   /api/lyrics/bulk
 POST   /api/lyrics/download
 GET    /api/history/weekly?year_from=
 POST   /api/history/weekly
-PUT    /api/history/weekly/{date}/entries    # 비밀번호 필요
-PUT    /api/history/weekly/{date}/roles      # 비밀번호 필요
-GET    /api/history/db
+PUT    /api/history/weekly/{date}/entries    # 로그인 필요 (내 교회 이력만)
+PUT    /api/history/weekly/{date}/roles      # 로그인 필요 (내 교회 이력만)
+GET    /api/history/db                       # 관리자 전용 — DB 파일 (회원 정보 포함). 레거시 /history/db는 410
 POST   /api/exports/pptx
 POST   /api/exports/songlist-card
 GET    /api/jobs/{job_id}
@@ -291,6 +291,7 @@ types/
 | 공개 페이지 미리 그리기 | 빌드 때 `react-dom/server`로 HTML을 만들어 두고, 브라우저에서는 `createRoot`가 다시 그린다 (hydrate 안 함) | SPA의 index.html은 비어 있어 자바스크립트를 실행하지 않는 크롤러(광고 심사·검색)가 내용을 못 본다. 다시 그리면 로그인 상태에 따라 화면이 달라도 hydration 불일치가 없다 |
 | 루트 도메인 | `sccatempo.app`은 공개 페이지만, 앱 화면은 `porr.sccatempo.app`으로 보낸다 (웹앱 `AppGate`) | AdSense는 루트 도메인만 사이트로 받고 ads.txt도 루트에서 읽는다. 로그인 쿠키와 카카오 Redirect URI는 porr 한 곳에 둔다 |
 | 인덱스 | PK와 같은 열의 인덱스는 만들지 않고, 행 단위 조회 열에는 인덱스 (`_migrate_tune_indexes`, `test_db_migration.py`가 검사) | 중복 인덱스는 쓰기만 느리게 하고, 인덱스 없는 조회는 매번 전체 스캔 |
+| DB 파일 내려받기 | `/api/history/db`는 관리자만, 예전 데스크톱 앱용 `/history/db`는 410 (`test_history_db_download.py`) | DB 파일에 회원 이메일·비밀번호 해시·카카오 연동이 들어 있다. 2026-12-27까지 레거시 경로로 누구나 받을 수 있었다 |
 
 ---
 

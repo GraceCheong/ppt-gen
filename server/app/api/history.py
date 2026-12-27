@@ -3,7 +3,7 @@ import datetime
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 
-from server.app.api.deps import get_optional_auth_context, require_user
+from server.app.api.deps import get_optional_auth_context, require_admin, require_user
 from server.app.models.auth import AuthContext
 from server.app.services.db import history_db_path, init_history_db
 from server.app.services.history_service import (
@@ -171,17 +171,13 @@ def _read_db_bytes() -> bytes:
 
 @router.get("/history/db", response_class=Response)
 def download_history_db_legacy():
-    """레거시 GUI 호환용 — 인증 없이 DB 다운로드."""
-    return Response(
-        content=_read_db_bytes(),
-        media_type="application/octet-stream",
-        headers={"Content-Disposition": 'attachment; filename="weekly_repertoire.db"'},
-    )
+    """예전 데스크톱 앱이 받던 DB 파일 — 회원 이메일·비밀번호 해시가 들어 있어 내주지 않는다 (2026-12-27)."""
+    raise HTTPException(410, detail="DB 파일 내려받기는 보안 문제로 중단되었습니다.")
 
 
 @router.get("/api/history/db", response_class=Response)
-def download_history_db(_auth: AuthContext = Depends(require_user)):
-    """로그인 필수 DB 다운로드."""
+def download_history_db(_auth: AuthContext = Depends(require_admin)):
+    """관리자 전용 DB 다운로드 — 파일에 회원 정보(이메일·비밀번호 해시·카카오 연동)가 들어 있다."""
     return Response(
         content=_read_db_bytes(),
         media_type="application/octet-stream",
