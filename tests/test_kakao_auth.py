@@ -221,6 +221,7 @@ def test_kakao_signup_to_an_existing_church_needs_its_invite_code(env):
     c = env["client"]()
     _callback(c, "code-new", _login(c))
     assert c.post("/auth/kakao/signup", json={"church": "A교회", "nickname": "닉"}).status_code == 400
+    assert c.post("/auth/kakao/signup", json={"church": "A 교회", "nickname": "닉"}).status_code == 400  # 띄어쓰기만 달라도
     assert c.post("/auth/kakao/signup", json={"church": "A교회", "nickname": "닉", "invite_code": "WRONG-CODE"}).status_code == 403
     r = c.post("/auth/kakao/signup", json={"church": "A교회", "nickname": "닉", "invite_code": code.lower()})
     assert r.status_code == 200 and r.json()["user"]["church"] == "A교회"

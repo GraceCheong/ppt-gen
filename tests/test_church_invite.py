@@ -124,6 +124,41 @@ def test_joining_an_existing_church_needs_its_code(env):
     assert r.status_code == 200 and r.json()["user"]["church"] == "A교회"
 
 
+def test_a_name_that_differs_only_in_spaces_is_the_same_church(env):
+    """'새 교회'에 'A 교회'를 적어도 이미 있는 'A교회'다 — 빈 교회를 하나 더 만들지 않고, 코드가 맞으면 'A교회'로 (2026-12-28)."""
+    path = env["path"]
+    for name in ("A 교회", "  A  교회 ", "A\u3000교회", "A\t교회"):
+        r = _signup(env["client"](), name, "sp1")
+        assert r.status_code == 400 and r.json()["detail"].startswith("이미 있는 교회"), name  # 웹은 이 문구로 안내를 띄운다
+    assert _user_count(path) == 1 and set(_codes(path)) == {"A교회"}
+    assert _signup(env["client"](), "A 교회", "sp1", "ABCD-EFGH").status_code == 403
+    code = env["client"]("u1").get("/auth/church/invite").json()["invite_code"]
+    r = _signup(env["client"](), "A 교회", "sp1", code)
+    assert r.status_code == 200 and r.json()["user"]["church"] == "A교회"
+    assert set(_codes(path)) == {"A교회"}
+    # 띄어쓰기 말고 다른 글자가 다르면 다른 교회 — 예전처럼 새로 만든다
+    r = _signup(env["client"](), "A교회2", "sp2")
+    assert r.status_code == 200 and r.json()["user"]["church"] == "A교회2"
+
+
+def test_spacing_twins_already_in_the_db_join_by_their_own_code(env):
+    """예전에 띄어쓰기만 다르게 두 교회가 생겼다면 — 어느 쪽 이름을 적어도 코드가 맞는 교회로 간다."""
+    from server.app.services import church_service
+
+    with sqlite3.connect(env["path"]) as conn:
+        church_service.ensure_church(conn, "A 교회")
+    twin = church_service.invite_code("A 교회")
+    mine = church_service.invite_code("A교회")
+    r = _signup(env["client"](), "A교회", "tw1", twin)
+    assert r.status_code == 200 and r.json()["user"]["church"] == "A 교회"
+    r = _signup(env["client"](), "A 교회", "tw2", mine)
+    assert r.status_code == 200 and r.json()["user"]["church"] == "A교회"
+    assert church_service.churches_named("A교회") == ["A교회", "A 교회"]
+    assert church_service.churches_named(" A  교회") == ["A교회", "A 교회"]
+    assert church_service.churches_named("A 교회") == ["A 교회", "A교회"]
+    assert church_service.churches_named("") == []
+
+
 def test_a_new_church_needs_no_code_and_gets_one(env):
     r = _signup(env["client"](), "새교회", "n2")
     assert r.status_code == 200

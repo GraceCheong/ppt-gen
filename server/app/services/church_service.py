@@ -4,6 +4,7 @@
 - 새 교회는 만들 때 코드가 생긴다. 회원은 내 정보에서 코드를 보거나 새로 만든다 — 새로 만들면 예전 코드로는 가입할 수 없다.
 - 이미 가입한 회원은 그대로다. 코드는 가입할 때만 본다.
 - 가입 화면에는 교회 목록이 없다 — 코드만 받아 그 코드의 교회로 가입한다 (church_for_code, 2026-12-28 사용자가 정함).
+- '새 교회'에 적은 이름이 이미 있는 교회와 띄어쓰기만 달라도('우리 교회' ↔ '우리교회') 이미 있는 교회다 (churches_named, 2026-12-28).
 
 2026-12-27 전에는 가입 화면에서 교회를 고르기만 하면 그 교회 이력을 보고 고치고 지울 수 있었다.
 """
@@ -13,6 +14,7 @@ import hmac
 import re
 import secrets
 import sqlite3
+import unicodedata
 from datetime import datetime, timezone
 
 from server.app.services import db as _db  # 부를 때마다 _db.history_db_path() — 테스트가 db 모듈만 바꿔도 따라가게
@@ -72,9 +74,20 @@ def ensure_church(conn: sqlite3.Connection, name: str, now: str | None = None) -
 
 # ── API에서 쓰는 함수 ─────────────────────────────────────────────────────────
 
-def church_exists(name: str) -> bool:
+def name_key(name: str | None) -> str:
+    """교회 이름 비교 키 — 띄어쓰기와 유니코드 조합 차이는 무시한다 ('우리 교회' = '우리교회')."""
+    return re.sub(r"\s+", "", unicodedata.normalize("NFC", name or ""))
+
+
+def churches_named(name: str) -> list[str]:
+    """이 이름의 교회들 — 띄어쓰기만 다른 이름도 같은 교회로 본다. 이름이 꼭 같은 교회가 먼저, 없으면 빈 목록."""
+    want = name_key(name)
+    if not want:
+        return []
     with sqlite3.connect(_db.history_db_path()) as conn:
-        return conn.execute("SELECT 1 FROM churches WHERE name = ?", (name.strip(),)).fetchone() is not None
+        names = [row[0] for row in conn.execute("SELECT name FROM churches ORDER BY rowid")]
+    same = [n for n in names if name_key(n) == want]
+    return sorted(same, key=lambda n: n != name.strip())
 
 
 def code_matches(name: str, code: str | None) -> bool:

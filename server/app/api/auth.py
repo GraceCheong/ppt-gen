@@ -41,27 +41,34 @@ def get_churches():
     raise HTTPException(410, detail="교회 목록은 더 이상 제공하지 않습니다.")
 
 
-def require_invite_code(church: str, invite_code: str | None) -> None:
-    """이미 있는 교회에 가입하려면 그 교회 초대 코드가 맞아야 한다. 새 교회는 코드 없이 만든다 (회원가입·카카오 가입 공통)."""
-    if not church_service.church_exists(church):
-        return
+def require_invite_code(church: str, invite_code: str | None) -> str:
+    """가입할 교회 이름 — 이미 있는 교회에 가입하려면 그 교회 초대 코드가 맞아야 한다. 새 교회는 코드 없이 만든다
+    (회원가입·카카오 가입 공통).
+
+    띄어쓰기만 다른 이름('우리 교회' ↔ '우리교회')도 이미 있는 교회다 — 코드가 맞으면 그 교회의 이름으로 가입하고,
+    조용히 빈 교회를 하나 더 만들지 않는다 (2026-12-28). 새 교회면 받은 이름 그대로 돌려준다.
+    """
+    same = church_service.churches_named(church)
+    if not same:
+        return church.strip()
     if not church_service.normalize_code(invite_code):
         raise HTTPException(400, detail="이미 있는 교회입니다. 교회 멤버에게 받은 초대 코드를 입력해 주세요.")
-    if not church_service.code_matches(church, invite_code):
-        raise HTTPException(403, detail="초대 코드가 맞지 않습니다. 교회 멤버에게 다시 확인해 주세요.")
+    for name in same:
+        if church_service.code_matches(name, invite_code):
+            return name
+    raise HTTPException(403, detail="초대 코드가 맞지 않습니다. 교회 멤버에게 다시 확인해 주세요.")
 
 
 def signup_church(church: str, invite_code: str | None) -> str:
     """가입할 교회 (회원가입·카카오 가입 공통).
 
     - 교회 이름 없이 초대 코드만 오면 그 코드의 교회 — 가입 화면은 교회 목록 없이 코드나 새 교회 이름을 받는다 (2026-12-28).
-    - 교회 이름이 오면 예전과 같다: 이미 있는 교회는 그 교회 코드가 맞아야 하고, 없는 교회는 새로 만든다
-      (예전 화면은 교회 이름과 코드를 같이 보낸다).
+    - 교회 이름이 오면 예전과 같다: 이미 있는 교회(띄어쓰기만 다른 이름도)는 그 교회 코드가 맞아야 하고,
+      없는 교회는 새로 만든다 (예전 화면은 교회 이름과 코드를 같이 보낸다).
     """
     church = church.strip()
     if church:
-        require_invite_code(church, invite_code)
-        return church
+        return require_invite_code(church, invite_code)
     if not church_service.normalize_code(invite_code):
         raise HTTPException(400, detail=_CHURCH_REQUIRED)
     found = church_service.church_for_code(invite_code)
