@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import type { WeeklyHistoryItem } from '../src/api/history.ts'
 import type { YearSong } from '../src/api/stats.ts'
 import { roleTop, staffStats } from '../src/lib/staffStats.ts'
-import { buildYearReview, defaultReviewYear, reviewYears, yearReviewSubtitle } from '../src/lib/yearReview.ts'
+import { buildYearReview, defaultReviewYear, reviewYears } from '../src/lib/yearReview.ts'
 
 function week(date: string, opts: { leader?: string; acc?: string; support?: string; event?: string; songs?: number } = {}): WeeklyHistoryItem {
   return {
@@ -57,7 +57,6 @@ test('한 해 숫자 — 지난 토요일만, 빈 기록은 빼고', () => {
   assert.equal(r.songCount, 5)
   assert.equal(r.peopleCount, 4)
   assert.equal(r.lastWeek, '2026-12-26')
-  assert.equal(yearReviewSubtitle(r), '12월 26일 예배까지 · 담당자 기록 3주 · 셋리스트 3주')
 })
 
 test('가장 많이 부른 곡 — 같은 횟수는 같은 순위, 3위와 같은 곡 수', () => {
@@ -95,5 +94,4 @@ test('아직 오지 않은 주만 있는 해 — 숫자는 모두 0', () => {
   assert.equal(r.staffWeeks, 0)
   assert.equal(r.lastWeek, null)
   assert.deepEqual(r.roleTops, { worship_leader: null, accompanist: null, prayer_person: null })
-  assert.equal(yearReviewSubtitle(r), '담당자 기록 0주 · 셋리스트 0주')
 })

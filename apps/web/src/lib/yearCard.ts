@@ -5,7 +5,7 @@
 import { ROLE_FIELDS, ROLE_META } from './monthRoster'
 import { CARD_FONT, fitText, roundRectPath, setFont, type CanvasLike } from './staffCard'
 import { RANK_MEDALS, type RoleTop } from './staffStats'
-import { yearReviewSubtitle, type YearReview } from './yearReview'
+import type { YearReview } from './yearReview'
 
 export interface YearCardInput {
   review: YearReview
@@ -63,19 +63,17 @@ export function drawYearCard(ctx: Ctx, input: YearCardInput, family: string = CA
   ctx.fillStyle = glow
   ctx.fillRect(0, 0, WIDTH, HEIGHT) // 번짐이 끝나는 곳에 선이 생기지 않게 캔버스 전체에
 
-  // 제목
+  // 제목 — 아래 설명 줄은 두지 않는다 (2026-12-28 사용자가 정함). 자리는 일정표 이미지와 같다
   const textLeft = PAD + 24
   const textMax = INNER - 48
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'
   if (input.church) {
     ctx.fillStyle = COLOR.brand
-    ctx.fillText(fitText(ctx, input.church, textMax, 700, 34, 24, family), textLeft, 110)
+    ctx.fillText(fitText(ctx, input.church, textMax, 700, 34, 24, family), textLeft, 122)
   }
   ctx.fillStyle = COLOR.ink
-  ctx.fillText(fitText(ctx, `${review.year}년 찬양 결산`, textMax, 800, 84, 56, family), textLeft, 200)
-  ctx.fillStyle = COLOR.sub
-  ctx.fillText(fitText(ctx, yearReviewSubtitle(review), textMax, 500, 32, 24, family), textLeft, 258)
+  ctx.fillText(fitText(ctx, `${review.year}년 찬양 결산`, textMax, 800, 84, 56, family), textLeft, 216)
 
   // 숫자 세 칸
   const tiles: [number, string, string][] = [

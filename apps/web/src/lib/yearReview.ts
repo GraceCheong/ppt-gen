@@ -99,13 +99,3 @@ export function buildYearReview(
     roleTops,
   }
 }
-
-/** '12월 26일 예배까지 · 담당자 기록 20주 · 셋리스트 16주' — 화면과 결산 이미지가 같은 문구 */
-export function yearReviewSubtitle(review: YearReview): string {
-  const parts = [`담당자 기록 ${review.staffWeeks}주`, `셋리스트 ${review.setlistWeeks}주`]
-  if (review.lastWeek) {
-    const [, m, d] = review.lastWeek.split('-').map(Number)
-    parts.unshift(`${m}월 ${d}일 예배까지`)
-  }
-  return parts.join(' · ')
-}

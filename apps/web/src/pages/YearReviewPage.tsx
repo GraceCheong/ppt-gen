@@ -7,7 +7,7 @@ import { fetchYearSongs } from '../api/stats'
 import { useAuthStore } from '../store/authStore'
 import { ROLE_FIELDS } from '../lib/monthRoster'
 import { RANK_MEDALS } from '../lib/staffStats'
-import { buildYearReview, defaultReviewYear, reviewYears, yearReviewSubtitle, type YearReview } from '../lib/yearReview'
+import { buildYearReview, defaultReviewYear, reviewYears, type YearReview } from '../lib/yearReview'
 import { yearCardBlob } from '../lib/yearCard'
 import { RoleTopCard } from '../components/stats/RoleTopCard'
 import { StatsNotice } from '../components/stats/StatsNotice'
@@ -123,7 +123,6 @@ function ReviewBody({ review }: { review: YearReview }) {
         <Tile value={review.songCount} unit="곡" label="부른 곡" />
         <Tile value={review.peopleCount} unit="명" label="섬긴 사람" />
       </section>
-      <p className="px-1 -mt-1 text-xs text-neutral-500">{yearReviewSubtitle(review)}</p>
 
       <section className="rounded-2xl border border-neutral-200 bg-white shadow-sm overflow-hidden">
         <h2 className="px-4 pt-3 pb-1 text-sm font-bold text-neutral-900">가장 많이 부른 곡</h2>
