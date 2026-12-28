@@ -116,6 +116,8 @@ def test_joining_an_existing_church_needs_its_code(env):
     new = env["client"]()
     r = _signup(new, "A교회", "n1")
     assert r.status_code == 400 and "초대 코드" in r.json()["detail"]
+    # 웹 가입 화면은 이 문구로 '이미 있는 교회예요…' 안내를 띄운다 (apps/web/src/lib/inviteCode.ts isExistingChurchError)
+    assert r.json()["detail"].startswith("이미 있는 교회")
     assert _signup(new, "A교회", "n1", "ABCD-EFGH").status_code == 403
     # 대소문자·띄어쓰기·'-'는 가리지 않는다
     r = _signup(new, "A교회", "n1", " " + code.replace("-", " ").lower() + " ")

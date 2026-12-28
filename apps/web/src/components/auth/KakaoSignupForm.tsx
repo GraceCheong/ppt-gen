@@ -53,7 +53,8 @@ export function KakaoSignupForm({ onCancel }: KakaoSignupFormProps) {
       // 가입되면 로그인 상태가 되고, 앱이 /app으로 넘어간다
       await kakaoSignup({ ...churchChoice.payload, nickname: nickname.trim() })
     } catch (err) {
-      setError(errorText(err, '가입에 실패했습니다.'))
+      // '새 교회'에 이미 있는 교회 이름 — 교회 칸 아래 안내가 뜬다
+      setError(churchChoice.handleError(err) ? null : errorText(err, '가입에 실패했습니다.'))
       setSaving(false)
     }
   }

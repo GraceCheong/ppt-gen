@@ -33,6 +33,7 @@ export function ChurchPicker({ choice }: { choice: ChurchChoice }) {
         <input
           key="code"
           type="text"
+          autoFocus={choice.switched}
           aria-label="초대 코드"
           value={choice.inviteCode}
           onChange={e => choice.setInviteCode(e.target.value)}
@@ -43,16 +44,30 @@ export function ChurchPicker({ choice }: { choice: ChurchChoice }) {
           className={`${INPUT} font-mono uppercase tracking-wider`}
         />
       ) : (
-        <input
-          key="new"
-          type="text"
-          autoFocus
-          aria-label="교회 이름"
-          value={choice.newChurch}
-          onChange={e => choice.setNewChurch(e.target.value)}
-          placeholder="예: 서울중앙"
-          className={INPUT}
-        />
+        <>
+          <input
+            key="new"
+            type="text"
+            autoFocus
+            aria-label="교회 이름"
+            value={choice.newChurch}
+            onChange={e => choice.setNewChurch(e.target.value)}
+            placeholder="예: 서울중앙"
+            className={INPUT}
+          />
+          {choice.existing && (
+            <div role="alert" className="mt-2 rounded-lg border border-warning-100 bg-warning-50 p-2.5">
+              <p className="text-xs font-medium text-warning-600">이미 있는 교회예요. 교회 멤버에게 초대 코드를 받아 가입해 주세요.</p>
+              <button
+                type="button"
+                onClick={() => choice.setMode('code')}
+                className="mt-1.5 text-xs font-semibold text-primary-600 hover:text-primary-700 underline cursor-pointer"
+              >
+                초대 코드 입력
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
   )

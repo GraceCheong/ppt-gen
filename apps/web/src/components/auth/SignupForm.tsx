@@ -65,7 +65,8 @@ export function SignupForm({ onSwitchToLogin }: SignupFormProps) {
     try {
       await signup({ ...churchChoice.payload, nickname: nickname.trim(), id: id.trim(), pw, email: email.trim() })
     } catch (err) {
-      setError(err instanceof Error ? err.message.replace(/^\[\d+\]\s*/, '') : '회원가입에 실패했습니다.')
+      // '새 교회'에 이미 있는 교회 이름 — 교회 칸 아래 안내가 뜬다
+      setError(churchChoice.handleError(err) ? null : err instanceof Error ? err.message.replace(/^\[\d+\]\s*/, '') : '회원가입에 실패했습니다.')
       setLoading(false)
     }
   }
