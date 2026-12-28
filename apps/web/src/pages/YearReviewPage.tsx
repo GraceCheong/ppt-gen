@@ -59,7 +59,7 @@ export function YearReviewPage() {
     return (
       <StatsNotice
         title="아직 지난 예배 기록이 없어요"
-        detail="캘린더에 토요일마다 담당자나 셋리스트를 적으면 한 해를 돌아볼 수 있어요."
+        detail="캘린더에 안식일마다 담당자나 셋리스트를 적으면 한 해를 돌아볼 수 있어요."
         action="캘린더로 가기"
         onAction={() => navigate('/history')}
       />

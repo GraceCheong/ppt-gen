@@ -61,7 +61,7 @@ export function StaffStatsPage() {
     return (
       <StatsNotice
         title="아직 담당자 기록이 없어요"
-        detail="캘린더에서 토요일마다 리더·반주·지원을 적으면 여기서 셀 수 있어요."
+        detail="캘린더에서 안식일마다 리더·반주·지원을 적으면 여기서 셀 수 있어요."
         action="캘린더로 가기"
         onAction={() => navigate('/history')}
       />

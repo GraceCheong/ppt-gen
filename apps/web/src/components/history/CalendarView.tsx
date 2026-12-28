@@ -174,7 +174,7 @@ function DetailPanel({
     <div className="flex flex-col h-full bg-white">
       <div className="px-5 py-4 border-b border-neutral-100 shrink-0">
         <div className="flex items-center gap-2 flex-wrap">
-          <h2 className="text-base font-bold text-neutral-900">{week.month}월 {week.day}일 토요일</h2>
+          <h2 className="text-base font-bold text-neutral-900">{week.month}월 {week.day}일 안식일</h2>
           <DayBadge week={week} />
         </div>
         <p className="text-[11px] text-neutral-400 font-medium mt-1">{week.ordinal} · {formatWeekLabel(week.date)}</p>
@@ -353,7 +353,7 @@ export function CalendarView({ history, view, onLoad, onEditEntries, onAddEntrie
 
         <div className="p-3 md:p-5 flex flex-col gap-2.5 md:flex-1">
           <p className="px-1 text-xs text-neutral-500">
-            토요일 예배 {weeks.length}번 ·{' '}
+            안식일 예배 {weeks.length}번 ·{' '}
             {missing > 0
               ? <span className="font-semibold text-amber-700">담당자가 빈 주 {missing}번</span>
               : <span className="font-medium text-success-600">담당자가 모두 정해졌어요</span>}

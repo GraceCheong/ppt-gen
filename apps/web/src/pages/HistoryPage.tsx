@@ -146,7 +146,7 @@ function HistoryEntryModal({ existing, initialDate, onClose, onSaved }: HistoryE
         <div className="overflow-y-auto flex-1 px-6 py-4 space-y-4">
           {/* 날짜 */}
           <div className="flex flex-col gap-1.5">
-            <label className="block text-[11px] font-bold text-neutral-500">예배 날짜 (주 토요일 기준)</label>
+            <label className="block text-[11px] font-bold text-neutral-500">예배 날짜 (주 안식일 기준)</label>
             {isEdit ? (
               <p className="text-xs font-bold text-neutral-800 bg-neutral-50 border border-neutral-200/50 rounded-lg px-3 py-2">{formatWeekLabel(existing!.week_end_date)}</p>
             ) : (
@@ -390,7 +390,7 @@ function ScheduleAddModal({
             <p className="text-[11px] text-neutral-500 mt-0.5 break-keep">
               {isConflictStage
                 ? '이미 저장된 일정과 겹칩니다. 각 날짜별로 유지할 일정을 선택하세요.'
-                : '토요일마다 리더·반주·지원을 적고 한꺼번에 저장합니다.'}
+                : '안식일마다 리더·반주·지원을 적고 한꺼번에 저장합니다.'}
             </p>
           </div>
           <button onClick={onClose} className="text-neutral-400 hover:text-neutral-600 hover:bg-neutral-100 rounded-lg p-1.5 transition-colors cursor-pointer">
@@ -685,7 +685,7 @@ export function HistoryPage() {
       <div className="px-4 sm:px-6 py-3 border-b border-neutral-200 flex items-center gap-3 shrink-0 justify-between bg-white">
         <div className="min-w-0">
           <h1 className="text-base font-bold text-neutral-900">예배 캘린더</h1>
-          <p className="hidden sm:block text-[11px] text-neutral-500 mt-0.5">토요일 예배의 담당자와 셋리스트를 한 달씩 봅니다.</p>
+          <p className="hidden sm:block text-[11px] text-neutral-500 mt-0.5">안식일 예배의 담당자와 셋리스트를 한 달씩 봅니다.</p>
         </div>
 
         <div className="flex items-center gap-2">

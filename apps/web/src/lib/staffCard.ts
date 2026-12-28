@@ -168,7 +168,7 @@ export function drawStaffCard(ctx: Ctx, input: StaffCardInput, family: string = 
   ctx.fillText(fitText(ctx, `${input.month}월 예배 담당`, textMax, 800, 84, 56, family), textLeft, 216)
   ctx.fillStyle = COLOR.sub
   ctx.fillText(
-    fitText(ctx, `${input.year}년 ${input.month}월 · 토요일 예배 ${input.weeks.length}번`, textMax, 500, 32, 24, family),
+    fitText(ctx, `${input.year}년 ${input.month}월 · 안식일 예배 ${input.weeks.length}번`, textMax, 500, 32, 24, family),
     textLeft, 276,
   )
 

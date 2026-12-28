@@ -91,7 +91,7 @@ function SaturdayCell({
 }) {
   const roles = shownRoles(week)
   const label = [
-    `${week.month}월 ${week.day}일 토요일`,
+    `${week.month}월 ${week.day}일 안식일`,
     week.event,
     ...roles.map(f => `${ROLE_META[f].label} ${week.roles[f] || '미정'}`),
   ].filter(Boolean).join(', ')
