@@ -1,6 +1,7 @@
 /**
  * 한 달 예배 담당표 이미지 — 캘린더의 '담당표 공유'가 그려서 공유하거나 저장한다.
  * 토요일마다 한 줄, 리더·반주·지원(열 머리의 색 라벨)을 큰 글씨로. 캔버스 2D만 쓰고 서버에 묻지 않는다.
+ * 날짜 칸은 날짜만, 맨 아래는 'schedule of January'처럼 그달 영어 이름 (2026-12-28 사용자가 정함).
  * 글꼴은 화면(body)과 같은 기기 시스템 글꼴이라 기기마다 글자 모양만 조금 다르다.
  */
 import { ROLE_FIELDS, ROLE_META, isEventOnly, marksUndecided, type RoleField, type RosterWeek } from './monthRoster'
@@ -9,8 +10,6 @@ export interface StaffCardWeek {
   /** 1–12 */
   month: number
   day: number
-  /** '첫째 주' */
-  ordinal: string
   roles: Record<RoleField, string>
   event: string
 }
@@ -42,6 +41,11 @@ const NAME_LINE_H = 52
 const EVENT_H = 62
 const TABLE_PAD_BOTTOM = 12
 const FOOTER_H = 116
+/** 맨 아래 'schedule of January' — 그달 영어 이름 */
+const MONTH_EN = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+]
 
 const COLOR = {
   ink: '#18181b', // neutral-900
@@ -87,7 +91,7 @@ export function staffCardInput(weeks: RosterWeek[], year: number, month: number,
     year,
     month,
     church: church.trim(),
-    weeks: weeks.map(w => ({ month: w.month, day: w.day, ordinal: w.ordinal, roles: w.roles, event: w.event })),
+    weeks: weeks.map(w => ({ month: w.month, day: w.day, roles: w.roles, event: w.event })),
   }
 }
 
@@ -216,14 +220,12 @@ export function drawStaffCard(ctx: Ctx, input: StaffCardInput, family: string = 
   input.weeks.forEach((week, wi) => {
     const namesH = namesHeight(week)
 
+    // 날짜만 (몇째 주는 적지 않는다) — 첫 이름 줄과 같은 높이
     ctx.textAlign = 'left'
-    ctx.textBaseline = 'alphabetic'
+    ctx.textBaseline = 'middle'
     ctx.fillStyle = COLOR.ink
     setFont(ctx, 700, 50, family)
-    ctx.fillText(`${week.month}/${week.day}`, TABLE_X + 40, rowTop + 72)
-    ctx.fillStyle = COLOR.faint
-    setFont(ctx, 500, 26, family)
-    ctx.fillText(week.ordinal, TABLE_X + 40, rowTop + 110)
+    ctx.fillText(`${week.month}/${week.day}`, TABLE_X + 40, rowTop + ROW_H / 2)
 
     if (isEventOnly(week)) {
       // 담당자가 없는 이벤트 주 — 이름 자리에 이벤트를 크게
@@ -264,7 +266,7 @@ export function drawStaffCard(ctx: Ctx, input: StaffCardInput, family: string = 
   ctx.textBaseline = 'alphabetic'
   ctx.fillStyle = COLOR.faint
   setFont(ctx, 700, 26, family)
-  ctx.fillText('PO,RR · sccatempo.app', width / 2, height - 48)
+  ctx.fillText(`schedule of ${MONTH_EN[input.month - 1] ?? ''}`, width / 2, height - 48)
 }
 
 /** 캔버스 — 브라우저의 HTMLCanvasElement, 확인용으로는 node 캔버스 */
