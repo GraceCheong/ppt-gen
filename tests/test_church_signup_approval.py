@@ -136,13 +136,25 @@ def test_rejecting_removes_the_request(env):
 def test_a_pending_church_name_counts_as_taken(env):
     """승인을 기다리는 이름(띄어쓰기 무시)은 이미 있는 교회와 같은 400 — 같은 이름의 신청이 둘 생기지 않는다."""
     assert _signup(env["client"](), "새 교회", "n1").status_code == 403
-    for name in ("새교회", " 새  교회 ", "새　교회"):
+    for name in ("새교회", " 새  교회 ", "새　교회", "새\u200b교회", "새\u3164교회"):
         r = _signup(env["client"](), name, "n2")
         assert r.status_code == 400 and r.json()["detail"].startswith("이미 있는 교회"), name  # 웹은 이 문구로 안내를 띄운다
     # 예전 화면처럼 교회 이름과 (다른 교회) 코드를 같이 보내도
     code = env["client"]("u1").get("/auth/church/invite").json()["invite_code"]
     assert _signup(env["client"](), "새교회", "n2", code).status_code == 400
     assert [r["church"] for r in _requests(env)] == ["새 교회"]
+
+
+def test_a_name_of_invisible_characters_only_is_no_name(env):
+    """'ㅤ'(한글 채움 문자)·zero-width space뿐인 교회 이름은 이름이 없는 것과 같다 — 보이지 않는 이름의 교회 신청이 생기지 않는다."""
+    for name in ("\u3164", "\u200b", " \ufeff\u3164 "):
+        r = _signup(env["client"](), name, "n1")
+        assert r.status_code == 400 and r.json()["detail"] == "초대 코드나 교회 이름을 입력하세요.", repr(name)
+    assert _requests(env) == []
+    # 예전 화면처럼 코드를 같이 보내면 그 코드의 교회로
+    code = env["client"]("u1").get("/auth/church/invite").json()["invite_code"]
+    r = _signup(env["client"](), "\u3164", "n1", code)
+    assert r.status_code == 200 and r.json()["user"]["church"] == "A교회"
 
 
 def test_only_admins_see_and_decide_requests(env):

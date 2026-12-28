@@ -75,7 +75,7 @@ def signup_church(church: str, invite_code: str | None) -> tuple[str, bool]:
     - 없는 교회면 바로 만들지 않는다 — 부르는 쪽이 관리자 승인 신청을 받는다 (2026-12-28 사용자가 정함).
     """
     church = church.strip()
-    if church:
+    if church_service.name_key(church):  # 보이지 않는 글자('ㅤ', zero-width space)뿐인 이름은 이름이 없는 것과 같다
         found = require_invite_code(church, invite_code)
         return (church, True) if found is None else (found, False)
     if not church_service.normalize_code(invite_code):

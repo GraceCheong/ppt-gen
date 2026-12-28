@@ -128,13 +128,18 @@ def test_joining_an_existing_church_needs_its_code(env):
 def test_a_name_that_differs_only_in_spaces_is_the_same_church(env):
     """'새 교회'에 'A 교회'를 적어도 이미 있는 'A교회'다 — 빈 교회를 하나 더 만들지 않고, 코드가 맞으면 'A교회'로 (2026-12-28)."""
     path = env["path"]
-    for name in ("A 교회", "  A  교회 ", "A\u3000교회", "A\t교회"):
+    # 보이지 않는 글자(서식 문자 Cf, 한글 채움 문자)만 다른 이름도 같다
+    invisible = ("A\u200b교회", "A\u200d교회", "\ufeffA교회", "A교회\u2060", "A\u3164교회", "A\uffa0교회", "A\u115f\u1160교회")
+    for name in ("A 교회", "  A  교회 ", "A\u3000교회", "A\t교회") + invisible:
         r = _signup(env["client"](), name, "sp1")
         assert r.status_code == 400 and r.json()["detail"].startswith("이미 있는 교회"), name  # 웹은 이 문구로 안내를 띄운다
     assert _user_count(path) == 1 and set(_codes(path)) == {"A교회"}
     assert _signup(env["client"](), "A 교회", "sp1", "ABCD-EFGH").status_code == 403
     code = env["client"]("u1").get("/auth/church/invite").json()["invite_code"]
     r = _signup(env["client"](), "A 교회", "sp1", code)
+    assert r.status_code == 200 and r.json()["user"]["church"] == "A교회"
+    assert set(_codes(path)) == {"A교회"}
+    r = _signup(env["client"](), "A\u200b교회", "sp3", code)
     assert r.status_code == 200 and r.json()["user"]["church"] == "A교회"
     assert set(_codes(path)) == {"A교회"}
     # 띄어쓰기 말고 다른 글자가 다르면 다른 교회 — 새 교회라서 관리자 승인 신청이 된다
