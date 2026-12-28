@@ -3,7 +3,7 @@ import { PublicLayout } from '../components/layout/PublicLayout'
 import { CONTACT_EMAIL } from '../constants/site'
 
 /** 이 방침의 시행일 — 내용을 바꾸면 날짜도 바꾼다 */
-const EFFECTIVE_DATE = '2026년 12월 15일'
+const EFFECTIVE_DATE = '2026년 12월 29일'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -88,6 +88,7 @@ export function PrivacyPage() {
         <Section title="2. 처리 목적">
           <List items={[
             '회원 확인, 로그인 유지, 카카오 계정 연동',
+            '새 교회 가입 신청 확인 (관리자 승인)',
             '같은 교회 회원 사이에 예배 기록과 ‘이 노래 싫어요’ 목록을 함께 보여 주기',
             '비밀번호 초기화 요청 처리 (관리자 확인 후 이메일로 안내)',
             '예배 PPT·송리스트 카드 만들기, 곡·악보 검색 등 서비스 제공',
@@ -99,6 +100,7 @@ export function PrivacyPage() {
         <Section title="3. 보유 및 이용 기간">
           <List items={[
             '회원 정보(교회 이름, 닉네임, 아이디, 이메일, 비밀번호, 카카오 연동 정보): 회원 탈퇴를 처리할 때까지',
+            '새 교회 가입 신청: 관리자가 승인하면 회원 정보가 되고, 거절하면 바로 삭제',
             '로그인 세션: 로그인한 뒤 30일 (카카오로 로그인한 경우 서비스를 열 때마다 30일 연장). 로그아웃하면 바로 삭제',
             '카카오 로그인 확인 값: 10분, 카카오 가입 진행 정보: 30분',
             '비밀번호 초기화 요청: 요청 후 48시간 동안 유효',
