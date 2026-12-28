@@ -26,7 +26,7 @@ export function StaffStatsPage() {
   const years = useMemo(() => statsYears(history), [history])
   const [picked, setPicked] = useState<StatsPeriod | null>(null)
   const period: StatsPeriod =
-    picked !== null && (picked === 'all' || years.includes(picked)) ? picked : defaultPeriod(history)
+    picked !== null && (picked === 'all' || years.includes(picked)) ? picked : defaultPeriod()
   const [rankKey, setRankKey] = useState<RankKey>('total')
   const stats = useMemo(() => staffStats(history, period), [history, period])
   const ranking = useMemo(() => rankPeople(stats.people, rankKey), [stats, rankKey])

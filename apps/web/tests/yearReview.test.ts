@@ -36,13 +36,15 @@ const songs: YearSong[] = [
   { title: '꽃들도', count: 1, last_used: '2026-01-03' },
 ]
 
-test('결산을 볼 수 있는 해와 처음 볼 해 — 1월에는 지난해', () => {
+test('결산을 볼 수 있는 해와 처음 볼 해 — 올해, 1월에도 새해 (사용자 결정)', () => {
   assert.deepEqual(reviewYears(history, dec28), [2025, 2026])
+  assert.deepEqual(reviewYears(history, jan1), [2025, 2026, 2027]) // 드린 예배가 아직 없어도 올해
   assert.deepEqual(reviewYears(history, new Date(2027, 0, 3)), [2025, 2026, 2027])
-  assert.equal(defaultReviewYear([2025, 2026], dec28), 2026)
-  assert.equal(defaultReviewYear([2025, 2026, 2027], new Date(2027, 0, 20)), 2026)
-  assert.equal(defaultReviewYear([2025, 2026, 2027], new Date(2027, 1, 1)), 2027)
-  assert.equal(defaultReviewYear([2024], new Date(2027, 0, 20)), 2024) // 지난해 기록이 없으면 가장 최근 해
+  assert.deepEqual(reviewYears([week('2027-01-02', { leader: '가' })], dec28), []) // 지난 기록이 없으면 빈 목록 — 안내 화면
+  assert.equal(defaultReviewYear(reviewYears(history, dec28), dec28), 2026)
+  assert.equal(defaultReviewYear(reviewYears(history, jan1), jan1), 2027)
+  assert.equal(buildYearReview(history, [], 2027, jan1).recordWeeks, 0) // '2027년에는 아직 드린 예배가 없습니다.'
+  assert.equal(defaultReviewYear([2024], new Date(2027, 0, 20)), 2024) // 목록에 올해가 없으면 가장 최근 해
   assert.equal(defaultReviewYear([], dec28), null)
 })
 

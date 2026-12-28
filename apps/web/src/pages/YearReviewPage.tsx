@@ -87,7 +87,7 @@ export function YearReviewPage() {
           <button
             type="button"
             onClick={() => setSharing(true)}
-            disabled={!review}
+            disabled={!review || review.recordWeeks === 0}
             className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-primary-600 hover:bg-primary-700 active:bg-primary-800 disabled:opacity-40 text-white text-xs font-bold px-3 py-2 transition-colors cursor-pointer"
           >
             <Share2 className="w-3.5 h-3.5" />
@@ -95,7 +95,18 @@ export function YearReviewPage() {
           </button>
         </div>
 
-        {songs.isError ? <LoadError inline /> : !review ? <Loading inline /> : <ReviewBody review={review} />}
+        {songs.isError ? (
+          <LoadError inline />
+        ) : !review ? (
+          <Loading inline />
+        ) : review.recordWeeks === 0 ? (
+          // 새해 첫 예배 전처럼 올해 드린 예배가 아직 없다 — 열일 랭킹과 같은 문구
+          <section className="rounded-2xl border border-neutral-200 bg-white shadow-sm px-4 py-10 text-center">
+            <p className="text-sm font-semibold text-neutral-800">{review.year}년에는 아직 드린 예배가 없습니다.</p>
+          </section>
+        ) : (
+          <ReviewBody review={review} />
+        )}
       </div>
 
       {sharing && review && <YearCardDialog review={review} church={church} onClose={() => setSharing(false)} />}

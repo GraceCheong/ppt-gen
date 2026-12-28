@@ -59,27 +59,20 @@ export function hasStaff(item: WeeklyHistoryItem): boolean {
   return ROLE_FIELDS.some(f => splitNames(item[f] ?? '').length > 0)
 }
 
-/** 담당자 기록이 있는 해 (오름차순) — 미리 정해 둔 일정만 있는 해도 넣는다 */
-export function statsYears(history: WeeklyHistoryItem[]): number[] {
-  return [...new Set(history.filter(hasStaff).map(yearOf))].sort((a, b) => a - b)
-}
-
-/** 담당자가 적힌 예배가 이미 지난 해 (오름차순) */
-export function finishedYears(history: WeeklyHistoryItem[], now = new Date()): number[] {
-  const today = toDateStr(now)
-  return [...new Set(history.filter(item => hasStaff(item) && item.week_end_date <= today).map(yearOf))]
-    .sort((a, b) => a - b)
-}
-
 /**
- * 처음 볼 해 — 지난 예배가 있는 해 중 가장 최근. 새해 첫 주처럼 올해 예배가 아직 없으면 지난해다.
- * 지난 예배가 하나도 없으면 기록이 있는 가장 이른 해, 기록이 없으면 전체.
+ * 연도 칩 — 담당자 기록이 있는 해(미리 정해 둔 일정만 있는 해도)와 올해 (오름차순).
+ * 올해는 기록이 없어도 넣는다 — 처음 볼 해가 올해다. 담당자 기록이 하나도 없으면 빈 목록.
  */
-export function defaultPeriod(history: WeeklyHistoryItem[], now = new Date()): StatsPeriod {
-  const done = finishedYears(history, now)
-  if (done.length) return done[done.length - 1]
-  const years = statsYears(history)
-  return years.length ? years[0] : 'all'
+export function statsYears(history: WeeklyHistoryItem[], now = new Date()): number[] {
+  const years = new Set(history.filter(hasStaff).map(yearOf))
+  if (years.size === 0) return []
+  years.add(now.getFullYear())
+  return [...years].sort((a, b) => a - b)
+}
+
+/** 처음 볼 해 — 올해. 새해가 되면 첫 예배 전이라도 새해다 (2026-12-28 사용자가 정함) */
+export function defaultPeriod(now = new Date()): StatsPeriod {
+  return now.getFullYear()
 }
 
 export function staffStats(history: WeeklyHistoryItem[], period: StatsPeriod, now = new Date()): StaffStats {

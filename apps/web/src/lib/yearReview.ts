@@ -44,19 +44,23 @@ function hasRecord(item: WeeklyHistoryItem): boolean {
   return hasStaff(item) || item.sequence_entries.length > 0 || !!item.event?.trim()
 }
 
-/** 결산을 볼 수 있는 해 — 지난 토요일 기록이 있는 해 (오름차순) */
+/**
+ * 결산을 볼 수 있는 해 — 지난 토요일 기록이 있는 해와 올해 (오름차순).
+ * 올해는 드린 예배가 아직 없어도 넣는다 — 처음 볼 해가 올해다. 지난 기록이 하나도 없으면 빈 목록.
+ */
 export function reviewYears(history: WeeklyHistoryItem[], now = new Date()): number[] {
   const today = toDateStr(now)
-  return [...new Set(history.filter(w => w.week_end_date <= today && hasRecord(w)).map(yearOf))].sort((a, b) => a - b)
+  const years = new Set(history.filter(w => w.week_end_date <= today && hasRecord(w)).map(yearOf))
+  if (years.size === 0) return []
+  years.add(now.getFullYear())
+  return [...years].sort((a, b) => a - b)
 }
 
-/** 처음 볼 해 — 1월에는 한 해를 돌아보는 때라 지난해, 그 밖에는 올해. 둘 다 없으면 기록이 있는 가장 최근 해 */
+/** 처음 볼 해 — 올해, 1월에도 새해다 (2026-12-28 사용자가 정함). 목록에 올해가 없으면 가장 최근 해, 목록이 비면 null */
 export function defaultReviewYear(years: number[], now = new Date()): number | null {
   if (years.length === 0) return null
   const thisYear = now.getFullYear()
-  if (now.getMonth() === 0 && years.includes(thisYear - 1)) return thisYear - 1
-  if (years.includes(thisYear)) return thisYear
-  return years[years.length - 1]
+  return years.includes(thisYear) ? thisYear : years[years.length - 1]
 }
 
 export function buildYearReview(

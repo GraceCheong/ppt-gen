@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { WeeklyHistoryItem } from '../src/api/history.ts'
-import { defaultPeriod, finishedYears, rankPeople, splitNames, staffStats, statsYears } from '../src/lib/staffStats.ts'
+import { defaultPeriod, rankPeople, splitNames, staffStats, statsYears } from '../src/lib/staffStats.ts'
 
 function week(date: string, leader = '', accompanist = '', support = '', event = ''): WeeklyHistoryItem {
   return {
@@ -31,18 +31,18 @@ test('한 칸의 여러 이름을 나누고 띄어쓰기를 하나로', () => {
   assert.deepEqual(splitNames(''), [])
 })
 
-test('해 목록 — 미리 정한 일정만 있는 해도 칩으로 보인다', () => {
-  assert.deepEqual(statsYears(history), [2026, 2027])
-  assert.deepEqual(finishedYears(history, jan1), [2026])
-  assert.deepEqual(finishedYears(history, jan2), [2026, 2027])
+test('해 목록 — 미리 정한 일정만 있는 해도, 기록이 없는 올해도 칩으로 보인다', () => {
+  assert.deepEqual(statsYears(history, dec27), [2026, 2027])
+  assert.deepEqual(statsYears(history, jan1), [2026, 2027])
+  assert.deepEqual(statsYears([week('2025-06-14', '가')], jan1), [2025, 2027]) // 올해 기록이 없어도 올해
+  assert.deepEqual(statsYears([week('2025-06-07')], jan1), []) // 담당자 기록이 없으면 빈 목록 — 안내 화면
 })
 
-test('처음 볼 해 — 새해 첫날에는 지난 예배가 있는 2026년 (B1)', () => {
-  assert.equal(defaultPeriod(history, dec27), 2026)
-  assert.equal(defaultPeriod(history, jan1), 2026)
-  assert.equal(defaultPeriod(history, jan2), 2027) // 첫 토요일 예배가 끝난 날부터 올해
-  assert.equal(defaultPeriod([week('2027-03-06', '가')], jan1), 2027) // 지난 예배가 없으면 기록이 있는 가장 이른 해
-  assert.equal(defaultPeriod([], jan1), 'all')
+test('처음 볼 해 — 올해, 새해 첫날에도 새해 (사용자 결정)', () => {
+  assert.equal(defaultPeriod(dec27), 2026)
+  assert.equal(defaultPeriod(jan1), 2027) // 첫 예배 전이라도 — '2027년에는 아직 드린 예배가 없습니다.'
+  assert.equal(defaultPeriod(jan2), 2027)
+  assert.equal(staffStats(history, defaultPeriod(jan1), jan1).services, 0)
 })
 
 test('아직 오지 않은 예배는 순위에 세지 않는다 (B1)', () => {
