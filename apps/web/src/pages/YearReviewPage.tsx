@@ -151,7 +151,6 @@ function ReviewBody({ review }: { review: YearReview }) {
           {ROLE_FIELDS.map(f => <RoleTopCard key={f} role={f} top={review.roleTops[f]} />)}
         </div>
       </section>
-      <p className="px-1 text-[11px] text-neutral-400">아직 오지 않은 예배는 세지 않아요. 한 주에 같은 곡은 한 번으로 셉니다.</p>
     </>
   )
 }

@@ -88,18 +88,17 @@ export function StaffStatsPage() {
             </button>
           ))}
         </div>
+        {/* 문구는 2026-12-28 사용자가 정했다 — 미리 정해 둔 예배 수 같은 설명은 보이지 않는다 */}
         <p className="px-1 -mt-1 text-xs text-neutral-500">
-          예배 {stats.services}번 · 섬긴 사람 {stats.people.length}명
-          {stats.upcoming > 0 && <span className="text-neutral-400"> · 예정된 {stats.upcoming}번은 그날이 지나면 들어가요</span>}
+          예배 횟수 {stats.services}회, 섬긴이 {stats.people.length}명
         </p>
 
         {stats.services === 0 ? (
           // 미리 정해 둔 일정만 있는 해 (새해 첫 주 등) — 아직 셀 예배가 없다
           <section className="rounded-2xl border border-neutral-200 bg-white shadow-sm px-4 py-10 text-center">
             <p className="text-sm font-semibold text-neutral-800">
-              {period === 'all' ? '아직 지난 예배가 없어요' : `${period}년에는 아직 지난 예배가 없어요`}
+              {period === 'all' ? '아직 드린 예배가 없습니다.' : `${period}년에는 아직 드린 예배가 없습니다.`}
             </p>
-            <p className="mt-1 text-xs text-neutral-500">담당자 순위는 예배가 끝난 주만 셉니다.</p>
           </section>
         ) : (<>
 
