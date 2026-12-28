@@ -48,7 +48,8 @@ export function LoginForm({ onSwitchToSignup, nextPath, kakaoNotice }: LoginForm
       await login(id.trim(), pw)
     } catch (err) {
       if (isPendingApproval(err)) setPending(true)
-      else setError(err instanceof Error ? err.message : '로그인에 실패했습니다.')
+      // '[401] '처럼 앞에 붙은 상태 번호는 떼고 보여 준다 (가입 화면과 같게)
+      else setError(err instanceof Error ? err.message.replace(/^\[\d+\]\s*/, '') : '로그인에 실패했습니다.')
       setLoading(false)
     }
   }
