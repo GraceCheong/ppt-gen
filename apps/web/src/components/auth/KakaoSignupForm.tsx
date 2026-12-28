@@ -59,7 +59,7 @@ export function KakaoSignupForm({ onCancel }: KakaoSignupFormProps) {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-neutral-50 px-4 py-8">
+    <div className="min-h-screen shrink-0 flex items-center justify-center bg-neutral-50 px-4 py-8">
       <div className="bg-white border border-neutral-200/80 rounded-2xl shadow-xl w-full max-w-sm px-8 py-10">
         <div className="flex flex-col items-center mb-8">
           <img src="/atempo.ico" className="w-12 h-12 object-contain rounded-xl mb-2.5 shadow-sm" alt="Logo" />
