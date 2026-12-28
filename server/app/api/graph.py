@@ -8,9 +8,9 @@ import datetime
 import sqlite3
 import time
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
-from server.app.api.deps import get_optional_auth_context
+from server.app.api.deps import get_optional_auth_context, require_user
 from server.app.models.auth import AuthContext
 # 모듈 참조로 호출해야 테스트에서 db.history_db_path 하나만 바꿔도 반영된다.
 from server.app.services import db as _db
@@ -158,3 +158,44 @@ def get_graph(auth: AuthContext = Depends(get_optional_auth_context)):
     ]
 
     return {"nodes": nodes, "edges": edges}
+
+
+@router.get("/api/stats/songs")
+def get_year_songs(
+    year: int = Query(..., ge=2000, le=2100),
+    auth: AuthContext = Depends(require_user),
+):
+    """
+    내 교회가 한 해 동안 부른 곡 — 연간 결산(재미로 보는 통계)이 쓴다. 로그인 필요.
+    곡은 그래프와 같이 song_key로 묶고(합친 곡은 하나) 이름은 곡 마스터 제목.
+    count = 그 해에 부른 주 수 (한 주에 두 번 불러도 한 번). 아직 오지 않은 주(미리 적어 둔 셋리스트)는 빼고 센다.
+    많이 부른 순, 같으면 최근에 부른 곡 먼저, 그다음 제목 순.
+    """
+    today = _today_kst().isoformat()
+    start, end = f"{year:04d}-01-01", f"{year:04d}-12-31"
+    titles: dict[str, str] = {}
+    counts: dict[str, int] = {}
+    last_used: dict[str, str] = {}
+    weeks = 0
+    for week in _get_usage():
+        date_str = week["week_end_date"] or ""
+        if week["church"] != auth.church or not (start <= date_str <= end) or date_str > today:
+            continue
+        weeks += 1
+        seen: set[str] = set()
+        for song_key, title in week["songs"]:
+            titles.setdefault(song_key, title)
+            if song_key in seen:
+                continue
+            seen.add(song_key)
+            counts[song_key] = counts.get(song_key, 0) + 1
+            if date_str > last_used.get(song_key, ""):
+                last_used[song_key] = date_str
+    keys = sorted(counts, key=lambda k: titles[k])
+    keys.sort(key=lambda k: last_used[k], reverse=True)
+    keys.sort(key=lambda k: counts[k], reverse=True)
+    return {
+        "year": year,
+        "weeks": weeks,
+        "songs": [{"title": titles[k], "count": counts[k], "last_used": last_used[k]} for k in keys],
+    }
