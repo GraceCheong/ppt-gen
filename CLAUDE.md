@@ -32,6 +32,7 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 - **서버 포트**: `8010` (`src/constants.py`의 `SERVER_PORT`)
 - **서버 실행**: Task Scheduler `PPTGenServer` (`docs/Service.md` 참고)
 - **운영(리눅스)**: systemd `ppt-gen-server` (`deploy/ppt-gen-server.service`) — `127.0.0.1:8010`에서만 받고, 바깥 요청은 Cloudflare → Caddy(`deploy/Caddyfile`)를 거친다
+- **`.env` 읽기 금지**: Claude는 운영 `.env`와 그 사본·백업의 내용을 읽지 않는다(열기·grep·스크립트로 읽기·키 이름 보기 모두 금지). 운영 체크아웃의 서버 코드도 Claude 명령으로 import하지 않는다(`server/app/config.py`가 `.env`를 읽는다). `.env`를 바꿔야 하면 사용자에게 SSH 명령을 드린다.
 
 ---
 
