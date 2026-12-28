@@ -5,7 +5,7 @@
 - 이미 가입한 회원은 그대로다. 코드는 가입할 때만 본다.
 - 가입 화면에는 교회 목록이 없다 — 코드만 받아 그 코드의 교회로 가입한다 (church_for_code, 2026-12-28 사용자가 정함).
 - '새 교회'에 적은 이름이 이미 있는 교회와 띄어쓰기만 달라도('우리 교회' ↔ '우리교회') 이미 있는 교회다 (churches_named, 2026-12-28).
-  보이지 않는 글자(zero-width space 같은 서식 문자, 한글 채움 문자 'ㅤ')만 다른 이름도 같다 (name_key).
+  보이지 않는 글자(zero-width space 같은 서식 문자, 한글 채움 문자 'ㅤ', 점자 빈칸)만 다른 이름도 같다 (name_key).
 
 2026-12-27 전에는 가입 화면에서 교회를 고르기만 하면 그 교회 이력을 보고 고치고 지울 수 있었다.
 """
@@ -75,13 +75,14 @@ def ensure_church(conn: sqlite3.Connection, name: str, now: str | None = None) -
 
 # ── API에서 쓰는 함수 ─────────────────────────────────────────────────────────
 
-# 이름 사이에 넣어도 보이지 않는 한글 채움 문자 — U+3164(호환 자모), U+FFA0(반각), U+115F·U+1160(초성·중성 채움)
-_HANGUL_FILLERS = frozenset("\u3164\uffa0\u115f\u1160")
+# 이름 사이에 넣어도 빈칸처럼 보이는 글자 — 한글 채움 문자 U+3164(호환 자모)·U+FFA0(반각)·U+115F·U+1160(초성·중성 채움)과
+# 점자 빈칸 U+2800 (띄어쓰기가 아니라서 \s에 걸리지 않는다)
+_BLANK_LOOKING = frozenset("\u3164\uffa0\u115f\u1160\u2800")
 
 
 def _invisible(ch: str) -> bool:
-    """보이지 않는 글자 — 서식 문자(유니코드 Cf: zero-width space U+200B, U+200D, U+2060, BOM U+FEFF …)와 한글 채움 문자."""
-    return ch in _HANGUL_FILLERS or unicodedata.category(ch) == "Cf"
+    """보이지 않는 글자 — 서식 문자(유니코드 Cf: zero-width space U+200B, U+200D, U+2060, BOM U+FEFF …)와 빈칸처럼 보이는 글자."""
+    return ch in _BLANK_LOOKING or unicodedata.category(ch) == "Cf"
 
 
 def visible_name(name: str | None) -> str:

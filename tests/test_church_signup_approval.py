@@ -146,8 +146,8 @@ def test_a_pending_church_name_counts_as_taken(env):
 
 
 def test_a_name_of_invisible_characters_only_is_no_name(env):
-    """'ㅤ'(한글 채움 문자)·zero-width space뿐인 교회 이름은 이름이 없는 것과 같다 — 보이지 않는 이름의 교회 신청이 생기지 않는다."""
-    for name in ("\u3164", "\u200b", " \ufeff\u3164 "):
+    """'ㅤ'(한글 채움 문자)·zero-width space·점자 빈칸뿐인 교회 이름은 이름이 없는 것과 같다 — 보이지 않는 이름의 교회 신청이 생기지 않는다."""
+    for name in ("\u3164", "\u200b", " \ufeff\u3164 ", "\u2800\u2800"):
         r = _signup(env["client"](), name, "n1")
         assert r.status_code == 400 and r.json()["detail"] == "초대 코드나 교회 이름을 입력하세요.", repr(name)
     assert _requests(env) == []
@@ -159,7 +159,7 @@ def test_a_name_of_invisible_characters_only_is_no_name(env):
 
 def test_the_stored_name_has_no_invisible_characters(env):
     """신청에는 보이지 않는 글자를 뺀 이름을 저장한다 — 관리자가 보는 이름이 실제 이름이고, 승인하면 그 이름의 교회가 된다."""
-    assert _signup(env["client"](), "\u200b새 빛\u3164교회\ufeff ", "n1").status_code == 403
+    assert _signup(env["client"](), "\u200b새 빛\u3164교회\ufeff\u2800 ", "n1").status_code == 403
     (req,) = _requests(env)
     assert req["church"] == "새 빛교회"  # 사이 띄어쓰기는 그대로
     assert env["client"]("admin1").post(f"/auth/admin/church-requests/{req['id']}/approve").status_code == 200

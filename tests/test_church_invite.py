@@ -128,8 +128,9 @@ def test_joining_an_existing_church_needs_its_code(env):
 def test_a_name_that_differs_only_in_spaces_is_the_same_church(env):
     """'새 교회'에 'A 교회'를 적어도 이미 있는 'A교회'다 — 빈 교회를 하나 더 만들지 않고, 코드가 맞으면 'A교회'로 (2026-12-28)."""
     path = env["path"]
-    # 보이지 않는 글자(서식 문자 Cf, 한글 채움 문자)만 다른 이름도 같다
-    invisible = ("A\u200b교회", "A\u200d교회", "\ufeffA교회", "A교회\u2060", "A\u3164교회", "A\uffa0교회", "A\u115f\u1160교회")
+    # 보이지 않는 글자(서식 문자 Cf, 한글 채움 문자, 점자 빈칸)만 다른 이름도 같다
+    invisible = ("A\u200b교회", "A\u200d교회", "\ufeffA교회", "A교회\u2060", "A\u3164교회", "A\uffa0교회", "A\u115f\u1160교회",
+                 "A\u2800교회")
     for name in ("A 교회", "  A  교회 ", "A\u3000교회", "A\t교회") + invisible:
         r = _signup(env["client"](), name, "sp1")
         assert r.status_code == 400 and r.json()["detail"].startswith("이미 있는 교회"), name  # 웹은 이 문구로 안내를 띄운다
