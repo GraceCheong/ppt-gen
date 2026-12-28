@@ -79,15 +79,26 @@ def ensure_church(conn: sqlite3.Connection, name: str, now: str | None = None) -
 _HANGUL_FILLERS = frozenset("\u3164\uffa0\u115f\u1160")
 
 
+def _invisible(ch: str) -> bool:
+    """보이지 않는 글자 — 서식 문자(유니코드 Cf: zero-width space U+200B, U+200D, U+2060, BOM U+FEFF …)와 한글 채움 문자."""
+    return ch in _HANGUL_FILLERS or unicodedata.category(ch) == "Cf"
+
+
+def visible_name(name: str | None) -> str:
+    """보이지 않는 글자를 뺀 교회 이름 (NFC, 앞뒤 공백 없이, 사이 띄어쓰기는 그대로).
+
+    새 교회 신청에 이 이름을 저장한다 — 관리자가 보는 이름이 실제 이름이 되게 (2026-12-28 기획/QA).
+    """
+    return "".join(ch for ch in unicodedata.normalize("NFC", name or "") if not _invisible(ch)).strip()
+
+
 def name_key(name: str | None) -> str:
     """교회 이름 비교 키 — 띄어쓰기, 보이지 않는 글자, 유니코드 조합 차이는 무시한다 ('우리 교회' = '우리교회').
 
-    보이지 않는 글자: 서식 문자(유니코드 Cf — zero-width space U+200B, U+200D, BOM U+FEFF …)와 한글 채움 문자
-    (_HANGUL_FILLERS). 띄어쓰기처럼 보이지 않으니 이것만 다른 이름도 같은 교회다 (2026-12-28 기획/QA).
+    띄어쓰기처럼 보이지 않으니 보이지 않는 글자(_invisible)만 다른 이름도 같은 교회다 (2026-12-28 기획/QA).
     보이지 않는 글자뿐인 이름은 '' — 이름이 없는 것과 같다 (auth.signup_church).
     """
-    text = re.sub(r"\s+", "", unicodedata.normalize("NFC", name or ""))
-    return "".join(ch for ch in text if ch not in _HANGUL_FILLERS and unicodedata.category(ch) != "Cf")
+    return re.sub(r"\s+", "", visible_name(name))
 
 
 def churches_named(name: str) -> list[str]:

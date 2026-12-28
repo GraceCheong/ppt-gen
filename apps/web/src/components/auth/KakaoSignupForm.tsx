@@ -126,7 +126,8 @@ export function KakaoSignupForm({ onCancel }: KakaoSignupFormProps) {
                 disabled={saving || !churchChoice.filled || !nickname.trim()}
                 className="w-full bg-primary-600 text-white rounded-lg py-2.5 text-sm font-semibold shadow-md shadow-primary-600/10 hover:bg-primary-700 hover:shadow-lg hover:shadow-primary-600/20 active:bg-primary-800 disabled:bg-neutral-100 disabled:text-neutral-400 disabled:shadow-none disabled:cursor-not-allowed transition-all duration-200 cursor-pointer"
               >
-                {saving ? '가입 중...' : '가입하기'}
+                {/* 새 교회는 관리자 승인 신청 (2026-12-28 기획/QA — 설명 줄 없이 버튼 이름으로) */}
+                {churchChoice.mode === 'new' ? (saving ? '신청 중...' : '가입 신청') : saving ? '가입 중...' : '가입하기'}
               </button>
             </form>
 

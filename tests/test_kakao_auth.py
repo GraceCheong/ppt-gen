@@ -232,6 +232,30 @@ def test_kakao_account_applies_only_once(env):
     assert [x["church"] for x in church_signup_service.list_requests()] == ["B교회"]
 
 
+def test_kakao_request_uses_up_the_signup_and_a_rejected_account_can_apply_again(env):
+    """카카오 신청을 저장하면 가입 대기와 쿠키를 지운다 — 같은 토큰으로 다시 보내도 아무것도 생기지 않는다.
+    거절된 뒤에는 같은 카카오 계정으로 다시 신청할 수 있다."""
+    from server.app.services import church_signup_service
+
+    c = env["client"]()
+    _callback(c, "code-new", _login(c))
+    token = c.cookies.get("kakao_signup")
+    assert token
+    assert c.post("/auth/kakao/signup", json={"church": "B교회", "nickname": "닉"}).status_code == 403
+    assert c.cookies.get("kakao_signup") is None  # 쿠키도 지웠다
+    again = env["client"]()
+    again.cookies.set("kakao_signup", token)
+    assert again.post("/auth/kakao/signup", json={"church": "C교회", "nickname": "닉"}).status_code == 404
+    (req,) = church_signup_service.list_requests()
+    assert req["church"] == "B교회"
+
+    assert church_signup_service.reject(req["id"])
+    c2 = env["client"]()
+    assert _callback(c2, "code-new", _login(c2)).headers["location"] == "/signup/kakao"
+    assert c2.post("/auth/kakao/signup", json={"church": "B교회", "nickname": "닉"}).status_code == 403
+    assert [x["church"] for x in church_signup_service.list_requests()] == ["B교회"]
+
+
 def test_signup_needs_a_pending_kakao_login(env):
     c = env["client"]()
     assert c.get("/auth/kakao/signup").status_code == 404

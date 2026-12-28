@@ -157,6 +157,71 @@ def test_a_name_of_invisible_characters_only_is_no_name(env):
     assert r.status_code == 200 and r.json()["user"]["church"] == "A교회"
 
 
+def test_the_stored_name_has_no_invisible_characters(env):
+    """신청에는 보이지 않는 글자를 뺀 이름을 저장한다 — 관리자가 보는 이름이 실제 이름이고, 승인하면 그 이름의 교회가 된다."""
+    assert _signup(env["client"](), "\u200b새 빛\u3164교회\ufeff ", "n1").status_code == 403
+    (req,) = _requests(env)
+    assert req["church"] == "새 빛교회"  # 사이 띄어쓰기는 그대로
+    assert env["client"]("admin1").post(f"/auth/admin/church-requests/{req['id']}/approve").status_code == 200
+    assert "새 빛교회" in _churches(env["path"])
+
+
+def test_ids_in_use_cannot_apply_and_a_request_stays_as_it_was(env):
+    """회원 아이디로 새 교회를 신청하면 지금과 같은 409이고 신청은 생기지 않는다. 신청 중인 아이디로 다시 보내도 그 신청은 그대로다."""
+    r = _signup(env["client"](), "다른새교회", "u1")
+    assert r.status_code == 409 and r.json()["detail"] == "이미 사용 중인 ID입니다."
+    assert _requests(env) == []
+    assert _signup(env["client"](), "새교회", "n1").status_code == 403
+    stored = "SELECT church || '|' || password_hash FROM church_signup_requests WHERE user_id = 'n1'"
+    before = _one(env["path"], stored)
+    r = _signup(env["client"](), "또다른교회", "n1", pw="other-pass-1")
+    assert r.status_code == 409 and r.json()["detail"] == "이미 사용 중인 ID입니다."
+    assert _one(env["path"], stored) == before
+    assert [x["church"] for x in _requests(env)] == ["새교회"]
+
+
+def test_approving_twice_at_once_makes_one_member(env):
+    """승인을 두 번 빨리 눌러도(동시에 와도) 하나만 된다 — 쓰기 잠금 안에서 확인하고, 나머지는 LookupError(API는 404)."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from server.app.services import church_signup_service
+
+    assert _signup(env["client"](), "새교회", "n1").status_code == 403
+    (req,) = _requests(env)
+    start = threading.Barrier(2)
+
+    def approve(_):
+        start.wait()
+        try:
+            return church_signup_service.approve(req["id"])["id"]
+        except LookupError:
+            return "404"
+
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(approve, range(2))) == ["404", "n1"]
+    assert _one(env["path"], "SELECT COUNT(*) FROM users WHERE id = 'n1'") == 1
+    assert _one(env["path"], "SELECT COUNT(*) FROM churches WHERE name = '새교회'") == 1
+
+
+def test_a_constraint_the_checks_missed_is_a_409_not_a_500(env, monkeypatch):
+    """확인을 지나친 UNIQUE 충돌도 409 — 아무것도 바꾸지 않고 신청은 남는다."""
+    from server.app.services import church_service
+
+    assert _signup(env["client"](), "새교회", "n1").status_code == 403
+    (req,) = _requests(env)
+
+    def clash(conn, name, now=None):
+        raise sqlite3.IntegrityError("UNIQUE constraint failed: churches.invite_code")
+
+    monkeypatch.setattr(church_service, "ensure_church", clash)
+    r = env["client"]("admin1").post(f"/auth/admin/church-requests/{req['id']}/approve")
+    assert r.status_code == 409 and r.json()["detail"] == "이미 있는 회원 정보와 겹쳐 승인할 수 없습니다."
+    assert [x["id"] for x in _requests(env)] == [req["id"]]
+    assert "새교회" not in _churches(env["path"])
+    assert _one(env["path"], "SELECT COUNT(*) FROM users WHERE id = 'n1'") == 0
+
+
 def test_only_admins_see_and_decide_requests(env):
     from server.app.services import church_signup_service
 

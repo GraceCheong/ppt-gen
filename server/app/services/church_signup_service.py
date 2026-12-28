@@ -93,6 +93,7 @@ def create_request(
     """신청을 저장하고 id를 돌려준다. 아이디 가입은 password_hash(해시만, 평문은 받지 않는다), 카카오 가입은 kakao_id.
 
     확인과 저장을 한 트랜잭션에서 한다 — 같은 이름으로 동시에 신청해도 하나만 남는다. 겹치면 RequestConflict.
+    교회 이름은 보이지 않는 글자를 빼고 저장한다 (church_service.visible_name — 관리자가 보는 이름이 실제 이름).
     """
     request_id = secrets.token_hex(8)
     conn = _connect()
@@ -110,7 +111,7 @@ def create_request(
             "INSERT INTO church_signup_requests "
             "(id, church, user_id, nickname, email, password_hash, kakao_id, kakao_nickname, created_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (request_id, church.strip(), user_id, nickname.strip(), email.strip(), password_hash,
+            (request_id, church_service.visible_name(church), user_id, nickname.strip(), email.strip(), password_hash,
              kakao_id or None, kakao_nickname, _now()),
         )
         conn.commit()
@@ -161,6 +162,8 @@ def approve(request_id: str) -> dict:
 
     없거나 이미 처리한 신청이면 LookupError. 그 사이 같은 이름(띄어쓰기 무시)의 교회, 같은 아이디의 회원,
     이 카카오 계정과 연동된 회원이 생겼으면 ApprovalConflict — 아무것도 바꾸지 않는다 (관리자는 거절하면 된다).
+    쓰기 잠금(BEGIN IMMEDIATE) 안에서 확인하고 만든다 — 두 번 빨리 눌러도 하나만 되고 나머지는 LookupError(404).
+    확인을 지나친 UNIQUE·외래키 충돌도 500이 아니라 ApprovalConflict(409).
     """
     now = _now()
     conn = _connect()
@@ -196,6 +199,9 @@ def approve(request_id: str) -> dict:
             )
         conn.execute("DELETE FROM church_signup_requests WHERE id = ?", (request_id,))
         conn.commit()
+    except sqlite3.IntegrityError as e:
+        conn.rollback()
+        raise ApprovalConflict("이미 있는 회원 정보와 겹쳐 승인할 수 없습니다.") from e
     except BaseException:
         conn.rollback()
         raise
