@@ -3,8 +3,9 @@
  * 토요일마다 한 줄, 리더·반주·지원(열 머리의 색 라벨)을 큰 글씨로. 캔버스 2D만 쓰고 서버에 묻지 않는다.
  * 제목은 '♪ 27/01 일정표'(두 자리 연도/월, 아래 설명 줄 없음), 날짜 칸은 날짜만,
  * 맨 아래는 'Schedule of January'처럼 그달 영어 이름 (2026-12-28 사용자가 정함).
- * 글꼴은 화면(body)과 같은 기기 시스템 글꼴이라 기기마다 글자 모양만 조금 다르다.
+ * 글꼴은 나눔스퀘어라운드 (lib/cardFonts.ts — 공유 대화상자를 열 때 받고, 못 받으면 기기 시스템 글꼴. 2026-12-28 사용자가 고름).
  */
+import { STAFF_CARD_FONT, cardFontFamily, loadCardFont } from './cardFonts'
 import { ROLE_FIELDS, ROLE_META, isEventOnly, marksUndecided, type RoleField, type RosterWeek } from './monthRoster'
 
 export interface StaffCardWeek {
@@ -24,8 +25,8 @@ export interface StaffCardInput {
   weeks: StaffCardWeek[]
 }
 
-export const CARD_FONT =
-  'system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", sans-serif'
+/** 일정표 글꼴 목록 — 나눔스퀘어라운드, 그다음 기기 시스템 글꼴 */
+const STAFF_CARD_FAMILY = cardFontFamily(STAFF_CARD_FONT)
 
 const WIDTH = 1080
 const TABLE_X = 48
@@ -152,7 +153,7 @@ function drawEventPill(ctx: Ctx, event: string, top: number, h: number, size: nu
   ctx.fillText(fitText(ctx, `★ ${event}`, w - 48, 600, size, size - 6, family), x + w / 2, top + h / 2 + 1)
 }
 
-export function drawStaffCard(ctx: Ctx, input: StaffCardInput, family: string = CARD_FONT): void {
+export function drawStaffCard(ctx: Ctx, input: StaffCardInput, family: string = STAFF_CARD_FAMILY): void {
   const { width, height } = staffCardSize(input)
 
   // 배경 — 옅은 하늘색, 오른쪽 위에 첫 화면과 같은 연보라 번짐
@@ -283,7 +284,7 @@ export interface CanvasLike {
 export function renderStaffCard<T extends CanvasLike>(
   input: StaffCardInput,
   createCanvas: (width: number, height: number) => T,
-  family: string = CARD_FONT,
+  family: string = STAFF_CARD_FAMILY,
 ): T {
   const { width, height } = staffCardSize(input)
   const canvas = createCanvas(width, height)
@@ -293,15 +294,15 @@ export function renderStaffCard<T extends CanvasLike>(
   return canvas
 }
 
-/** 브라우저에서 PNG로 */
+/** 브라우저에서 PNG로 — 글꼴을 다 받은 뒤 그린다 (못 받으면 시스템 글꼴) */
 export async function staffCardBlob(input: StaffCardInput): Promise<Blob> {
-  await document.fonts?.ready
+  const family = await loadCardFont(STAFF_CARD_FONT)
   const canvas = renderStaffCard(input, (width, height) => {
     const c = document.createElement('canvas')
     c.width = width
     c.height = height
     return c
-  })
+  }, family)
   return new Promise((resolve, reject) => {
     canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('이미지를 만들지 못했어요'))), 'image/png')
   })

@@ -1,9 +1,11 @@
 /**
  * 연간 결산 이미지 — '재미로 보는 통계 › 연간 결산'의 '결산 공유'가 그려서 공유하거나 저장한다.
- * 일정표 공유 이미지(staffCard.ts)와 같은 배경·글꼴·색이고, 캔버스 2D만 쓴다 (서버에 묻지 않는다). 1080 × 1350 (4:5).
+ * 일정표 공유 이미지(staffCard.ts)와 같은 배경·색이고, 글꼴은 마루 부리 (lib/cardFonts.ts — 2026-12-28 사용자가 고름).
+ * 캔버스 2D만 쓴다 (서버에 묻지 않는다). 1080 × 1350 (4:5).
  */
+import { YEAR_CARD_FONT, cardFontFamily, loadCardFont } from './cardFonts'
 import { ROLE_FIELDS, ROLE_META } from './monthRoster'
-import { CARD_FONT, fitText, roundRectPath, setFont, type CanvasLike } from './staffCard'
+import { fitText, roundRectPath, setFont, type CanvasLike } from './staffCard'
 import { RANK_MEDALS, type RoleTop } from './staffStats'
 import type { YearReview } from './yearReview'
 
@@ -17,6 +19,8 @@ const WIDTH = 1080
 const HEIGHT = 1350
 const PAD = 48
 const INNER = WIDTH - PAD * 2
+/** 연간 결산 글꼴 목록 — 마루 부리, 그다음 기기 시스템 글꼴 */
+const YEAR_CARD_FAMILY = cardFontFamily(YEAR_CARD_FONT)
 
 const COLOR = {
   ink: '#18181b', // neutral-900
@@ -48,7 +52,7 @@ function namesText(top: RoleTop): string {
   return `${top.names[0]} 외 ${top.names.length - 1}명`
 }
 
-export function drawYearCard(ctx: Ctx, input: YearCardInput, family: string = CARD_FONT): void {
+export function drawYearCard(ctx: Ctx, input: YearCardInput, family: string = YEAR_CARD_FAMILY): void {
   const { review } = input
 
   // 배경 — 일정표 이미지와 같은 하늘색, 오른쪽 위 연보라 번짐
@@ -200,7 +204,7 @@ export function drawYearCard(ctx: Ctx, input: YearCardInput, family: string = CA
 export function renderYearCard<T extends CanvasLike>(
   input: YearCardInput,
   createCanvas: (width: number, height: number) => T,
-  family: string = CARD_FONT,
+  family: string = YEAR_CARD_FAMILY,
 ): T {
   const canvas = createCanvas(WIDTH, HEIGHT)
   const ctx = canvas.getContext('2d')
@@ -209,15 +213,15 @@ export function renderYearCard<T extends CanvasLike>(
   return canvas
 }
 
-/** 브라우저에서 PNG로 */
+/** 브라우저에서 PNG로 — 글꼴을 다 받은 뒤 그린다 (못 받으면 시스템 글꼴) */
 export async function yearCardBlob(input: YearCardInput): Promise<Blob> {
-  await document.fonts?.ready
+  const family = await loadCardFont(YEAR_CARD_FONT)
   const canvas = renderYearCard(input, (width, height) => {
     const c = document.createElement('canvas')
     c.width = width
     c.height = height
     return c
-  })
+  }, family)
   return new Promise((resolve, reject) => {
     canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('이미지를 만들지 못했어요'))), 'image/png')
   })
