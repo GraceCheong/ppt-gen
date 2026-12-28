@@ -1,7 +1,8 @@
 /**
  * 한 달 예배 담당표 이미지 — 캘린더의 '담당표 공유'가 그려서 공유하거나 저장한다.
  * 토요일마다 한 줄, 리더·반주·지원(열 머리의 색 라벨)을 큰 글씨로. 캔버스 2D만 쓰고 서버에 묻지 않는다.
- * 날짜 칸은 날짜만, 맨 아래는 'schedule of January'처럼 그달 영어 이름 (2026-12-28 사용자가 정함).
+ * 제목은 '27. 01. 일정'(두 자리 연도·월, 아래 설명 줄 없음), 날짜 칸은 날짜만,
+ * 맨 아래는 'Schedule of January'처럼 그달 영어 이름 (2026-12-28 사용자가 정함).
  * 글꼴은 화면(body)과 같은 기기 시스템 글꼴이라 기기마다 글자 모양만 조금 다르다.
  */
 import { ROLE_FIELDS, ROLE_META, isEventOnly, marksUndecided, type RoleField, type RosterWeek } from './monthRoster'
@@ -31,8 +32,8 @@ const TABLE_X = 48
 const TABLE_W = WIDTH - TABLE_X * 2
 const DATE_W = 216
 const ROLE_W = (TABLE_W - DATE_W) / 3
-/** 제목 영역 — 표가 이 높이에서 시작한다 */
-const HEADER_H = 336
+/** 제목 영역 — 표가 이 높이에서 시작한다 (교회 이름 + 제목 한 줄) */
+const HEADER_H = 288
 const HEAD_ROW_H = 92
 /** 이름이 한 줄인 토요일 줄의 높이 */
 const ROW_H = 140
@@ -41,7 +42,7 @@ const NAME_LINE_H = 52
 const EVENT_H = 62
 const TABLE_PAD_BOTTOM = 12
 const FOOTER_H = 116
-/** 맨 아래 'schedule of January' — 그달 영어 이름 */
+/** 맨 아래 'Schedule of January' — 그달 영어 이름 */
 const MONTH_EN = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
@@ -93,6 +94,13 @@ export function staffCardInput(weeks: RosterWeek[], year: number, month: number,
     church: church.trim(),
     weeks: weeks.map(w => ({ month: w.month, day: w.day, roles: w.roles, event: w.event })),
   }
+}
+
+/** 이미지 제목 — 2027년 1월이면 '27. 01. 일정' (점 뒤 띄어쓰기는 사용자가 쓴 그대로) */
+export function staffCardTitle(year: number, month: number): string {
+  const yy = String(year % 100).padStart(2, '0')
+  const mm = String(month).padStart(2, '0')
+  return `${yy}. ${mm}. 일정`
 }
 
 export function setFont(ctx: Ctx, weight: number, size: number, family: string) {
@@ -157,7 +165,8 @@ export function drawStaffCard(ctx: Ctx, input: StaffCardInput, family: string = 
   glow.addColorStop(0, 'rgba(214, 205, 251, 0.85)')
   glow.addColorStop(1, 'rgba(214, 205, 251, 0)')
   ctx.fillStyle = glow
-  ctx.fillRect(0, 0, width, HEADER_H)
+  // 번짐은 캔버스 전체에 — 제목 영역에서 자르면 표 오른쪽 여백에 경계가 보인다
+  ctx.fillRect(0, 0, width, height)
 
   // 제목
   const textLeft = TABLE_X + 24
@@ -169,12 +178,7 @@ export function drawStaffCard(ctx: Ctx, input: StaffCardInput, family: string = 
     ctx.fillText(fitText(ctx, input.church, textMax, 700, 34, 24, family), textLeft, 122)
   }
   ctx.fillStyle = COLOR.ink
-  ctx.fillText(fitText(ctx, `${input.month}월 예배 담당`, textMax, 800, 84, 56, family), textLeft, 216)
-  ctx.fillStyle = COLOR.sub
-  ctx.fillText(
-    fitText(ctx, `${input.year}년 ${input.month}월 · 안식일 예배 ${input.weeks.length}번`, textMax, 500, 32, 24, family),
-    textLeft, 276,
-  )
+  ctx.fillText(fitText(ctx, staffCardTitle(input.year, input.month), textMax, 800, 84, 56, family), textLeft, 216)
 
   // 표 — 그림자 진 흰 카드
   const tableTop = HEADER_H
@@ -266,7 +270,7 @@ export function drawStaffCard(ctx: Ctx, input: StaffCardInput, family: string = 
   ctx.textBaseline = 'alphabetic'
   ctx.fillStyle = COLOR.faint
   setFont(ctx, 700, 26, family)
-  ctx.fillText(`schedule of ${MONTH_EN[input.month - 1] ?? ''}`, width / 2, height - 48)
+  ctx.fillText(`Schedule of ${MONTH_EN[input.month - 1] ?? ''}`, width / 2, height - 48)
 }
 
 /** 캔버스 — 브라우저의 HTMLCanvasElement, 확인용으로는 node 캔버스 */
