@@ -38,12 +38,9 @@ export function KakaoSignupForm({ onCancel }: KakaoSignupFormProps) {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!churchChoice.value) {
-      setError(churchChoice.mode === 'select' ? '교회를 고르세요.' : '교회명을 입력하세요.')
-      return
-    }
-    if (churchChoice.needsCode && !churchChoice.inviteCode.trim()) {
-      setError('교회 멤버에게 받은 초대 코드를 입력해 주세요.')
+    const churchProblem = churchChoice.problem()
+    if (churchProblem) {
+      setError(churchProblem)
       return
     }
     if (!nickname.trim()) {
@@ -54,7 +51,7 @@ export function KakaoSignupForm({ onCancel }: KakaoSignupFormProps) {
     setError(null)
     try {
       // 가입되면 로그인 상태가 되고, 앱이 /app으로 넘어간다
-      await kakaoSignup({ church: churchChoice.value, nickname: nickname.trim(), invite_code: churchChoice.inviteCode })
+      await kakaoSignup({ ...churchChoice.payload, nickname: nickname.trim() })
     } catch (err) {
       setError(errorText(err, '가입에 실패했습니다.'))
       setSaving(false)
@@ -115,7 +112,7 @@ export function KakaoSignupForm({ onCancel }: KakaoSignupFormProps) {
 
               <button
                 type="submit"
-                disabled={saving || !churchChoice.value || !nickname.trim()}
+                disabled={saving || !churchChoice.filled || !nickname.trim()}
                 className="w-full bg-primary-600 text-white rounded-lg py-2.5 text-sm font-semibold shadow-md shadow-primary-600/10 hover:bg-primary-700 hover:shadow-lg hover:shadow-primary-600/20 active:bg-primary-800 disabled:bg-neutral-100 disabled:text-neutral-400 disabled:shadow-none disabled:cursor-not-allowed transition-all duration-200 cursor-pointer"
               >
                 {saving ? '가입 중...' : '가입하기'}

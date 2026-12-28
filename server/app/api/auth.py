@@ -19,6 +19,7 @@ _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _MIN_PW_LEN = 8
 _MAX_CHURCH_LEN = 50
 _MAX_NICKNAME_LEN = 50
+_CHURCH_REQUIRED = "초대 코드나 교회 이름을 입력하세요."
 _SESSION_MAX_AGE = 30 * 24 * 3600  # 30일
 
 
@@ -35,8 +36,9 @@ def _set_session_cookie(response: Response, token: str) -> None:
 
 @router.get("/auth/churches")
 def get_churches():
-    """회원가입 시 교회 목록 조회 — 인증 불필요."""
-    return {"churches": auth_service.list_churches()}
+    """예전 가입 화면의 교회 목록 — 닫았다 (2026-12-28). 교회 이름이 바깥에 보이지 않게, 가입은 초대 코드나 새 교회 이름으로.
+    예전 화면은 목록을 받지 못하면 교회 이름 직접 입력으로 바뀐다."""
+    raise HTTPException(410, detail="교회 목록은 더 이상 제공하지 않습니다.")
 
 
 def require_invite_code(church: str, invite_code: str | None) -> None:
@@ -47,6 +49,25 @@ def require_invite_code(church: str, invite_code: str | None) -> None:
         raise HTTPException(400, detail="이미 있는 교회입니다. 교회 멤버에게 받은 초대 코드를 입력해 주세요.")
     if not church_service.code_matches(church, invite_code):
         raise HTTPException(403, detail="초대 코드가 맞지 않습니다. 교회 멤버에게 다시 확인해 주세요.")
+
+
+def signup_church(church: str, invite_code: str | None) -> str:
+    """가입할 교회 (회원가입·카카오 가입 공통).
+
+    - 교회 이름 없이 초대 코드만 오면 그 코드의 교회 — 가입 화면은 교회 목록 없이 코드나 새 교회 이름을 받는다 (2026-12-28).
+    - 교회 이름이 오면 예전과 같다: 이미 있는 교회는 그 교회 코드가 맞아야 하고, 없는 교회는 새로 만든다
+      (예전 화면은 교회 이름과 코드를 같이 보낸다).
+    """
+    church = church.strip()
+    if church:
+        require_invite_code(church, invite_code)
+        return church
+    if not church_service.normalize_code(invite_code):
+        raise HTTPException(400, detail=_CHURCH_REQUIRED)
+    found = church_service.church_for_code(invite_code)
+    if found is None:
+        raise HTTPException(403, detail="초대 코드가 맞지 않습니다. 교회 멤버에게 다시 확인해 주세요.")
+    return found
 
 
 @router.get("/auth/church/invite")
@@ -91,8 +112,8 @@ async def signup(request: Request, response: Response):
     email = str(data.get("email") or "").strip()
     invite_code = str(data.get("invite_code") or "")
 
-    if not church:
-        raise HTTPException(400, detail="교회명을 입력하세요.")
+    if not church and not church_service.normalize_code(invite_code):
+        raise HTTPException(400, detail=_CHURCH_REQUIRED)
     if len(church) > _MAX_CHURCH_LEN:
         raise HTTPException(400, detail=f"교회명은 {_MAX_CHURCH_LEN}자 이하여야 합니다.")
     if not nickname:
@@ -114,7 +135,7 @@ async def signup(request: Request, response: Response):
         )
     if auth_service.user_id_exists(user_id):
         raise HTTPException(409, detail="이미 사용 중인 ID입니다.")
-    require_invite_code(church, invite_code)
+    church = signup_church(church, invite_code)
 
     auth_service.create_user(user_id, church, nickname, pw, email)
     token = auth_service.create_session(user_id)

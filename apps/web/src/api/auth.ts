@@ -42,12 +42,13 @@ export async function apiLogin(id: string, pw: string): Promise<UserInfo> {
 }
 
 export async function apiSignup(payload: {
+  /** 새 교회 이름 — 초대 코드로 가입하면 '' (서버가 코드로 교회를 찾는다) */
   church: string
   nickname: string
   id: string
   pw: string
   email: string
-  /** 이미 있는 교회에 가입할 때 — 그 교회 회원에게 받은 초대 코드 */
+  /** 교회 회원에게 받은 초대 코드 — 그 코드의 교회로 가입한다 */
   invite_code?: string
 }): Promise<UserInfo> {
   const res = await apiFetch<{ ok: boolean; user: UserInfo }>('/auth/signup', {
@@ -63,11 +64,6 @@ export async function apiLogout(): Promise<void> {
 
 export async function checkIdAvailable(id: string): Promise<{ available: boolean; reason?: string }> {
   return apiFetch(`/auth/check-id?id=${encodeURIComponent(id)}`)
-}
-
-export async function fetchChurches(): Promise<string[]> {
-  const data = await apiFetch<{ churches: string[] }>('/auth/churches')
-  return data.churches
 }
 
 export async function changePassword(oldPw: string, newPw: string): Promise<void> {

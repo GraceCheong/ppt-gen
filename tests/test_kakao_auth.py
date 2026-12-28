@@ -170,11 +170,11 @@ def test_signup_with_kakao(env):
     assert user["has_password"] is False and user["kakao_linked"] is True and user["kakao_nickname"] == "새카카오"
     assert user["login_method"] == "kakao"
 
-    # 가입 대기는 한 번만 쓴다 · 비밀번호 로그인은 안 된다 · 새 교회가 목록에 생긴다
+    # 가입 대기는 한 번만 쓴다 · 비밀번호 로그인은 안 된다 · 새 교회가 생긴다
     assert c.get("/auth/kakao/signup").status_code == 404
     for pw in ("", "pw-123456"):
         assert env["client"]().post("/auth/login", json={"id": "kakao_1001", "pw": pw}).status_code == 401
-    assert "B교회" in c.get("/auth/churches").json()["churches"]
+    assert c.get("/auth/church/invite").json()["church"] == "B교회"
 
     # 다음부터는 카카오로 바로 로그인
     c2 = env["client"]()
@@ -224,6 +224,18 @@ def test_kakao_signup_to_an_existing_church_needs_its_invite_code(env):
     assert c.post("/auth/kakao/signup", json={"church": "A교회", "nickname": "닉", "invite_code": "WRONG-CODE"}).status_code == 403
     r = c.post("/auth/kakao/signup", json={"church": "A교회", "nickname": "닉", "invite_code": code.lower()})
     assert r.status_code == 200 and r.json()["user"]["church"] == "A교회"
+
+
+def test_kakao_signup_with_only_the_code(env):
+    """카카오 가입도 교회 목록 없이 코드만 넣으면 그 코드의 교회로 (2026-12-28)."""
+    code = env["client"]("u1").get("/auth/church/invite").json()["invite_code"]
+    c = env["client"]()
+    _callback(c, "code-new", _login(c))
+    assert c.post("/auth/kakao/signup", json={"church": "", "nickname": "닉", "invite_code": ""}).status_code == 400
+    assert c.post("/auth/kakao/signup", json={"church": "", "nickname": "닉", "invite_code": "ABCD-EFGH"}).status_code == 403
+    r = c.post("/auth/kakao/signup", json={"church": "", "nickname": "닉", "invite_code": code.replace("-", "").lower()})
+    assert r.status_code == 200 and r.json()["user"]["church"] == "A교회"
+    assert c.get("/auth/me").json()["user"]["church"] == "A교회"
 
 
 # ── 내 정보에서 연동 · 해제 ──────────────────────────────────────────────────────

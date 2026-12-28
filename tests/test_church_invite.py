@@ -1,6 +1,7 @@
 """교회 초대 코드 — 이미 있는 교회에 가입하려면 그 교회 회원에게 받은 코드가 필요하다 (2026-12-27 보안 점검 H3).
 
-카카오 가입의 같은 규칙은 test_kakao_auth.py."""
+가입 화면에는 교회 목록이 없다 — 코드만 넣으면 그 코드의 교회로, 코드가 없으면 새 교회 이름으로 가입한다 (2026-12-28).
+교회 이름과 코드를 같이 보내는 예전 화면도 예전 규칙대로 된다. 카카오 가입의 같은 규칙은 test_kakao_auth.py."""
 import os
 import sqlite3
 import sys
@@ -49,6 +50,11 @@ def _codes(path):
         return dict(conn.execute("SELECT name, invite_code FROM churches").fetchall())
 
 
+def _user_count(path):
+    with sqlite3.connect(path) as conn:
+        return conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+
+
 def test_every_church_gets_a_code_once(env, tmp_path, monkeypatch):
     from server.app.services import church_service
 
@@ -67,7 +73,40 @@ def test_every_church_gets_a_code_once(env, tmp_path, monkeypatch):
     assert _codes(old) == first
 
 
+def test_joining_with_only_the_code(env):
+    code = env["client"]("u1").get("/auth/church/invite").json()["invite_code"]
+    r = _signup(env["client"](), "", "c1", code)
+    assert r.status_code == 200 and r.json()["user"]["church"] == "A교회"
+    # 대소문자·띄어쓰기·'-'는 가리지 않는다
+    r = _signup(env["client"](), "", "c2", " " + code.replace("-", " ").lower() + " ")
+    assert r.status_code == 200 and r.json()["user"]["church"] == "A교회"
+    with sqlite3.connect(env["path"]) as conn:
+        assert conn.execute("SELECT church FROM users WHERE id = 'c2'").fetchone()[0] == "A교회"
+    assert set(_codes(env["path"])) == {"A교회"}  # 새 교회를 만들지 않는다
+
+
+def test_a_wrong_code_alone_is_refused(env):
+    member = env["client"]("u1")
+    old = member.get("/auth/church/invite").json()["invite_code"]
+    new = member.post("/auth/church/invite").json()["invite_code"]
+    before = _user_count(env["path"])
+    # 없는 코드 · 새로 만들어 무효가 된 옛 코드 · 8자가 아닌 코드 · 다른 글자
+    for bad in ("ABCD-EFGH", old, new[:-1], new + "Z", "가나다라마바사아"):
+        r = _signup(env["client"](), "", "c3", bad)
+        assert r.status_code == 403 and "초대 코드" in r.json()["detail"], bad
+    assert _user_count(env["path"]) == before
+    assert _signup(env["client"](), "", "c3", new).status_code == 200
+
+
+def test_signup_needs_a_code_or_a_church_name(env):
+    for code in (None, "", " - "):
+        r = _signup(env["client"](), " ", "c4", code)
+        assert r.status_code == 400 and r.json()["detail"] == "초대 코드나 교회 이름을 입력하세요."
+    assert _user_count(env["path"]) == 1
+
+
 def test_joining_an_existing_church_needs_its_code(env):
+    """예전 화면 모양 — 교회 이름과 코드를 같이 보낸다. 새 화면의 '새 교회'에 이미 있는 이름을 적어도 여기로 온다."""
     member = env["client"]("u1")
     r = member.get("/auth/church/invite")
     assert r.status_code == 200 and r.json()["church"] == "A교회"
@@ -88,12 +127,17 @@ def test_a_new_church_needs_no_code_and_gets_one(env):
     assert r.status_code == 200
     codes = _codes(env["path"])
     assert codes["새교회"] and codes["새교회"] != codes["A교회"]
-    # 새 교회의 첫 회원이 코드를 본다 — 다음 사람은 그 코드로 가입한다
+    # 새 교회의 첫 회원이 코드를 본다 — 다음 사람은 그 코드만으로 가입한다
     code = env["client"]("n2").get("/auth/church/invite").json()["invite_code"]
-    assert _signup(env["client"](), "새교회", "n3", code).status_code == 200
-    # 다른 교회 코드로는 안 된다
+    r = _signup(env["client"](), "", "n3", code)
+    assert r.status_code == 200 and r.json()["user"]["church"] == "새교회"
+    # 예전 화면 모양: 교회 이름 + 그 교회 코드는 되고, 다른 교회 코드로는 안 된다
+    assert _signup(env["client"](), "새교회", "n3b", code).status_code == 200
     other = env["client"]("u1").get("/auth/church/invite").json()["invite_code"]
     assert _signup(env["client"](), "새교회", "n4", other).status_code == 403
+    # 예전 화면에서 새 교회 이름과 같이 온 코드는 예전처럼 보지 않는다 — 그 이름으로 새 교회
+    r = _signup(env["client"](), "다른새교회", "n6", other)
+    assert r.status_code == 200 and r.json()["user"]["church"] == "다른새교회"
 
 
 def test_a_new_code_replaces_the_old_one(env):
@@ -113,7 +157,10 @@ def test_only_members_see_or_change_the_code(env):
     guest = env["client"]()
     assert guest.get("/auth/church/invite").status_code == 401
     assert guest.post("/auth/church/invite").status_code == 401
-    # 코드는 교회 목록(가입 화면)에 나오지 않는다
-    code = env["client"]("u1").get("/auth/church/invite").json()["invite_code"]
-    body = guest.get("/auth/churches").text
-    assert "A교회" in body and code not in body and code.replace("-", "") not in body
+
+
+def test_church_list_is_closed(env):
+    """가입 화면의 교회 목록은 닫았다 — 교회 이름이 바깥에 보이지 않게 (2026-12-28)."""
+    r = env["client"]().get("/auth/churches")
+    assert r.status_code == 410 and "A교회" not in r.text
+    assert env["client"]("u1").get("/auth/churches").status_code == 410

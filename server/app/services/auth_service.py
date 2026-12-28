@@ -169,15 +169,6 @@ def set_email(user_id: str, email: str) -> None:
         conn.commit()
 
 
-def list_churches() -> list[str]:
-    """등록된 교회명 목록을 알파벳/가나다 순으로 반환한다."""
-    with sqlite3.connect(history_db_path()) as conn:
-        rows = conn.execute(
-            "SELECT name FROM churches ORDER BY name COLLATE NOCASE"
-        ).fetchall()
-    return [r[0] for r in rows]
-
-
 def list_users() -> list[dict]:
     """관리자 화면용 회원 목록 — 비밀번호 해시는 제외한다."""
     with sqlite3.connect(history_db_path()) as conn:

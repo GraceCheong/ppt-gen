@@ -3,6 +3,7 @@
 - 코드는 8자리(헷갈리는 0·O·1·I 없이), 화면에는 'ABCD-EFGH'로 보인다. 입력은 대소문자·띄어쓰기·'-'를 가리지 않는다.
 - 새 교회는 만들 때 코드가 생긴다. 회원은 내 정보에서 코드를 보거나 새로 만든다 — 새로 만들면 예전 코드로는 가입할 수 없다.
 - 이미 가입한 회원은 그대로다. 코드는 가입할 때만 본다.
+- 가입 화면에는 교회 목록이 없다 — 코드만 받아 그 코드의 교회로 가입한다 (church_for_code, 2026-12-28 사용자가 정함).
 
 2026-12-27 전에는 가입 화면에서 교회를 고르기만 하면 그 교회 이력을 보고 고치고 지울 수 있었다.
 """
@@ -83,6 +84,16 @@ def code_matches(name: str, code: str | None) -> bool:
         row = conn.execute("SELECT invite_code FROM churches WHERE name = ?", (name.strip(),)).fetchone()
     stored = row[0] if row and row[0] else ""
     return bool(stored and given) and hmac.compare_digest(stored.encode(), given.encode())
+
+
+def church_for_code(code: str | None) -> str | None:
+    """초대 코드의 교회 이름 — 맞는 교회가 없으면 None. 입력은 대소문자·띄어쓰기·'-'를 가리지 않는다."""
+    given = normalize_code(code)
+    if len(given) != CODE_LEN:
+        return None
+    with sqlite3.connect(_db.history_db_path()) as conn:
+        row = conn.execute("SELECT name FROM churches WHERE invite_code = ?", (given,)).fetchone()
+    return row[0] if row else None
 
 
 def invite_code(name: str) -> str:

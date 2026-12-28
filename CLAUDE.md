@@ -158,8 +158,8 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 
 **카카오 로그인 · 내 정보 (`/me`)**
 - 로그인·회원가입 화면의 카카오 버튼 → 카카오 동의 → `/auth/kakao/callback`: 연동된 회원이면 로그인, 없으면 카카오 가입 화면(`/signup/kakao` — 교회·닉네임만 입력)
-- 가입 화면(회원가입·카카오 가입)은 교회를 미리 고르지 않는다 — '교회를 고르세요'에서 직접 고르거나 입력해야 가입된다 (`useChurchChoice`). 첫 교회를 미리 골라 두면 그대로 가입해 남의 교회 이력을 보게 된다
-- **교회 초대 코드** (`church_service`, `churches.invite_code`): 이미 있는 교회에 가입(회원가입·카카오 가입)하려면 그 교회 초대 코드가 맞아야 한다 — 없으면 400, 틀리면 403 (`require_invite_code`). 새 교회는 코드 없이 만들고 그때 코드가 생긴다. 가입 화면은 이미 있는 교회를 고르거나 그 이름을 입력하면 초대 코드 칸을 보여 준다
+- 가입 화면(회원가입·카카오 가입)에는 교회 목록이 없다 — '초대 코드'·'새 교회' 중 하나를 골라 코드나 새 교회 이름을 적는다, 처음은 초대 코드 (`useChurchChoice` + `ChurchPicker`, 2026-12-28 사용자가 정함 — 그 전에는 '교회를 고르세요' 목록 + 직접 입력, 2026-12-27까지는 첫 교회를 미리 골라 둬서 그대로 가입하면 남의 교회 이력을 봤다). 교회 이름 목록 `GET /auth/churches`는 410
+- **교회 초대 코드** (`church_service`, `churches.invite_code`): 가입할 교회는 `auth.signup_church`가 정한다 (회원가입·카카오 가입 공통). 교회 이름 없이 코드만 오면 그 코드의 교회 (`church_for_code`, 맞는 교회가 없으면 403). 교회 이름이 오면 예전처럼 — 이미 있는 교회면 그 교회 코드가 맞아야 하고(없으면 400, 틀리면 403, `require_invite_code`), 없는 교회는 코드 없이 만들고 그때 코드가 생긴다 (교회 이름과 코드를 같이 보내는 예전 화면 호환). 둘 다 없으면 400
 - 코드는 8자리(0·O·1·I 없음), 'ABCD-EFGH'로 보이고 입력은 대소문자·띄어쓰기·'-'를 가리지 않는다. 회원은 내 정보(`InviteCodeRow`)에서 보고 복사하거나 새로 만든다 — 새로 만들면 예전 코드로는 가입할 수 없고, 이미 가입한 회원은 그대로다
 - 카카오로 가입한 회원: 아이디 `kakao_<카카오 회원번호>`, 비밀번호 없음(`password_hash=''` — 아이디·비밀번호 로그인은 늘 실패), 이메일은 카카오가 확인한 주소만 받고 이메일 등록 안내 창은 띄우지 않음
 - 내 정보(프로필 메뉴 → `/me`): 교회·닉네임·아이디·이메일(등록/변경), 비밀번호 변경, 카카오 연동/해제. 연동은 카카오 계정 하나 ↔ 회원 하나(`user_kakao_links`), 비밀번호 없는 회원은 해제 불가. 연동한 회원은 아이디·비밀번호 로그인도 그대로 된다
@@ -208,10 +208,11 @@ DELETE /api/dislikes/{id}                    # 삭제 — 등록자·관리자
 
 ```
 GET    /auth/me                              # 로그인 상태 + kakao_enabled · has_password · kakao_linked (카카오 세션은 30일 연장)
+GET    /auth/churches                        # 410 — 가입 화면의 교회 이름 목록은 닫았다 (2026-12-28)
 GET    /auth/kakao/login?next=               # 카카오 동의 화면으로 → 로그인 또는 카카오 가입
 GET    /auth/kakao/callback                  # 카카오 Redirect URI
 GET    /auth/kakao/signup                    # 카카오 가입 대기 정보 (카카오 닉네임)
-POST   /auth/kakao/signup                    # {church, nickname, invite_code} → 비밀번호 없는 회원 + 연동 + 로그인 (이미 있는 교회는 초대 코드)
+POST   /auth/kakao/signup                    # {invite_code 또는 새 church, nickname} → 비밀번호 없는 회원 + 연동 + 로그인 (코드면 그 코드의 교회)
 POST   /auth/kakao/link                      # 내 정보에서 연동 시작 → {url} — 로그인 필요
 DELETE /auth/kakao/link                      # 연동 해제 — 비밀번호 있는 회원만
 GET    /auth/church/invite                   # 내 교회 초대 코드 {church, invite_code} — 로그인 필요
@@ -262,7 +263,7 @@ components/
 
 hooks/
   useDebouncedValue.ts
-  useChurchChoice.ts  가입 화면 교회 고르기 (목록 / 직접 입력)
+  useChurchChoice.ts  가입 화면 교회 (초대 코드 / 새 교회 — 교회 목록 없음)
   useRoleSuggestions.ts  담당자 입력칸 추천 이름 (역할마다 많이 쓴 순)
 
 lib/
@@ -273,6 +274,7 @@ lib/
   staffCard.ts     일정표 공유 이미지 (캔버스 2D로 그림 — 브라우저 밖에서도 같은 그림)
   yearReview.ts    연간 결산 (지난 토요일만 — 주·담당자는 캘린더 기록, 곡은 서버 곡 마스터 기준)
   yearCard.ts      연간 결산 공유 이미지 (캔버스 2D, staffCard.ts와 같은 배경·글꼴)
+  inviteCode.ts    가입 화면 초대 코드 확인 (서버와 같은 규칙 — 8자리, 대소문자·띄어쓰기·'-' 무시)
 
 constants/
   site.ts          앱 주소, 루트 도메인 → 앱 주소 보내기, AdSense 게시자 ID, 개인정보 보호책임자 이메일
@@ -336,7 +338,7 @@ types/
 | FLO 찾기 스레드 | `state.lyrics_executor`(1개) — PPT·송리스트 카드의 `state.executor`와 따로 | 같은 스레드를 쓰면 FLO 찾기가 몰릴 때 모든 사람의 PPT 생성이 멈춘다. 한 번에 하나씩이라 FLO에도 요청이 겹치지 않는다 |
 | 템플릿 크기 한도 | 다른 업로드와 같은 50MB(`PORR_MAX_UPLOAD_MB`) + 디스크 여유 1GB(`MIN_FREE_DISK_BYTES`) | 쓰는 템플릿 하나가 110MB(움직이는 GIF 배경 + 내장 글꼴 19MB)라 10MB 같은 작은 한도는 정상 템플릿을 막는다. 디스크가 작아(여유 약 2GB) 업로드가 디스크를 채우지 않게 |
 | 템플릿 이름 → 파일 | `template_service._template_file_in`: 폴더 목록에서 같은 이름만 찾는다 (삭제, PPT·송리스트 카드의 템플릿 조회) — `test_template_service.py` | 입력으로 경로를 만들면 '../'로 다른 교회 폴더의 템플릿이나 서버의 다른 .pptx를 가리킬 수 있었고, 삭제만 이름을 따로 다듬어 띄어쓰기·괄호 있는 템플릿을 못 지웠다 (2026-12-27까지) |
-| 교회 초대 코드 | 가입할 때만 확인. 교회마다 코드 하나(`churches.invite_code`, UNIQUE, NULL=아직 없음 — 서버 시작 때 채움), 그 교회 회원 누구나 보고 새로 만든다. 코드는 그대로 저장 (`test_church_invite.py`) | 2026-12-27까지는 교회를 고르기만 하면 그 교회 이력을 보고 고치고 지울 수 있었다. 회원이 코드를 언제든 다시 보여 줘야 해서 해시가 아니라 그대로 둔다(DB 파일은 관리자만 받는다). 32⁸(약 1조) 가지라 가입 횟수 제한(분당 5번)으로는 맞힐 수 없다. 교회 관리자 역할이 없어 승인 방식 대신 코드 |
+| 교회 초대 코드 | 가입할 때만 확인. 교회마다 코드 하나(`churches.invite_code`, UNIQUE, NULL=아직 없음 — 서버 시작 때 채움), 그 교회 회원 누구나 보고 새로 만든다. 코드는 그대로 저장 (`test_church_invite.py`) | 2026-12-27까지는 교회를 고르기만 하면 그 교회 이력을 보고 고치고 지울 수 있었다. 회원이 코드를 언제든 다시 보여 줘야 해서 해시가 아니라 그대로 둔다(DB 파일은 관리자만 받는다). 32⁸(약 1조) 가지라 가입 횟수 제한(분당 5번)으로는 맞힐 수 없다. 교회 관리자 역할이 없어 승인 방식 대신 코드. 가입 화면은 목록 없이 코드로 교회를 찾고 교회 이름 목록(`/auth/churches`)은 닫았다 — 목록이 있으면 누구나 교회 이름을 본다 (2026-12-28) |
 | 웹앱 catch-all | 서버의 `serve_spa`(`main.mount_web_app`)는 없는 `/api/*`·`/auth/*`와 예전 앱용 `/history/…`·`/lyrics/…` 주소에 404 JSON(`/history` 자체는 캘린더 페이지), 파일은 dist 안의 것만 준다(realpath로 확인) — `test_spa_fallback.py` | 주소를 잘못 쓴 API 요청이 200과 index.html을 받아 오류가 헷갈렸다. 예전 코드는 주소를 그대로 이어 붙여 '..'·절대 경로로 dist 밖 파일도 줄 수 있었다 (운영은 Caddy가 api·auth 같은 주소만 넘기고 dist에 그런 폴더가 없어 새지 않았다, 2026-12-28 수정) |
 | 웹 단위 테스트 | `npm test` = `node --experimental-strip-types` + resolve 훅(`scripts/ts-hooks.mjs` — 확장자 없는 상대 import를 `.ts`로), 테스트는 `apps/web/tests/*.test.ts` | 새 의존성 없이 lib의 셈(열일 랭킹·연간 결산)을 확인한다. 서버 디스크·메모리가 작아 vitest 같은 도구를 들이지 않는다 |
 | 서버 주소 | uvicorn은 `127.0.0.1:8010` (`deploy/ppt-gen-server.service`) | 바깥 요청은 Cloudflare → Caddy로만 들어오게. 0.0.0.0이면 Caddy를 건너뛰고 포트로 바로 붙을 수 있었다. 2026-09-15 이후 포트로 바로 온 바깥 요청은 없었다(예전 데스크톱 앱도 도메인으로 붙는다) |

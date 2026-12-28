@@ -25,8 +25,6 @@ export function SignupForm({ onSwitchToLogin }: SignupFormProps) {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
-  const effectiveChurch = churchChoice.value
-
   async function handleCheckId() {
     const trimmed = id.trim()
     if (!trimmed) return
@@ -53,12 +51,9 @@ export function SignupForm({ onSwitchToLogin }: SignupFormProps) {
       setError('아이디 중복 확인을 해주세요.')
       return
     }
-    if (!effectiveChurch) {
-      setError(churchChoice.mode === 'select' ? '교회를 고르세요.' : '교회명을 입력하세요.')
-      return
-    }
-    if (churchChoice.needsCode && !churchChoice.inviteCode.trim()) {
-      setError('교회 멤버에게 받은 초대 코드를 입력해 주세요.')
+    const churchProblem = churchChoice.problem()
+    if (churchProblem) {
+      setError(churchProblem)
       return
     }
     if (!EMAIL_RE.test(email)) {
@@ -68,9 +63,9 @@ export function SignupForm({ onSwitchToLogin }: SignupFormProps) {
     setLoading(true)
     setError(null)
     try {
-      await signup({ church: effectiveChurch, nickname: nickname.trim(), id: id.trim(), pw, email: email.trim(), invite_code: churchChoice.inviteCode })
+      await signup({ ...churchChoice.payload, nickname: nickname.trim(), id: id.trim(), pw, email: email.trim() })
     } catch (err) {
-      setError(err instanceof Error ? err.message : '회원가입에 실패했습니다.')
+      setError(err instanceof Error ? err.message.replace(/^\[\d+\]\s*/, '') : '회원가입에 실패했습니다.')
       setLoading(false)
     }
   }
@@ -86,7 +81,7 @@ export function SignupForm({ onSwitchToLogin }: SignupFormProps) {
     idStatus === 'error' ? 'text-warning-600 bg-warning-50 border-warning-100' :
     'text-danger-600 bg-danger-50 border-danger-100'
 
-  const submitDisabled = loading || !effectiveChurch || !nickname.trim() || !id.trim() || !pw || !EMAIL_RE.test(email) || idStatus !== 'ok' || checkedId !== id.trim()
+  const submitDisabled = loading || !churchChoice.filled || !nickname.trim() || !id.trim() || !pw || !EMAIL_RE.test(email) || idStatus !== 'ok' || checkedId !== id.trim()
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-neutral-50 px-4 py-8">
