@@ -1,5 +1,5 @@
 /**
- * 담당자 순위 — 캘린더 기록에서 해마다 누가 어느 역할을 몇 번 맡았는지 센다.
+ * 열일 랭킹 — 캘린더 기록에서 해마다 누가 어느 역할을 몇 번 맡았는지 센다.
  * 화면(StaffStatsPage)이 캘린더와 같은 기록(['history'] 쿼리)을 받아 브라우저에서 센다 — 서버 요청을 늘리지 않는다.
  */
 import type { WeeklyHistoryItem } from '../api/history'
@@ -34,7 +34,7 @@ export interface RankedPerson {
   count: number
 }
 
-/** 1·2·3위 표시 — 금·은·동을 채도 낮게 (담당자 순위·연간 결산·결산 이미지가 같이 쓴다) */
+/** 1·2·3위 표시 — 금·은·동을 채도 낮게 (열일 랭킹·연간 결산·결산 이미지가 같이 쓴다) */
 export const RANK_MEDALS = [
   { bg: '#f2e3bd', text: '#6b5410' },
   { bg: '#e6e7ea', text: '#55585e' },
@@ -134,7 +134,7 @@ export interface RoleTop {
   count: number
 }
 
-/** 한 역할을 가장 많이 맡은 사람 — 담당자 순위의 1위 카드와 연간 결산이 같이 쓴다. 아무도 없으면 null */
+/** 한 역할을 가장 많이 맡은 사람 — 열일 랭킹의 1위 카드와 연간 결산이 같이 쓴다. 아무도 없으면 null */
 export function roleTop(people: PersonStats[], role: RoleField): RoleTop | null {
   const top = rankPeople(people, role).filter(r => r.rank === 1)
   return top.length ? { names: top.map(r => r.person.name), count: top[0].count } : null

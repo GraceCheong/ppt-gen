@@ -1,4 +1,4 @@
-// 담당자 순위 셈 (lib/staffStats.ts) — npm test
+// 열일 랭킹 셈 (lib/staffStats.ts) — npm test
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { WeeklyHistoryItem } from '../src/api/history.ts'

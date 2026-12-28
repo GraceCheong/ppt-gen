@@ -3,7 +3,7 @@ import type { RoleField } from '../../lib/monthRoster'
 import { CROWN_COLOR, type RoleTop } from '../../lib/staffStats'
 import { RoleLabel } from '../history/RoleLabel'
 
-/** 한 역할을 가장 많이 맡은 사람 (동점이면 함께) — 담당자 순위와 연간 결산 */
+/** 한 역할을 가장 많이 맡은 사람 (동점이면 함께) — 열일 랭킹과 연간 결산 */
 export function RoleTopCard({ role, top }: { role: RoleField; top: RoleTop | null }) {
   return (
     <div className="min-w-0 rounded-2xl border border-neutral-200 bg-white shadow-sm px-2 py-3 md:p-4 flex flex-col items-center gap-1.5 text-center">

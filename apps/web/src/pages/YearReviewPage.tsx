@@ -15,7 +15,7 @@ import { ShareImageDialog } from '../components/share/ShareImageDialog'
 
 /**
  * 재미로 보는 통계 › 연간 결산 — 한 해 동안 기록한 주, 부른 곡, 가장 많이 부른 곡, 역할마다 가장 많이 섬긴 사람.
- * 주·담당자는 캘린더 기록(담당자 순위와 같은 셈), 곡은 서버의 곡 마스터 기준(합친 곡은 하나). 지난 토요일까지만 센다.
+ * 주·담당자는 캘린더 기록(열일 랭킹과 같은 셈), 곡은 서버의 곡 마스터 기준(합친 곡은 하나). 지난 토요일까지만 센다.
  */
 export function YearReviewPage() {
   const navigate = useNavigate()

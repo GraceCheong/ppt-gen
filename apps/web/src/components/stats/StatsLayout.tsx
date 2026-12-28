@@ -2,12 +2,12 @@ import { NavLink, Outlet } from 'react-router-dom'
 
 const TABS = [
   { to: '/graph', label: '워십 그래프', end: true },
-  { to: '/graph/staff', label: '담당자 순위', end: false },
+  { to: '/graph/staff', label: '열일 랭킹', end: false },
   { to: '/graph/year', label: '연간 결산', end: false },
 ]
 
 /**
- * 재미로 보는 통계 — 워십 그래프(곡 관계도, /graph, 손님도), 담당자 순위(/graph/staff), 연간 결산(/graph/year)을
+ * 재미로 보는 통계 — 워십 그래프(곡 관계도, /graph, 손님도), 열일 랭킹(/graph/staff), 연간 결산(/graph/year)을
  * 탭으로 나눈다. 뒤의 둘은 로그인 (내 교회 기록)
  */
 export function StatsLayout() {

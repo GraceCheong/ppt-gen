@@ -13,7 +13,7 @@ import { RoleLabel } from '../components/history/RoleLabel'
 import { RoleTopCard } from '../components/stats/RoleTopCard'
 import { StatsNotice } from '../components/stats/StatsNotice'
 
-/** 재미로 보는 통계 › 담당자 순위 — 해마다 누가 어느 역할을 몇 번 맡았나 (캘린더 기록으로 센다) */
+/** 재미로 보는 통계 › 열일 랭킹 — 해마다 누가 어느 역할을 몇 번 맡았나 (캘린더 기록으로 센다) */
 export function StaffStatsPage() {
   const navigate = useNavigate()
   const { mode } = useAuthStore()
@@ -35,7 +35,7 @@ export function StaffStatsPage() {
     return (
       <StatsNotice
         title="로그인이 필요한 기능입니다"
-        detail="담당자 순위는 내 교회 캘린더 기록으로 셉니다. 로그인 후에 볼 수 있어요."
+        detail="열일 랭킹은 내 교회 캘린더 기록으로 셉니다. 로그인 후에 볼 수 있어요."
         action="워십 그래프 보기"
         onAction={() => navigate('/graph')}
       />

@@ -1,6 +1,6 @@
 /**
  * 연간 결산 — 한 해 동안 기록한 주, 부른 곡, 가장 많이 부른 곡, 역할마다 가장 많이 섬긴 사람.
- * 주 수와 담당자는 캘린더 기록(['history'] 쿼리, 담당자 순위와 같은 셈)으로, 곡 횟수는 서버의 곡 마스터 기준
+ * 주 수와 담당자는 캘린더 기록(['history'] 쿼리, 열일 랭킹과 같은 셈)으로, 곡 횟수는 서버의 곡 마스터 기준
  * (GET /api/stats/songs — 합친 곡은 하나)으로 센다. 아직 오지 않은 주는 넣지 않는다.
  */
 import type { WeeklyHistoryItem } from '../api/history'
@@ -21,7 +21,7 @@ export interface YearReview {
   lastWeek: string | null
   /** 기록(담당자·셋리스트·이벤트 중 하나라도)이 있는 지난 토요일 */
   recordWeeks: number
-  /** 담당자가 적힌 지난 토요일 — 담당자 순위의 '예배 N번'과 같다 */
+  /** 담당자가 적힌 지난 토요일 — 열일 랭킹의 '예배 횟수 N회'와 같다 */
   staffWeeks: number
   /** 셋리스트가 있는 지난 토요일 */
   setlistWeeks: number

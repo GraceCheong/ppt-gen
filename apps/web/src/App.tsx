@@ -15,7 +15,7 @@ import { StatsLayout } from './components/stats/StatsLayout'
 import { appRedirectUrl } from './constants/site'
 import './index.css'
 
-// react-force-graph-2d가 크므로 관계도 페이지는 lazy load (담당자 순위·악보·싫어요도 처음 열 때 받는다)
+// react-force-graph-2d가 크므로 관계도 페이지는 lazy load (열일 랭킹·악보·싫어요도 처음 열 때 받는다)
 const GraphPage = lazy(() => import('./pages/GraphPage').then(m => ({ default: m.GraphPage })))
 const DrivePage = lazy(() => import('./pages/DrivePage').then(m => ({ default: m.DrivePage })))
 const DislikePage = lazy(() => import('./pages/DislikePage').then(m => ({ default: m.DislikePage })))
@@ -85,7 +85,7 @@ function App() {
             <Route element={<RootLayout />}>
               <Route path="/app" element={<AppPage />} />
               <Route path="/history" element={<HistoryPage />} />
-              {/* 재미로 보는 통계 — 곡 관계도 / 담당자 순위 / 연간 결산 탭 */}
+              {/* 재미로 보는 통계 — 곡 관계도 / 열일 랭킹 / 연간 결산 탭 */}
               <Route path="/graph" element={<StatsLayout />}>
                 <Route index element={<Suspense fallback={<PageLoading />}><GraphPage /></Suspense>} />
                 <Route path="staff" element={<Suspense fallback={<PageLoading />}><StaffStatsPage /></Suspense>} />

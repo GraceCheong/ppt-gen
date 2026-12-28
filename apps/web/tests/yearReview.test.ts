@@ -49,7 +49,7 @@ test('결산을 볼 수 있는 해와 처음 볼 해 — 1월에는 지난해', 
 test('한 해 숫자 — 지난 토요일만, 빈 기록은 빼고', () => {
   const r = buildYearReview(history, songs, 2026, jan1)
   assert.equal(r.recordWeeks, 5)   // 01-03, 01-10, 01-17(이벤트), 01-24, 12-26
-  assert.equal(r.staffWeeks, 3)    // 담당자 순위의 '예배 N번'과 같다
+  assert.equal(r.staffWeeks, 3)    // 열일 랭킹의 '예배 횟수 N회'와 같다
   assert.equal(r.staffWeeks, staffStats(history, 2026, jan1).services)
   assert.equal(r.setlistWeeks, 3)
   assert.equal(r.songCount, 5)
@@ -74,7 +74,7 @@ test('가장 많이 부른 곡 — 같은 횟수는 같은 순위, 3위와 같�
   assert.equal(none.moreTied, 0)
 })
 
-test('역할마다 가장 많이 섬긴 사람 — 담당자 순위의 1위와 같다, 동점이면 함께', () => {
+test('역할마다 가장 많이 섬긴 사람 — 열일 랭킹의 1위와 같다, 동점이면 함께', () => {
   const r = buildYearReview(history, songs, 2026, jan1)
   const people = staffStats(history, 2026, jan1).people
   assert.deepEqual(r.roleTops.worship_leader, { names: ['가'], count: 2 })
