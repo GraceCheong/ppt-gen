@@ -1,7 +1,7 @@
 /**
  * 한 달 예배 담당표 이미지 — 캘린더의 '담당표 공유'가 그려서 공유하거나 저장한다.
  * 토요일마다 한 줄, 리더·반주·지원(열 머리의 색 라벨)을 큰 글씨로. 캔버스 2D만 쓰고 서버에 묻지 않는다.
- * 제목은 '27. 01. 일정'(두 자리 연도·월, 아래 설명 줄 없음), 날짜 칸은 날짜만,
+ * 제목은 '♪ 27/01 일정표'(두 자리 연도/월, 아래 설명 줄 없음), 날짜 칸은 날짜만,
  * 맨 아래는 'Schedule of January'처럼 그달 영어 이름 (2026-12-28 사용자가 정함).
  * 글꼴은 화면(body)과 같은 기기 시스템 글꼴이라 기기마다 글자 모양만 조금 다르다.
  */
@@ -96,11 +96,11 @@ export function staffCardInput(weeks: RosterWeek[], year: number, month: number,
   }
 }
 
-/** 이미지 제목 — 2027년 1월이면 '27. 01. 일정' (점 뒤 띄어쓰기는 사용자가 쓴 그대로) */
+/** 이미지 제목 — 2027년 1월이면 '♪ 27/01 일정표' (사용자가 쓴 그대로) */
 export function staffCardTitle(year: number, month: number): string {
   const yy = String(year % 100).padStart(2, '0')
   const mm = String(month).padStart(2, '0')
-  return `${yy}. ${mm}. 일정`
+  return `♪ ${yy}/${mm} 일정표`
 }
 
 export function setFont(ctx: Ctx, weight: number, size: number, family: string) {
