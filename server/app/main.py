@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import sys
 from contextlib import asynccontextmanager
 
@@ -152,28 +153,50 @@ def create_app() -> FastAPI:
     # React 웹앱 서빙 — API 라우터 등록 후 마지막에 추가
     web_dist = os.path.join(ROOT_DIR, "apps", "web", "dist")
     if os.path.isdir(web_dist):
-        from fastapi.responses import FileResponse
-        from fastapi.staticfiles import StaticFiles
-
-        # /assets/, /favicon.ico 등 실제 파일은 StaticFiles 로 서빙
-        assets_dir = os.path.join(web_dist, "assets")
-        if os.path.isdir(assets_dir):
-            app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
-
-        # 그 외 모든 경로 → index.html (SPA 클라이언트 라우팅)
-        index_html = os.path.join(web_dist, "index.html")
-
-        @app.get("/{full_path:path}", include_in_schema=False)
-        async def serve_spa(full_path: str):
-            # 루트 레벨 실제 파일(favicon.ico 등) 먼저 확인
-            candidate = os.path.join(web_dist, full_path)
-            if os.path.isfile(candidate):
-                return FileResponse(candidate)
-            return FileResponse(index_html)
-
+        mount_web_app(app, web_dist)
         logger.info("[startup] 웹앱 정적 파일 서빙: %s", web_dist)
 
     return app
+
+
+# 웹 페이지가 아니라 API인 주소 — 없는 주소면 index.html 대신 404 JSON을 준다 (Caddy가 서버로 보내는 주소와 같다)
+_API_PREFIXES = ("api", "auth")
+# 예전 데스크톱 앱용 /history/weekly, /lyrics/search 등 — /history 자체는 웹 페이지(캘린더)라 그 아래 주소만
+_LEGACY_API_PREFIXES = ("history", "lyrics")
+
+
+def _is_api_path(full_path: str) -> bool:
+    first, _, rest = full_path.partition("/")
+    return first in _API_PREFIXES or (first in _LEGACY_API_PREFIXES and rest != "")
+
+
+def mount_web_app(app: FastAPI, web_dist: str) -> None:
+    """웹앱 빌드(dist)를 서빙한다 — 실제 파일은 그대로, 나머지 주소는 index.html (SPA 클라이언트 라우팅).
+
+    API 라우터를 모두 등록한 뒤에 불러야 한다 (마지막 catch-all).
+    """
+    from fastapi import HTTPException
+    from fastapi.responses import FileResponse
+    from fastapi.staticfiles import StaticFiles
+
+    # /assets/ 아래 실제 파일은 StaticFiles 로 서빙
+    assets_dir = os.path.join(web_dist, "assets")
+    if os.path.isdir(assets_dir):
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+    root = os.path.realpath(web_dist)
+    index_html = os.path.join(web_dist, "index.html")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa(full_path: str):
+        # 없는 API 주소 — 주소를 잘못 쓴 요청이 웹 페이지(200)를 받으면 오류를 알아보기 어렵다
+        if _is_api_path(full_path):
+            raise HTTPException(status_code=404, detail="Not Found")
+        # 루트 레벨 실제 파일(favicon.ico 등) — 웹 폴더 밖('..')은 주지 않는다
+        candidate = os.path.realpath(os.path.join(web_dist, full_path))
+        if candidate.startswith(root + os.sep) and os.path.isfile(candidate):
+            return FileResponse(candidate)
+        return FileResponse(index_html)
 
 
 app = create_app()
