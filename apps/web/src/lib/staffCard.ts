@@ -91,12 +91,12 @@ export function staffCardInput(weeks: RosterWeek[], year: number, month: number,
   }
 }
 
-function setFont(ctx: Ctx, weight: number, size: number, family: string) {
+export function setFont(ctx: Ctx, weight: number, size: number, family: string) {
   ctx.font = `${weight} ${size}px ${family}`
 }
 
 /** 너비에 맞을 때까지 글자를 줄이고, 가장 작게 해도 넘치면 말줄임 — 고른 크기로 ctx.font를 맞춰 둔다 */
-function fitText(ctx: Ctx, text: string, maxWidth: number, weight: number, size: number, minSize: number, family: string): string {
+export function fitText(ctx: Ctx, text: string, maxWidth: number, weight: number, size: number, minSize: number, family: string): string {
   let s = size
   setFont(ctx, weight, s, family)
   while (ctx.measureText(text).width > maxWidth && s > minSize) {
@@ -110,7 +110,7 @@ function fitText(ctx: Ctx, text: string, maxWidth: number, weight: number, size:
 }
 
 /** 둥근 사각형 경로 — ctx.roundRect가 없는 예전 iOS도 그리게 arcTo로 */
-function roundRectPath(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
+export function roundRectPath(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath()
   ctx.moveTo(x + r, y)
   ctx.arcTo(x + w, y, x + w, y + h, r)

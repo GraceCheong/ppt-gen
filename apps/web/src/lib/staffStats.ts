@@ -19,11 +19,11 @@ export interface PersonStats {
 }
 
 export interface StaffStats {
-  /** 담당자가 한 명이라도 적힌 예배 수 */
+  /** 담당자가 한 명이라도 적힌, 이미 지난 예배 수 */
   services: number
-  /** 그중 아직 오지 않은 예배 수 (일정만 정해 둔 주) */
+  /** 담당자를 미리 정해 둔, 아직 오지 않은 예배 수 — 순위에는 세지 않고 그날이 지나면 들어간다 */
   upcoming: number
-  /** 이름 순 */
+  /** 이름 순 — 지난 예배만 센다 */
   people: PersonStats[]
 }
 
@@ -33,6 +33,14 @@ export interface RankedPerson {
   person: PersonStats
   count: number
 }
+
+/** 1·2·3위 표시 — 금·은·동을 채도 낮게 (담당자 순위·연간 결산·결산 이미지가 같이 쓴다) */
+export const RANK_MEDALS = [
+  { bg: '#f2e3bd', text: '#6b5410' },
+  { bg: '#e6e7ea', text: '#55585e' },
+  { bg: '#f0dfd3', text: '#76503a' },
+] as const
+export const CROWN_COLOR = '#b8962e'
 
 /** 한 칸에 이름을 여럿 적었으면(쉼표·빗금·& 등) 따로 센다. 띄어쓰기는 하나로 */
 export function splitNames(value: string): string[] {
@@ -46,22 +54,32 @@ function yearOf(item: WeeklyHistoryItem): number {
   return Number(item.week_end_date.slice(0, 4))
 }
 
-function hasStaff(item: WeeklyHistoryItem): boolean {
+/** 담당자가 한 명이라도 적힌 주 */
+export function hasStaff(item: WeeklyHistoryItem): boolean {
   return ROLE_FIELDS.some(f => splitNames(item[f] ?? '').length > 0)
 }
 
-/** 담당자 기록이 있는 해 (오름차순) */
+/** 담당자 기록이 있는 해 (오름차순) — 미리 정해 둔 일정만 있는 해도 넣는다 */
 export function statsYears(history: WeeklyHistoryItem[]): number[] {
   return [...new Set(history.filter(hasStaff).map(yearOf))].sort((a, b) => a - b)
 }
 
-/** 처음 볼 해 — 올해 기록이 있으면 올해, 없으면 지난 해 중 가장 최근, 그것도 없으면 가장 이른 해 */
-export function defaultPeriod(years: number[], now = new Date()): StatsPeriod {
-  if (years.length === 0) return 'all'
-  const thisYear = now.getFullYear()
-  if (years.includes(thisYear)) return thisYear
-  const past = years.filter(y => y < thisYear)
-  return past.length ? past[past.length - 1] : years[0]
+/** 담당자가 적힌 예배가 이미 지난 해 (오름차순) */
+export function finishedYears(history: WeeklyHistoryItem[], now = new Date()): number[] {
+  const today = toDateStr(now)
+  return [...new Set(history.filter(item => hasStaff(item) && item.week_end_date <= today).map(yearOf))]
+    .sort((a, b) => a - b)
+}
+
+/**
+ * 처음 볼 해 — 지난 예배가 있는 해 중 가장 최근. 새해 첫 주처럼 올해 예배가 아직 없으면 지난해다.
+ * 지난 예배가 하나도 없으면 기록이 있는 가장 이른 해, 기록이 없으면 전체.
+ */
+export function defaultPeriod(history: WeeklyHistoryItem[], now = new Date()): StatsPeriod {
+  const done = finishedYears(history, now)
+  if (done.length) return done[done.length - 1]
+  const years = statsYears(history)
+  return years.length ? years[0] : 'all'
 }
 
 export function staffStats(history: WeeklyHistoryItem[], period: StatsPeriod, now = new Date()): StaffStats {
@@ -72,8 +90,12 @@ export function staffStats(history: WeeklyHistoryItem[], period: StatsPeriod, no
   for (const item of history) {
     if (period !== 'all' && yearOf(item) !== period) continue
     if (!hasStaff(item)) continue
+    // 아직 오지 않은 예배는 미리 정해 둔 일정이라 순위에 넣지 않는다 — 그날이 지나면 들어간다
+    if (item.week_end_date > today) {
+      upcoming += 1
+      continue
+    }
     services += 1
-    if (item.week_end_date > today) upcoming += 1
     for (const field of ROLE_FIELDS) {
       // 같은 주 같은 역할에 같은 이름을 두 번 적어도 한 번만
       for (const name of new Set(splitNames(item[field] ?? ''))) {
@@ -104,4 +126,16 @@ export function rankPeople(people: PersonStats[], key: RankKey): RankedPerson[] 
     ranked.push({ rank, person, count })
   })
   return ranked
+}
+
+export interface RoleTop {
+  /** 1위가 여럿이면 모두 (이름 순) */
+  names: string[]
+  count: number
+}
+
+/** 한 역할을 가장 많이 맡은 사람 — 담당자 순위의 1위 카드와 연간 결산이 같이 쓴다. 아무도 없으면 null */
+export function roleTop(people: PersonStats[], role: RoleField): RoleTop | null {
+  const top = rankPeople(people, role).filter(r => r.rank === 1)
+  return top.length ? { names: top.map(r => r.person.name), count: top[0].count } : null
 }

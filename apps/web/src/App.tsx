@@ -20,6 +20,7 @@ const GraphPage = lazy(() => import('./pages/GraphPage').then(m => ({ default: m
 const DrivePage = lazy(() => import('./pages/DrivePage').then(m => ({ default: m.DrivePage })))
 const DislikePage = lazy(() => import('./pages/DislikePage').then(m => ({ default: m.DislikePage })))
 const StaffStatsPage = lazy(() => import('./pages/StaffStatsPage').then(m => ({ default: m.StaffStatsPage })))
+const YearReviewPage = lazy(() => import('./pages/YearReviewPage').then(m => ({ default: m.YearReviewPage })))
 
 function PageLoading() {
   return <div className="flex-1 flex items-center justify-center h-full text-sm text-gray-400">로딩 중...</div>
@@ -84,10 +85,11 @@ function App() {
             <Route element={<RootLayout />}>
               <Route path="/app" element={<AppPage />} />
               <Route path="/history" element={<HistoryPage />} />
-              {/* 재미로 보는 통계 — 곡 관계도 / 담당자 순위 탭 */}
+              {/* 재미로 보는 통계 — 곡 관계도 / 담당자 순위 / 연간 결산 탭 */}
               <Route path="/graph" element={<StatsLayout />}>
                 <Route index element={<Suspense fallback={<PageLoading />}><GraphPage /></Suspense>} />
                 <Route path="staff" element={<Suspense fallback={<PageLoading />}><StaffStatsPage /></Suspense>} />
+                <Route path="year" element={<Suspense fallback={<PageLoading />}><YearReviewPage /></Suspense>} />
               </Route>
               <Route
                 path="/drive"

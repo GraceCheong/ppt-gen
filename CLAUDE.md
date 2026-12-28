@@ -78,16 +78,19 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 - 이벤트가 있는 주는 '미정'을 달지 않는다 (`marksUndecided` — 연합 예배·수련회처럼 담당자를 따로 두지 않는 주가 많다). 담당자가 아무도 없으면 역할 칸 자리에 이벤트를 크게 (`isEventOnly`). 달력·담당표·상세 패널·공유 이미지가 같은 규칙
 - 처음에는 다가오는 예배가 있는 달(그달 토요일이 다 지났으면 다음 달)과 이번 주를 연다. 달력은 이번 주 줄을 옅은 파랑으로, 담당표는 왼쪽 파란 선 + '이번 주' 표시
 - 토요일을 누르면 상세 패널(데스크톱 오른쪽, 휴대폰은 아래): 담당자·셋리스트·불러오기·D-N·기록 지우기. 기록이 없는 토요일은 그 날짜로 바로 셋리스트 기록
-- '일정표 공유': 그달 일정표를 PNG로 그려(`lib/staffCard.ts`, 캔버스 2D, 너비 1080px) 휴대폰 공유 창(Web Share — 카카오톡 등)으로 보내거나 저장 (`StaffCardDialog`). 서버 요청 없음
+- '일정표 공유': 그달 일정표를 PNG로 그려(`lib/staffCard.ts`, 캔버스 2D, 너비 1080px) 휴대폰 공유 창(Web Share — 카카오톡 등)으로 보내거나 저장 (`StaffCardDialog` → `ShareImageDialog`). 서버 요청 없음
 - 역할은 짧은 이름의 색 라벨 **리더 · 반주 · 지원** (`worship_leader`·`accompanist`·`prayer_person`, 지원 = 예배 준비·기도. `ROLE_META` + `RoleLabel` — 달력 칸·담당표 머리·상세 패널·입력 창·공유 이미지가 같은 색. 색은 앱 팔레트의 파랑·라벤더·분홍을 채도를 낮춰 같은 밝기로). 이름은 보통 굵기, 굵은 글씨는 제목에만 (작은 글씨가 굵으면 읽기 어렵다). 담당자 입력칸은 전에 쓴 이름을 추천(datalist, `useRoleSuggestions`), 휴대폰에서 글자 16px (아이폰 확대 방지)
 - 머리글 '추가' 메뉴: 담당자 일정(여러 주를 한 번에) / 셋리스트 기록
 - 주간 이력 등록(POST) / 곡 수정(PUT) / 담당자 수정(PUT) / 삭제(DELETE) — 모두 로그인 필요, 내 교회 이력만
 - 이력 저장·수정 시 자동으로 `lyrics_catalog`에 upsert
 
-**재미로 보는 통계 (`/graph`)** — 머리글 메뉴 이름 (예전 '워십 그래프'). 탭 두 개 (`StatsLayout`): **워십 그래프** `/graph` (곡 관계도, 손님도) · **담당자 순위** `/graph/staff` (로그인)
-- 담당자 순위 (`StaffStatsPage`, 셈은 `lib/staffStats.ts`): 캘린더 기록(캘린더와 같은 `['history']` 쿼리)의 리더·반주·지원을 해마다 센다 — 새 API 없음. 기간 = 연도 칩(여러 해면 '전체'), 처음엔 올해(기록이 없으면 지난 해 중 가장 최근)
-- 역할마다 1위 카드(동점이면 함께) + 순위 목록 — 기준 합계/리더/반주/지원, 동점은 같은 순위(1,2,2,4)·이름 순, 0번은 빼고. 합계 막대는 역할 색 토막(`ROLE_META.bar`)
-- 셈: 담당자가 한 명이라도 있는 토요일 = 예배 1번(이벤트만 있는 주는 세지 않음). 한 칸에 이름 여럿(`,` `/` `&` `+` `·`)이면 사람마다 1번, 같은 주·같은 역할의 같은 이름은 1번. 아직 오지 않은 토요일(미리 정한 일정)도 세고 '아직 오지 않은 예배 N번 포함'으로 알린다
+**재미로 보는 통계 (`/graph`)** — 머리글 메뉴 이름 (예전 '워십 그래프'). 탭 세 개 (`StatsLayout`): **워십 그래프** `/graph` (곡 관계도, 손님도) · **담당자 순위** `/graph/staff` · **연간 결산** `/graph/year` (뒤의 둘은 로그인 — 손님에게는 안내 `StatsNotice`)
+- 담당자 순위 (`StaffStatsPage`, 셈은 `lib/staffStats.ts`): 캘린더 기록(캘린더와 같은 `['history']` 쿼리)의 리더·반주·지원을 해마다 센다 — 새 API 없음. 기간 = 연도 칩(여러 해면 '전체', 미리 정한 일정만 있는 해도 칩), 처음엔 지난 예배가 있는 해 중 가장 최근 (새해 첫 토요일 전에는 지난해)
+- 역할마다 1위 카드(`RoleTopCard`, 동점이면 함께) + 순위 목록 — 기준 합계/리더/반주/지원, 동점은 같은 순위(1,2,2,4)·이름 순, 0번은 빼고. 합계 막대는 역할 색 토막(`ROLE_META.bar`)
+- 셈: 담당자가 한 명이라도 있는 **지난** 토요일 = 예배 1번(이벤트만 있는 주는 세지 않음). 한 칸에 이름 여럿(`,` `/` `&` `+` `·`)이면 사람마다 1번, 같은 주·같은 역할의 같은 이름은 1번. 아직 오지 않은 토요일(미리 정한 일정)은 세지 않고 '예정된 N번은 그날이 지나면 들어가요'로 알린다 — 지난 예배가 없는 해는 '아직 지난 예배가 없어요' (2026-12-28까지는 미리 정한 일정도 세어, 새해 첫날 순위가 일정표만으로 매겨졌다)
+- 연간 결산 (`YearReviewPage`, 셈은 `lib/yearReview.ts`): 한 해의 예배 기록 주(담당자·셋리스트·이벤트 중 하나라도 있는 지난 토요일 — 빈 기록은 빼고)·부른 곡 수·섬긴 사람 수, 가장 많이 부른 곡 3곡(같은 횟수는 같은 순위, 3위와 같은 곡은 '같은 N번 M곡 더'), 역할마다 1위(담당자 순위와 같은 셈). 처음 볼 해는 1월이면 지난해, 그 밖에는 올해
+- 곡 횟수는 `GET /api/stats/songs?year=` (`api/graph.py`, 그래프와 같은 `_get_usage()`): `song_usage_events`를 song_key로 묶어(합친 곡은 하나, 이름은 곡 마스터) 그 해 내 교회의 지난 주만, 한 주에 같은 곡은 한 번. 많이 부른 순 → 최근에 부른 곡 → 제목 순
+- '결산 공유': 결산을 PNG로 그려(`lib/yearCard.ts`, 캔버스 2D, 1080×1350, 일정표 이미지와 같은 배경·글꼴) 공유하거나 저장 — 일정표 공유와 같은 대화상자(`components/share/ShareImageDialog`). 서버 요청 없음
 
 **워십 그래프 — 곡 관계도 (`/graph` 첫 탭)**
 - 머리글엔 설명과 '최소 공동 수록 횟수'만 (이름은 탭이 보여 준다)
@@ -184,6 +187,8 @@ POST   /api/history/weekly
 PUT    /api/history/weekly/{date}/entries    # 로그인 필요 (내 교회 이력만)
 PUT    /api/history/weekly/{date}/roles      # 로그인 필요 (내 교회 이력만)
 GET    /api/history/db                       # 관리자 전용 — DB 파일 (회원 정보 포함). 레거시 /history/db는 410
+GET    /api/graph                            # 워십 그래프 — 곡 관계도 (손님도)
+GET    /api/stats/songs?year=                # 연간 결산 — 내 교회가 그 해 부른 곡 (곡 마스터 기준, 지난 주만) — 로그인 필요
 POST   /api/exports/pptx
 POST   /api/exports/songlist-card
 GET    /api/jobs/{job_id}
@@ -238,6 +243,7 @@ api/
   templates.ts     fetchTemplates
   tags.ts          fetchAllTags, fetchSongTags, patchSongTags (add/remove delta)
   dislikes.ts      fetchDislikes, createDislike, setDislikeVote, deleteDislike
+  stats.ts         fetchYearSongs (연간 결산 — 그 해 부른 곡 횟수)
   auth.ts          fetchMe, 로그인·가입, kakaoLoginUrl, startKakaoLink, unlinkKakao, apiKakaoSignup
 
 components/
@@ -249,7 +255,8 @@ components/
   layout/          RootLayout, Header, BottomNav, PublicLayout (공개 페이지 머리글·바닥글), LandingBackdrop (첫 화면 배경 효과)
   lyrics/          LyricsSearchDialog
   setlist/         SetlistPanel, SongCard (▲▼ + drag handle)
-  stats/           StatsLayout (재미로 보는 통계 — 워십 그래프 / 담당자 순위 탭)
+  share/           ShareImageDialog (공유 이미지 — 미리 그려 두고 공유 창 또는 PNG 저장. 일정표·연간 결산)
+  stats/           StatsLayout (재미로 보는 통계 — 워십 그래프 / 담당자 순위 / 연간 결산 탭), StatsNotice (손님·기록 없음 안내), RoleTopCard (역할별 1위)
   tags/            TagInput (칩 입력 + 자동완성), SongTagsField (/app 편집기 태그), TagChips (태그 표시 — 곡 검색·악보 목록)
 
 hooks/
@@ -261,8 +268,10 @@ lib/
   youtube.ts       YouTube URL 파서(서버와 같은 규칙), 썸네일·임베드 URL
   graphLayout.ts   곡 관계도 고정 레이아웃 (선 교차 없애기) — graphLayout.worker.ts에서 실행
   monthRoster.ts   캘린더 데이터 (토요일 목록, 달력 칸, 이번 주, 역할 이름·색, 추천 이름)
-  staffStats.ts    담당자 순위 (해마다 역할별 횟수, 동점은 같은 순위)
+  staffStats.ts    담당자 순위 (해마다 역할별 횟수 — 지난 예배만, 동점은 같은 순위), 순위 색(RANK_MEDALS)
   staffCard.ts     일정표 공유 이미지 (캔버스 2D로 그림 — 브라우저 밖에서도 같은 그림)
+  yearReview.ts    연간 결산 (지난 토요일만 — 주·담당자는 캘린더 기록, 곡은 서버 곡 마스터 기준)
+  yearCard.ts      연간 결산 공유 이미지 (캔버스 2D, staffCard.ts와 같은 배경·글꼴)
 
 constants/
   site.ts          앱 주소, 루트 도메인 → 앱 주소 보내기, AdSense 게시자 ID, 개인정보 보호책임자 이메일
@@ -274,6 +283,7 @@ pages/
   HistoryPage.tsx  캘린더 (월별 달력/목록 담당표 전환, '추가' 메뉴, HistoryEntryModal, ScheduleAddModal)
   GraphPage.tsx    워십 그래프 — 곡 관계도 (/graph 첫 탭)
   StaffStatsPage.tsx  담당자 순위 /graph/staff (연도별 · 역할별 횟수)
+  YearReviewPage.tsx  연간 결산 /graph/year (한 해 숫자 · 많이 부른 곡 · 역할별 1위 · 결산 공유)
   DrivePage.tsx    악보
   AdminPage.tsx    관리자 (사용자·비밀번호)
   DislikePage.tsx  이 노래 싫어요 (랭킹 + 임베드 + 링크 추가, 카드/목록 보기)
@@ -326,6 +336,8 @@ types/
 | 템플릿 크기 한도 | 다른 업로드와 같은 50MB(`PORR_MAX_UPLOAD_MB`) + 디스크 여유 1GB(`MIN_FREE_DISK_BYTES`) | 쓰는 템플릿 하나가 110MB(움직이는 GIF 배경 + 내장 글꼴 19MB)라 10MB 같은 작은 한도는 정상 템플릿을 막는다. 디스크가 작아(여유 약 2GB) 업로드가 디스크를 채우지 않게 |
 | 템플릿 이름 → 파일 | `template_service._template_file_in`: 폴더 목록에서 같은 이름만 찾는다 (삭제, PPT·송리스트 카드의 템플릿 조회) — `test_template_service.py` | 입력으로 경로를 만들면 '../'로 다른 교회 폴더의 템플릿이나 서버의 다른 .pptx를 가리킬 수 있었고, 삭제만 이름을 따로 다듬어 띄어쓰기·괄호 있는 템플릿을 못 지웠다 (2026-12-27까지) |
 | 교회 초대 코드 | 가입할 때만 확인. 교회마다 코드 하나(`churches.invite_code`, UNIQUE, NULL=아직 없음 — 서버 시작 때 채움), 그 교회 회원 누구나 보고 새로 만든다. 코드는 그대로 저장 (`test_church_invite.py`) | 2026-12-27까지는 교회를 고르기만 하면 그 교회 이력을 보고 고치고 지울 수 있었다. 회원이 코드를 언제든 다시 보여 줘야 해서 해시가 아니라 그대로 둔다(DB 파일은 관리자만 받는다). 32⁸(약 1조) 가지라 가입 횟수 제한(분당 5번)으로는 맞힐 수 없다. 교회 관리자 역할이 없어 승인 방식 대신 코드 |
+| 웹앱 catch-all | 서버의 `serve_spa`(`main.mount_web_app`)는 없는 `/api/*`·`/auth/*`와 예전 앱용 `/history/…`·`/lyrics/…` 주소에 404 JSON(`/history` 자체는 캘린더 페이지), 파일은 dist 안의 것만 준다(realpath로 확인) — `test_spa_fallback.py` | 주소를 잘못 쓴 API 요청이 200과 index.html을 받아 오류가 헷갈렸다. 예전 코드는 주소를 그대로 이어 붙여 '..'·절대 경로로 dist 밖 파일도 줄 수 있었다 (운영은 Caddy가 api·auth 같은 주소만 넘기고 dist에 그런 폴더가 없어 새지 않았다, 2026-12-28 수정) |
+| 웹 단위 테스트 | `npm test` = `node --experimental-strip-types` + resolve 훅(`scripts/ts-hooks.mjs` — 확장자 없는 상대 import를 `.ts`로), 테스트는 `apps/web/tests/*.test.ts` | 새 의존성 없이 lib의 셈(담당자 순위·연간 결산)을 확인한다. 서버 디스크·메모리가 작아 vitest 같은 도구를 들이지 않는다 |
 | 서버 주소 | uvicorn은 `127.0.0.1:8010` (`deploy/ppt-gen-server.service`) | 바깥 요청은 Cloudflare → Caddy로만 들어오게. 0.0.0.0이면 Caddy를 건너뛰고 포트로 바로 붙을 수 있었다. 2026-09-15 이후 포트로 바로 온 바깥 요청은 없었다(예전 데스크톱 앱도 도메인으로 붙는다) |
 
 ---
