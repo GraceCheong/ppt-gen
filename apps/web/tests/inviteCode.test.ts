@@ -17,6 +17,17 @@ test('누를 때 확인 — 비었거나 8자가 아니면 문구, 맞는지는 
   assert.equal(inviteCodeProblem('k7m2 pq4x'), null)
 })
 
+test("영문·숫자가 아닌 글자 — 한글 자판으로 친 코드는 길이보다 먼저 '영문과 숫자로 입력하세요.'", () => {
+  assert.equal(inviteCodeProblem('ㅏ7ㅡ2ㅔㅂ4ㅌ'), '영문과 숫자로 입력하세요.') // 'K7M2PQ4X'를 한글 자판으로
+  assert.equal(inviteCodeProblem('ㅏ7ㅡ2-ㅔㅂ4ㅌ'), '영문과 숫자로 입력하세요.')
+  assert.equal(inviteCodeProblem('가나다라마바사아'), '영문과 숫자로 입력하세요.')
+  assert.equal(inviteCodeProblem('ㅏ7ㅡ'), '영문과 숫자로 입력하세요.') // 짧아도 자판 문제를 먼저
+  assert.equal(inviteCodeProblem('K7M2PQ4한'), '영문과 숫자로 입력하세요.')
+  assert.equal(inviteCodeProblem('ＫＭ２３ＰＱ４Ｘ'), '영문과 숫자로 입력하세요.') // 전각 글자
+  assert.equal(inviteCodeProblem('K7M2_PQ4X'), '영문과 숫자로 입력하세요.')
+  assert.equal(inviteCodeProblem(' K7M2 - PQ4X '), null) // 띄어쓰기·'-'는 그대로 괜찮다
+})
+
 test("'새 교회'에 이미 있는 교회 이름 — 서버 400 문구로 알아본다 (test_church_invite.py가 문구를 지킨다)", () => {
   assert.equal(isExistingChurchError('[400] 이미 있는 교회입니다. 교회 멤버에게 받은 초대 코드를 입력해 주세요.'), true)
   assert.equal(isExistingChurchError('[403] 초대 코드가 맞지 않습니다. 교회 멤버에게 다시 확인해 주세요.'), false)

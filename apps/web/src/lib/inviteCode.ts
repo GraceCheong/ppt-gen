@@ -5,10 +5,13 @@ export function normalizeInviteCode(code: string): string {
   return code.replace(/[\s-]/g, '').toUpperCase()
 }
 
-/** 가입 화면에서 누를 때 확인 — 문제가 있으면 오류 문구, 없으면 null. 코드가 맞는지는 서버가 본다 (틀리면 403) */
+/** 가입 화면에서 누를 때 확인 — 문제가 있으면 오류 문구, 없으면 null. 코드가 맞는지는 서버가 본다 (틀리면 403).
+ *  영문·숫자가 아닌 글자가 있으면(한글 자판으로 친 'ㅏ7ㅡ2…' 등) 길이보다 먼저 알린다 — 8자면 서버의 '맞지 않습니다'만
+ *  보고 코드를 다시 물어보게 되므로 (2026-12-28 사용자가 정함) */
 export function inviteCodeProblem(code: string): string | null {
   const c = normalizeInviteCode(code)
   if (!c) return '초대 코드를 입력하세요.'
+  if (/[^A-Z0-9]/.test(c)) return '영문과 숫자로 입력하세요.'
   if (c.length !== INVITE_CODE_LEN) return '초대 코드 8자리를 입력하세요.'
   return null
 }
