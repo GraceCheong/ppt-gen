@@ -340,6 +340,9 @@ def test_no_duplicate_indexes(db, monkeypatch):
     ("DELETE FROM user_kakao_links WHERE user_id = ?", "sqlite_autoindex_user_kakao_links_2"),
     ("SELECT kakao_id FROM kakao_pending_signups WHERE token_hash = ?", "sqlite_autoindex_kakao_pending_signups_1"),
     ("SELECT name FROM churches WHERE invite_code = ?", "idx_churches_invite_code"),
+    # 새 교회 가입 신청 — 아이디 중복 확인·승인 전 로그인, 카카오 로그인마다 찾는다
+    ("SELECT password_hash FROM church_signup_requests WHERE user_id = ?", "sqlite_autoindex_church_signup_requests_2"),
+    ("SELECT 1 FROM church_signup_requests WHERE kakao_id = ?", "sqlite_autoindex_church_signup_requests_3"),
 ])
 def test_row_lookups_use_an_index(db, sql, index):
     with sqlite3.connect(db) as conn:

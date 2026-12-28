@@ -79,6 +79,7 @@ def init_history_db() -> None:
         _migrate_add_user_email(conn)
         _migrate_create_password_reset_requests(conn)
         _migrate_create_kakao_tables(conn)
+        _migrate_create_church_signup_requests(conn)
         _migrate_create_song_aliases(conn)
         _migrate_create_songs(conn)
         _migrate_create_song_tags(conn)
@@ -237,6 +238,31 @@ def _migrate_create_kakao_tables(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE auth_sessions ADD COLUMN login_method TEXT NOT NULL DEFAULT 'password'")
     except sqlite3.OperationalError:
         pass  # 이미 존재
+
+
+def _migrate_create_church_signup_requests(conn: sqlite3.Connection) -> None:
+    """새 교회 가입 신청 — 관리자가 승인해야 교회와 회원이 생긴다 (2026-12-28 사용자가 정함, church_signup_service).
+
+    신청은 회원이 아니다: users·auth_sessions·churches와 이어지지 않아 승인 전에는 로그인할 수 없고 교회도 없다
+    (서버 시작 때 users에서 교회를 채우는 _migrate_create_churches_table도 신청은 보지 않는다).
+    user_id UNIQUE — 신청 중인 아이디는 다른 사람이 쓰지 못한다. kakao_id UNIQUE(아이디 가입은 NULL) — 카카오 계정 하나에 신청 하나.
+    password_hash: 신청 때 만든 해시를 승인할 때 회원에 그대로 옮긴다 (카카오 가입은 '').
+    """
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS church_signup_requests (
+            id TEXT PRIMARY KEY,
+            church TEXT NOT NULL,
+            user_id TEXT NOT NULL UNIQUE,
+            nickname TEXT NOT NULL,
+            email TEXT NOT NULL DEFAULT '',
+            password_hash TEXT NOT NULL DEFAULT '',
+            kakao_id TEXT UNIQUE,
+            kakao_nickname TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+        """
+    )
 
 
 def _migrate_create_song_usage_events(conn: sqlite3.Connection) -> None:

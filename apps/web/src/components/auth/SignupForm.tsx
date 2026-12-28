@@ -3,8 +3,10 @@ import { Link } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
 import { checkIdAvailable, kakaoLoginUrl } from '../../api/auth'
 import { useChurchChoice } from '../../hooks/useChurchChoice'
+import { isPendingApproval } from '../../lib/pendingApproval'
 import { ChurchPicker } from './ChurchPicker'
 import { KakaoButton } from './KakaoButton'
+import { PendingApprovalNotice } from './PendingApprovalNotice'
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
@@ -24,6 +26,8 @@ export function SignupForm({ onSwitchToLogin }: SignupFormProps) {
   const [checkedId, setCheckedId] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  /** 새 교회 — 관리자 승인 신청을 받았다 (서버 403). 폼 대신 안내만 */
+  const [applied, setApplied] = useState(false)
 
   async function handleCheckId() {
     const trimmed = id.trim()
@@ -65,9 +69,13 @@ export function SignupForm({ onSwitchToLogin }: SignupFormProps) {
     try {
       await signup({ ...churchChoice.payload, nickname: nickname.trim(), id: id.trim(), pw, email: email.trim() })
     } catch (err) {
+      setLoading(false)
+      if (isPendingApproval(err)) {
+        setApplied(true)
+        return
+      }
       // '새 교회'에 이미 있는 교회 이름 — 교회 칸 아래 안내가 뜬다
       setError(churchChoice.handleError(err) ? null : err instanceof Error ? err.message.replace(/^\[\d+\]\s*/, '') : '회원가입에 실패했습니다.')
-      setLoading(false)
     }
   }
 
@@ -93,113 +101,119 @@ export function SignupForm({ onSwitchToLogin }: SignupFormProps) {
           <p className="text-xs text-neutral-400 mt-1">교회 계정을 만들어 예배 찬양 PPT를 관리하세요</p>
         </div>
 
-        {kakaoEnabled && (
-          <div className="mb-6">
-            <KakaoButton label="카카오로 가입하기" onClick={() => { window.location.href = kakaoLoginUrl() }} />
-            <p className="text-[10px] text-neutral-400 mt-1.5 text-center">아이디·비밀번호 없이 카카오 계정으로 가입하고 로그인합니다.</p>
-          </div>
-        )}
+        {applied ? (
+          <PendingApprovalNotice onBack={onSwitchToLogin} backLabel="로그인으로 돌아가기" />
+        ) : (
+          <>
+            {kakaoEnabled && (
+              <div className="mb-6">
+                <KakaoButton label="카카오로 가입하기" onClick={() => { window.location.href = kakaoLoginUrl() }} />
+                <p className="text-[10px] text-neutral-400 mt-1.5 text-center">아이디·비밀번호 없이 카카오 계정으로 가입하고 로그인합니다.</p>
+              </div>
+            )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-4">
 
-          <ChurchPicker choice={churchChoice} />
+              <ChurchPicker choice={churchChoice} />
 
-          <div>
-            <label className="block text-xs font-semibold text-neutral-600 mb-1.5">닉네임 *</label>
-            <input
-              type="text"
-              value={nickname}
-              onChange={e => setNickname(e.target.value)}
-              placeholder="예배 인도자 이름 또는 직분"
-              className="w-full border border-neutral-200 rounded-lg px-3 py-2 text-sm outline-none bg-neutral-50/50 hover:bg-neutral-50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all duration-200 placeholder:text-neutral-400"
-            />
-          </div>
+              <div>
+                <label className="block text-xs font-semibold text-neutral-600 mb-1.5">닉네임 *</label>
+                <input
+                  type="text"
+                  value={nickname}
+                  onChange={e => setNickname(e.target.value)}
+                  placeholder="예배 인도자 이름 또는 직분"
+                  className="w-full border border-neutral-200 rounded-lg px-3 py-2 text-sm outline-none bg-neutral-50/50 hover:bg-neutral-50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all duration-200 placeholder:text-neutral-400"
+                />
+              </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-neutral-600 mb-1.5">아이디 *</label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={id}
-                onChange={e => handleIdChange(e.target.value)}
-                placeholder="영문·숫자 (2~30자)"
-                className="flex-1 border border-neutral-200 rounded-lg px-3 py-2 text-sm outline-none bg-neutral-50/50 hover:bg-neutral-50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all duration-200 placeholder:text-neutral-400 min-w-0"
-              />
+              <div>
+                <label className="block text-xs font-semibold text-neutral-600 mb-1.5">아이디 *</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={id}
+                    onChange={e => handleIdChange(e.target.value)}
+                    placeholder="영문·숫자 (2~30자)"
+                    className="flex-1 border border-neutral-200 rounded-lg px-3 py-2 text-sm outline-none bg-neutral-50/50 hover:bg-neutral-50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all duration-200 placeholder:text-neutral-400 min-w-0"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCheckId}
+                    disabled={!id.trim() || idStatus === 'checking'}
+                    className="shrink-0 text-xs font-medium border border-neutral-200 rounded-lg px-3 py-2 hover:bg-neutral-50 disabled:bg-neutral-100 disabled:text-neutral-400 transition-all duration-200 cursor-pointer"
+                  >
+                    {idStatus === 'checking' ? '확인 중' : '중복 확인'}
+                  </button>
+                </div>
+                {idHint && (
+                  <p className={`text-xs mt-1.5 px-2.5 py-1.5 border rounded-lg font-medium ${idHintColor}`}>{idHint}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-neutral-600 mb-1.5">이메일 *</label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  placeholder="example@email.com"
+                  className="w-full border border-neutral-200 rounded-lg px-3 py-2 text-sm outline-none bg-neutral-50/50 hover:bg-neutral-50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all duration-200 placeholder:text-neutral-400"
+                />
+                <p className="text-[10px] text-neutral-400 mt-1">비밀번호를 잊었을 때 본인 확인 및 계정 복구 안내를 받는 데 사용돼요. 다른 용도로는 사용되지 않습니다.</p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-neutral-600 mb-1.5">비밀번호 * (8자 이상)</label>
+                <input
+                  type="password"
+                  value={pw}
+                  onChange={e => setPw(e.target.value)}
+                  placeholder="비밀번호 입력"
+                  className="w-full border border-neutral-200 rounded-lg px-3 py-2 text-sm outline-none bg-neutral-50/50 hover:bg-neutral-50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all duration-200 placeholder:text-neutral-400"
+                />
+              </div>
+
+              {error && (
+                <p className="text-xs text-danger-500 bg-danger-50 rounded-lg p-2.5 font-medium border border-danger-100">
+                  {error}
+                </p>
+              )}
+
               <button
-                type="button"
-                onClick={handleCheckId}
-                disabled={!id.trim() || idStatus === 'checking'}
-                className="shrink-0 text-xs font-medium border border-neutral-200 rounded-lg px-3 py-2 hover:bg-neutral-50 disabled:bg-neutral-100 disabled:text-neutral-400 transition-all duration-200 cursor-pointer"
+                type="submit"
+                disabled={submitDisabled}
+                className="w-full bg-primary-600 text-white rounded-lg py-2.5 text-sm font-semibold shadow-md shadow-primary-600/10 hover:bg-primary-700 hover:shadow-lg hover:shadow-primary-600/20 active:bg-primary-800 disabled:bg-neutral-100 disabled:text-neutral-400 disabled:shadow-none disabled:cursor-not-allowed transition-all duration-200 cursor-pointer"
               >
-                {idStatus === 'checking' ? '확인 중' : '중복 확인'}
+                {loading ? '가입 중...' : '회원가입'}
+              </button>
+            </form>
+
+            <div className="relative my-6">
+              <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                <div className="w-full border-t border-neutral-200"></div>
+              </div>
+              <div className="relative flex justify-center text-xs font-medium uppercase">
+                <span className="bg-white px-2.5 text-neutral-400">또는</span>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <button
+                onClick={onSwitchToLogin}
+                className="w-full border border-neutral-200 text-neutral-700 rounded-lg py-2 text-sm font-medium hover:bg-neutral-50 focus:bg-neutral-50 active:bg-neutral-100 transition-all duration-200 cursor-pointer"
+              >
+                로그인으로 돌아가기
+              </button>
+              <button
+                onClick={enterGuestMode}
+                className="w-full text-neutral-400 hover:text-neutral-600 text-xs font-medium py-1 transition-all duration-200 cursor-pointer hover:underline"
+              >
+                로그인 없이 Guest Mode로 시작
               </button>
             </div>
-            {idHint && (
-              <p className={`text-xs mt-1.5 px-2.5 py-1.5 border rounded-lg font-medium ${idHintColor}`}>{idHint}</p>
-            )}
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-neutral-600 mb-1.5">이메일 *</label>
-            <input
-              type="email"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              placeholder="example@email.com"
-              className="w-full border border-neutral-200 rounded-lg px-3 py-2 text-sm outline-none bg-neutral-50/50 hover:bg-neutral-50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all duration-200 placeholder:text-neutral-400"
-            />
-            <p className="text-[10px] text-neutral-400 mt-1">비밀번호를 잊었을 때 본인 확인 및 계정 복구 안내를 받는 데 사용돼요. 다른 용도로는 사용되지 않습니다.</p>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-neutral-600 mb-1.5">비밀번호 * (8자 이상)</label>
-            <input
-              type="password"
-              value={pw}
-              onChange={e => setPw(e.target.value)}
-              placeholder="비밀번호 입력"
-              className="w-full border border-neutral-200 rounded-lg px-3 py-2 text-sm outline-none bg-neutral-50/50 hover:bg-neutral-50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all duration-200 placeholder:text-neutral-400"
-            />
-          </div>
-
-          {error && (
-            <p className="text-xs text-danger-500 bg-danger-50 rounded-lg p-2.5 font-medium border border-danger-100">
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={submitDisabled}
-            className="w-full bg-primary-600 text-white rounded-lg py-2.5 text-sm font-semibold shadow-md shadow-primary-600/10 hover:bg-primary-700 hover:shadow-lg hover:shadow-primary-600/20 active:bg-primary-800 disabled:bg-neutral-100 disabled:text-neutral-400 disabled:shadow-none disabled:cursor-not-allowed transition-all duration-200 cursor-pointer"
-          >
-            {loading ? '가입 중...' : '회원가입'}
-          </button>
-        </form>
-
-        <div className="relative my-6">
-          <div className="absolute inset-0 flex items-center" aria-hidden="true">
-            <div className="w-full border-t border-neutral-200"></div>
-          </div>
-          <div className="relative flex justify-center text-xs font-medium uppercase">
-            <span className="bg-white px-2.5 text-neutral-400">또는</span>
-          </div>
-        </div>
-
-        <div className="space-y-3">
-          <button
-            onClick={onSwitchToLogin}
-            className="w-full border border-neutral-200 text-neutral-700 rounded-lg py-2 text-sm font-medium hover:bg-neutral-50 focus:bg-neutral-50 active:bg-neutral-100 transition-all duration-200 cursor-pointer"
-          >
-            로그인으로 돌아가기
-          </button>
-          <button
-            onClick={enterGuestMode}
-            className="w-full text-neutral-400 hover:text-neutral-600 text-xs font-medium py-1 transition-all duration-200 cursor-pointer hover:underline"
-          >
-            로그인 없이 Guest Mode로 시작
-          </button>
-        </div>
+          </>
+        )}
 
         <p className="text-center text-[10px] mt-4">
           <Link to="/privacy" className="text-neutral-400 hover:text-neutral-600 underline">개인정보처리방침</Link>

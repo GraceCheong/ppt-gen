@@ -217,12 +217,12 @@ _ID_SAFE = re.compile(r"[^0-9A-Za-z]")
 
 
 def new_user_id(kakao_id: str) -> str:
-    """카카오로 가입한 회원의 아이디 — 'kakao_<회원번호>' (이미 있으면 뒤에 숫자를 붙인다)."""
-    from server.app.services.auth_service import user_id_exists
+    """카카오로 가입한 회원의 아이디 — 'kakao_<회원번호>' (회원이나 새 교회 신청이 쓰는 아이디면 뒤에 숫자를 붙인다)."""
+    from server.app.services.church_signup_service import user_id_taken
 
     base = f"kakao_{_ID_SAFE.sub('', kakao_id)[:20]}"
     candidate, n = base, 1
-    while user_id_exists(candidate):
+    while user_id_taken(candidate):
         n += 1
         candidate = f"{base}_{n}"
     return candidate

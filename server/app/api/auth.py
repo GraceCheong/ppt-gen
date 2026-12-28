@@ -4,13 +4,13 @@ from __future__ import annotations
 import re
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from server.app.api.deps import require_admin, require_user
 from server.app.api.rate_limit import limiter
 from server.app.config import HTTPS_MODE, PASSWORD_RESET_TTL_HOURS, PUBLIC_BASE_URL
 from server.app.models.auth import AuthContext
-from server.app.services import auth_service, church_service, email_service
+from server.app.services import auth_service, church_service, church_signup_service, email_service
 
 router = APIRouter()
 
@@ -20,6 +20,12 @@ _MIN_PW_LEN = 8
 _MAX_CHURCH_LEN = 50
 _MAX_NICKNAME_LEN = 50
 _CHURCH_REQUIRED = "초대 코드나 교회 이름을 입력하세요."
+# 웹 가입 화면은 이 문구로 '이미 있는 교회예요…' 안내를 띄운다 (apps/web/src/lib/inviteCode.ts isExistingChurchError)
+_EXISTING_CHURCH = "이미 있는 교회입니다. 교회 멤버에게 받은 초대 코드를 입력해 주세요."
+_WRONG_CODE = "초대 코드가 맞지 않습니다. 교회 멤버에게 다시 확인해 주세요."
+_ID_TAKEN = "이미 사용 중인 ID입니다."
+# 새 교회 가입 신청을 받았을 때 · 승인 전에 로그인할 때 (403). 웹은 이 문구로 알아본다 (apps/web/src/lib/pendingApproval.ts)
+PENDING_APPROVAL = "관리자 승인 후 로그인할 수 있어요."
 _SESSION_MAX_AGE = 30 * 24 * 3600  # 30일
 
 
@@ -41,40 +47,64 @@ def get_churches():
     raise HTTPException(410, detail="교회 목록은 더 이상 제공하지 않습니다.")
 
 
-def require_invite_code(church: str, invite_code: str | None) -> str:
-    """가입할 교회 이름 — 이미 있는 교회에 가입하려면 그 교회 초대 코드가 맞아야 한다. 새 교회는 코드 없이 만든다
-    (회원가입·카카오 가입 공통).
+def require_invite_code(church: str, invite_code: str | None) -> str | None:
+    """이미 있는 교회에 가입할 교회 이름 — 그 교회 초대 코드가 맞아야 한다. 없는 교회면 None (관리자 승인 신청으로 간다).
 
     띄어쓰기만 다른 이름('우리 교회' ↔ '우리교회')도 이미 있는 교회다 — 코드가 맞으면 그 교회의 이름으로 가입하고,
-    조용히 빈 교회를 하나 더 만들지 않는다 (2026-12-28). 새 교회면 받은 이름 그대로 돌려준다.
+    조용히 빈 교회를 하나 더 만들지 않는다 (2026-12-28).
+    승인을 기다리는 신청과 같은 이름(띄어쓰기 무시)도 이미 있는 교회처럼 400 — 같은 이름의 신청이 둘 생기지 않게.
     """
     same = church_service.churches_named(church)
     if not same:
-        return church.strip()
+        if church_signup_service.pending_church_named(church):
+            raise HTTPException(400, detail=_EXISTING_CHURCH)
+        return None
     if not church_service.normalize_code(invite_code):
-        raise HTTPException(400, detail="이미 있는 교회입니다. 교회 멤버에게 받은 초대 코드를 입력해 주세요.")
+        raise HTTPException(400, detail=_EXISTING_CHURCH)
     for name in same:
         if church_service.code_matches(name, invite_code):
             return name
-    raise HTTPException(403, detail="초대 코드가 맞지 않습니다. 교회 멤버에게 다시 확인해 주세요.")
+    raise HTTPException(403, detail=_WRONG_CODE)
 
 
-def signup_church(church: str, invite_code: str | None) -> str:
-    """가입할 교회 (회원가입·카카오 가입 공통).
+def signup_church(church: str, invite_code: str | None) -> tuple[str, bool]:
+    """가입할 교회와 새 교회인지 (회원가입·카카오 가입 공통) — (이미 있는 교회 이름, False) 또는 (새 교회 이름, True).
 
     - 교회 이름 없이 초대 코드만 오면 그 코드의 교회 — 가입 화면은 교회 목록 없이 코드나 새 교회 이름을 받는다 (2026-12-28).
-    - 교회 이름이 오면 예전과 같다: 이미 있는 교회(띄어쓰기만 다른 이름도)는 그 교회 코드가 맞아야 하고,
-      없는 교회는 새로 만든다 (예전 화면은 교회 이름과 코드를 같이 보낸다).
+    - 교회 이름이 오면: 이미 있는 교회(띄어쓰기만 다른 이름도)는 그 교회 코드가 맞아야 한다 (예전 화면은 교회 이름과 코드를 같이 보낸다).
+    - 없는 교회면 바로 만들지 않는다 — 부르는 쪽이 관리자 승인 신청을 받는다 (2026-12-28 사용자가 정함).
     """
     church = church.strip()
     if church:
-        return require_invite_code(church, invite_code)
+        found = require_invite_code(church, invite_code)
+        return (church, True) if found is None else (found, False)
     if not church_service.normalize_code(invite_code):
         raise HTTPException(400, detail=_CHURCH_REQUIRED)
     found = church_service.church_for_code(invite_code)
     if found is None:
-        raise HTTPException(403, detail="초대 코드가 맞지 않습니다. 교회 멤버에게 다시 확인해 주세요.")
-    return found
+        raise HTTPException(403, detail=_WRONG_CODE)
+    return found, False
+
+
+def store_church_request(**fields) -> None:
+    """새 교회 가입 신청을 저장한다 (church_signup_service.create_request). 겹치면 가입 화면에 맞는 오류로."""
+    try:
+        church_signup_service.create_request(**fields)
+    except church_signup_service.RequestConflict as e:
+        if e.reason == "church":  # 그 사이 같은 이름의 교회나 신청이 생겼다
+            raise HTTPException(400, detail=_EXISTING_CHURCH)
+        if e.reason == "user_id":
+            raise HTTPException(409, detail=_ID_TAKEN)
+        # 'kakao' — 이 카카오 계정은 이미 신청했다: 승인을 기다리라는 같은 안내
+
+
+def pending_response() -> JSONResponse:
+    """신청을 받았다 — 403과 PENDING_APPROVAL, 세션은 주지 않는다.
+
+    2xx가 아닌 까닭: 배포 전에 열린 예전 화면은 가입 요청이 2xx면 로그인된 것처럼 바뀐다(회원 정보 없이).
+    403이면 이 문구를 오류 칸에 그대로 보여 준다. 새 화면은 이 문구로 신청이 된 것을 알아보고 폼 자리에 안내를 띄운다.
+    """
+    return JSONResponse({"detail": PENDING_APPROVAL}, status_code=403)
 
 
 @router.get("/auth/church/invite")
@@ -103,14 +133,14 @@ def check_id(request: Request, id: str):
             "available": False,
             "reason": "ID는 영문·숫자·_·- 만 사용할 수 있으며 2~30자여야 합니다.",
         }
-    exists = auth_service.user_id_exists(id)
-    return {"available": not exists}
+    # 승인을 기다리는 새 교회 신청의 아이디도 쓰는 중이다
+    return {"available": not church_signup_service.user_id_taken(id)}
 
 
 @router.post("/auth/signup")
 @limiter.limit("5/minute")
 async def signup(request: Request, response: Response):
-    """회원가입 후 자동 로그인한다."""
+    """회원가입 후 자동 로그인한다. 새 교회면 관리자 승인 신청만 받는다 (403 PENDING_APPROVAL, 세션 없음)."""
     data = await request.json()
     church = str(data.get("church") or "").strip()
     nickname = str(data.get("nickname") or "").strip()
@@ -140,9 +170,13 @@ async def signup(request: Request, response: Response):
         raise HTTPException(
             400, detail="비밀번호 찾기를 위해 올바른 이메일 주소를 입력해주세요."
         )
-    if auth_service.user_id_exists(user_id):
-        raise HTTPException(409, detail="이미 사용 중인 ID입니다.")
-    church = signup_church(church, invite_code)
+    if church_signup_service.user_id_taken(user_id):
+        raise HTTPException(409, detail=_ID_TAKEN)
+    church, is_new = signup_church(church, invite_code)
+    if is_new:
+        store_church_request(church=church, user_id=user_id, nickname=nickname, email=email,
+                             password_hash=auth_service.hash_password(pw))
+        return pending_response()
 
     auth_service.create_user(user_id, church, nickname, pw, email)
     token = auth_service.create_session(user_id)
@@ -164,6 +198,9 @@ async def login(request: Request, response: Response):
     user = auth_service.get_user(user_id)
     ok = user is not None and auth_service.verify_password(pw, user["password_hash"])
     if not ok:
+        # 새 교회 신청이 승인을 기다린다 — 비밀번호까지 맞을 때만 알린다 (틀리면 신청이 있는지 드러내지 않는다)
+        if user is None and church_signup_service.password_matches(user_id, pw):
+            raise HTTPException(403, detail=PENDING_APPROVAL)
         raise HTTPException(401, detail="로그인 정보가 올바르지 않습니다.")
 
     token = auth_service.create_session(user_id)
@@ -358,6 +395,32 @@ def _reset_html(message: str) -> HTMLResponse:
 def admin_list_users(ctx: AuthContext = Depends(require_admin)):
     """관리자 전용 — 전체 회원 목록 조회."""
     return {"users": auth_service.list_users()}
+
+
+@router.get("/auth/admin/church-requests")
+def admin_list_church_requests(ctx: AuthContext = Depends(require_admin)):
+    """관리자 전용 — 승인을 기다리는 새 교회 가입 신청 (오래된 신청부터)."""
+    return {"requests": church_signup_service.list_requests()}
+
+
+@router.post("/auth/admin/church-requests/{request_id}/approve")
+def admin_approve_church_request(request_id: str, ctx: AuthContext = Depends(require_admin)):
+    """관리자 전용 — 승인: 교회(+초대 코드)와 회원(카카오 가입이면 연동까지)을 만들고 신청을 지운다."""
+    try:
+        user = church_signup_service.approve(request_id)
+    except LookupError:
+        raise HTTPException(404, detail="없거나 이미 처리한 신청입니다.")
+    except church_signup_service.ApprovalConflict as e:
+        raise HTTPException(409, detail=str(e))
+    return {"ok": True, "user": user}
+
+
+@router.delete("/auth/admin/church-requests/{request_id}")
+def admin_reject_church_request(request_id: str, ctx: AuthContext = Depends(require_admin)):
+    """관리자 전용 — 거절: 신청을 지운다. 교회도 회원도 만들지 않는다."""
+    if not church_signup_service.reject(request_id):
+        raise HTTPException(404, detail="없거나 이미 처리한 신청입니다.")
+    return {"ok": True}
 
 
 @router.post("/auth/admin/users/{user_id}/reset-password")

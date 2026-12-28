@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
 import { kakaoLoginUrl } from '../../api/auth'
+import { PENDING_APPROVAL, isPendingApproval } from '../../lib/pendingApproval'
 import { ForgotPasswordModal } from './ForgotPasswordModal'
 import { KakaoButton } from './KakaoButton'
 
@@ -11,7 +12,13 @@ const KAKAO_NOTICES: Record<string, string> = {
   cancelled: '카카오 로그인을 취소했습니다.',
   error: '카카오 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.',
   disabled: '카카오 로그인이 아직 설정되지 않았습니다.',
+  // 새 교회 가입 신청이 관리자 승인을 기다린다 (서버가 카카오 로그인 뒤 /?kakao=pending으로 보낸다)
+  pending: PENDING_APPROVAL,
 }
+
+/** 승인 대기 안내 — 오류가 아니라 파란 안내 상자 (가입 화면의 신청 완료 안내와 같은 색) */
+const INFO_BOX = 'text-primary-700 bg-primary-50 border-primary-100'
+const WARNING_BOX = 'text-warning-600 bg-warning-50 border-warning-100'
 
 interface LoginFormProps {
   onSwitchToSignup: () => void
@@ -27,6 +34,8 @@ export function LoginForm({ onSwitchToSignup, nextPath, kakaoNotice }: LoginForm
   const [pw, setPw] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  /** 아이디·비밀번호는 맞는데 새 교회 신청이 승인을 기다린다 (서버 403) */
+  const [pending, setPending] = useState(false)
   const [showForgotPassword, setShowForgotPassword] = useState(false)
 
   async function handleSubmit(e: React.FormEvent) {
@@ -34,10 +43,12 @@ export function LoginForm({ onSwitchToSignup, nextPath, kakaoNotice }: LoginForm
     if (!id.trim() || !pw) return
     setLoading(true)
     setError(null)
+    setPending(false)
     try {
       await login(id.trim(), pw)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '로그인에 실패했습니다.')
+      if (isPendingApproval(err)) setPending(true)
+      else setError(err instanceof Error ? err.message : '로그인에 실패했습니다.')
       setLoading(false)
     }
   }
@@ -52,7 +63,7 @@ export function LoginForm({ onSwitchToSignup, nextPath, kakaoNotice }: LoginForm
         </div>
 
         {kakaoNotice && KAKAO_NOTICES[kakaoNotice] && (
-          <p className="mb-4 text-xs text-warning-600 bg-warning-50 rounded-lg p-2.5 font-medium border border-warning-100">
+          <p role="status" className={`mb-4 text-xs rounded-lg p-2.5 font-medium border ${kakaoNotice === 'pending' ? INFO_BOX : WARNING_BOX}`}>
             {KAKAO_NOTICES[kakaoNotice]}
           </p>
         )}
@@ -86,6 +97,10 @@ export function LoginForm({ onSwitchToSignup, nextPath, kakaoNotice }: LoginForm
               비밀번호를 잊으셨나요?
             </button>
           </div>
+
+          {pending && (
+            <p role="status" className={`text-xs rounded-lg p-2.5 font-medium border ${INFO_BOX}`}>{PENDING_APPROVAL}</p>
+          )}
 
           {error && (
             <p className="text-xs text-danger-500 bg-danger-50 rounded-lg p-2.5 font-medium border border-danger-100">

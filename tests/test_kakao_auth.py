@@ -148,6 +148,8 @@ def test_disabled_without_rest_api_key(env, monkeypatch):
 # ── 카카오로 가입 ────────────────────────────────────────────────────────────────
 
 def test_signup_with_kakao(env):
+    """초대 코드로 이미 있는 교회에 카카오로 가입 — 바로 회원 + 연동 + 로그인. 새 교회는 승인 신청 (아래 test_kakao_new_church_…)."""
+    code = env["client"]("u1").get("/auth/church/invite").json()["invite_code"]
     c = env["client"]()
     state = _login(c)
     r = _callback(c, "code-new", state)
@@ -159,28 +161,75 @@ def test_signup_with_kakao(env):
     assert c.post("/auth/kakao/signup", json={"church": "", "nickname": "닉"}).status_code == 400
     assert c.post("/auth/kakao/signup", json={"church": "B교회", "nickname": ""}).status_code == 400
 
-    r = c.post("/auth/kakao/signup", json={"church": "B교회", "nickname": "새 회원"})
+    r = c.post("/auth/kakao/signup", json={"church": "", "invite_code": code, "nickname": "새 회원"})
     assert r.status_code == 200
     assert r.json()["user"]["id"] == "kakao_1001"
 
     me = c.get("/auth/me").json()
     assert me["mode"] == "user"
     user = me["user"]
-    assert (user["id"], user["church"], user["nickname"], user["email"]) == ("kakao_1001", "B교회", "새 회원", "new@kakao.test")
+    assert (user["id"], user["church"], user["nickname"], user["email"]) == ("kakao_1001", "A교회", "새 회원", "new@kakao.test")
     assert user["has_password"] is False and user["kakao_linked"] is True and user["kakao_nickname"] == "새카카오"
     assert user["login_method"] == "kakao"
 
-    # 가입 대기는 한 번만 쓴다 · 비밀번호 로그인은 안 된다 · 새 교회가 생긴다
+    # 가입 대기는 한 번만 쓴다 · 비밀번호 로그인은 안 된다 · 코드의 교회 회원이 된다
     assert c.get("/auth/kakao/signup").status_code == 404
     for pw in ("", "pw-123456"):
         assert env["client"]().post("/auth/login", json={"id": "kakao_1001", "pw": pw}).status_code == 401
-    assert c.get("/auth/church/invite").json()["church"] == "B교회"
+    assert c.get("/auth/church/invite").json()["church"] == "A교회"
 
     # 다음부터는 카카오로 바로 로그인
     c2 = env["client"]()
     state = _login(c2)
     assert _callback(c2, "code-new", state).headers["location"] == "/app"
     assert c2.get("/auth/me").json()["user"]["id"] == "kakao_1001"
+
+
+def test_kakao_new_church_waits_for_approval(env):
+    """새 교회로 카카오 가입 → 신청만 (403, 세션 없음) → 승인 전 카카오 로그인은 /?kakao=pending → 승인 뒤 바로 로그인 (2026-12-28)."""
+    from server.app.services import church_signup_service
+
+    c = env["client"]()
+    _callback(c, "code-new", _login(c))
+    r = c.post("/auth/kakao/signup", json={"church": "B교회", "nickname": "새 회원"})
+    assert r.status_code == 403 and r.json() == {"detail": "관리자 승인 후 로그인할 수 있어요."}
+    assert "session" not in c.cookies
+    assert c.get("/auth/kakao/signup").status_code == 404  # 가입 대기는 다 썼다
+    assert env["kakao"].linked_user_id("1001") is None
+    with sqlite3.connect(env["path"]) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM churches WHERE name = 'B교회'").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM users WHERE id LIKE 'kakao_%'").fetchone()[0] == 0
+    (req,) = church_signup_service.list_requests()
+    assert (req["church"], req["user_id"], req["nickname"], req["email"], req["method"], req["kakao_nickname"]) == (
+        "B교회", "kakao_1001", "새 회원", "new@kakao.test", "kakao", "새카카오")
+
+    # 승인 전 카카오 로그인 → 가입 화면이 아니라 로그인 화면 안내 (가입 대기를 만들지 않는다)
+    c2 = env["client"]()
+    assert _callback(c2, "code-new", _login(c2)).headers["location"] == "/?kakao=pending"
+    assert "session" not in c2.cookies and c2.get("/auth/kakao/signup").status_code == 404
+
+    church_signup_service.approve(req["id"])
+    c3 = env["client"]()
+    assert _callback(c3, "code-new", _login(c3)).headers["location"] == "/app"
+    user = c3.get("/auth/me").json()["user"]
+    assert (user["id"], user["church"], user["nickname"], user["email"]) == ("kakao_1001", "B교회", "새 회원", "new@kakao.test")
+    assert user["has_password"] is False and user["kakao_linked"] is True and user["kakao_nickname"] == "새카카오"
+    assert c3.get("/auth/church/invite").json()["church"] == "B교회"
+    for pw in ("", "pw-123456"):
+        assert env["client"]().post("/auth/login", json={"id": "kakao_1001", "pw": pw}).status_code == 401
+
+
+def test_kakao_account_applies_only_once(env):
+    """같은 카카오 계정으로 두 창에서 신청해도 신청은 하나 — 두 번째 창도 같은 안내 (403)."""
+    from server.app.services import church_signup_service
+
+    a, b = env["client"](), env["client"]()
+    _callback(a, "code-new", _login(a))
+    _callback(b, "code-new", _login(b))
+    assert a.post("/auth/kakao/signup", json={"church": "B교회", "nickname": "닉"}).status_code == 403
+    r = b.post("/auth/kakao/signup", json={"church": "C교회", "nickname": "닉"})
+    assert r.status_code == 403 and r.json()["detail"] == "관리자 승인 후 로그인할 수 있어요."
+    assert [x["church"] for x in church_signup_service.list_requests()] == ["B교회"]
 
 
 def test_signup_needs_a_pending_kakao_login(env):
@@ -190,11 +239,13 @@ def test_signup_needs_a_pending_kakao_login(env):
 
 
 def test_same_kakao_account_cannot_sign_up_twice(env):
+    code = env["client"]("u1").get("/auth/church/invite").json()["invite_code"]
     a, b = env["client"](), env["client"]()
     _callback(a, "code-new", _login(a))
     _callback(b, "code-new", _login(b))  # 같은 카카오 계정으로 두 창에서 가입 화면까지
-    assert a.post("/auth/kakao/signup", json={"church": "B교회", "nickname": "닉"}).status_code == 200
-    assert b.post("/auth/kakao/signup", json={"church": "B교회", "nickname": "닉"}).status_code == 409
+    body = {"church": "", "invite_code": code, "nickname": "닉"}
+    assert a.post("/auth/kakao/signup", json=body).status_code == 200
+    assert b.post("/auth/kakao/signup", json=body).status_code == 409
     with sqlite3.connect(env["path"]) as conn:
         assert conn.execute("SELECT COUNT(*) FROM users WHERE id LIKE 'kakao_%'").fetchone()[0] == 1
 
@@ -209,10 +260,16 @@ def test_pending_signup_expires(env):
 
 
 def test_kakao_user_id_avoids_existing_ids(env):
+    """회원이 쓰는 아이디도, 승인을 기다리는 새 교회 신청의 아이디도 피한다."""
+    from server.app.services import church_signup_service
+
+    code = env["client"]("u1").get("/auth/church/invite").json()["invite_code"]
     env["auth"].create_user("kakao_1001", "A교회", "먼저", "pw-123456")
+    church_signup_service.create_request(church="C교회", user_id="kakao_1001_2", nickname="신청", password_hash="x")
     c = env["client"]()
     _callback(c, "code-new", _login(c))
-    assert c.post("/auth/kakao/signup", json={"church": "B교회", "nickname": "닉"}).json()["user"]["id"] == "kakao_1001_2"
+    r = c.post("/auth/kakao/signup", json={"church": "", "invite_code": code, "nickname": "닉"})
+    assert r.json()["user"]["id"] == "kakao_1001_3"
 
 
 def test_kakao_signup_to_an_existing_church_needs_its_invite_code(env):
@@ -292,9 +349,10 @@ def test_unlink(env):
 
 
 def test_kakao_only_member_cannot_unlink(env):
+    code = env["client"]("u1").get("/auth/church/invite").json()["invite_code"]
     c = env["client"]()
     _callback(c, "code-new", _login(c))
-    c.post("/auth/kakao/signup", json={"church": "B교회", "nickname": "닉"})
+    c.post("/auth/kakao/signup", json={"church": "", "invite_code": code, "nickname": "닉"})
     r = c.delete("/auth/kakao/link")
     assert r.status_code == 400
     assert env["kakao"].linked_user_id("1001") == "kakao_1001"

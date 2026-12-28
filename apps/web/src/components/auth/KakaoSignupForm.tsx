@@ -3,8 +3,10 @@ import { Link } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
 import { fetchKakaoSignup, kakaoLoginUrl } from '../../api/auth'
 import { useChurchChoice } from '../../hooks/useChurchChoice'
+import { isPendingApproval } from '../../lib/pendingApproval'
 import { ChurchPicker } from './ChurchPicker'
 import { KakaoButton } from './KakaoButton'
+import { PendingApprovalNotice } from './PendingApprovalNotice'
 
 function errorText(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message.replace(/^\[\d+\]\s*/, '') : fallback
@@ -25,6 +27,8 @@ export function KakaoSignupForm({ onCancel }: KakaoSignupFormProps) {
   const [nickname, setNickname] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  /** 새 교회 — 관리자 승인 신청을 받았다 (서버 403). 폼 대신 안내만 */
+  const [applied, setApplied] = useState(false)
 
   useEffect(() => {
     fetchKakaoSignup()
@@ -53,9 +57,13 @@ export function KakaoSignupForm({ onCancel }: KakaoSignupFormProps) {
       // 가입되면 로그인 상태가 되고, 앱이 /app으로 넘어간다
       await kakaoSignup({ ...churchChoice.payload, nickname: nickname.trim() })
     } catch (err) {
+      setSaving(false)
+      if (isPendingApproval(err)) {
+        setApplied(true)
+        return
+      }
       // '새 교회'에 이미 있는 교회 이름 — 교회 칸 아래 안내가 뜬다
       setError(churchChoice.handleError(err) ? null : errorText(err, '가입에 실패했습니다.'))
-      setSaving(false)
     }
   }
 
@@ -88,7 +96,9 @@ export function KakaoSignupForm({ onCancel }: KakaoSignupFormProps) {
           </div>
         )}
 
-        {status === 'ready' && (
+        {status === 'ready' && applied && <PendingApprovalNotice onBack={onCancel} backLabel="로그인 화면으로" />}
+
+        {status === 'ready' && !applied && (
           <>
             <form onSubmit={handleSubmit} className="space-y-4">
               <ChurchPicker choice={churchChoice} />

@@ -1,9 +1,21 @@
 import { useEffect, useState } from 'react'
-import { Clipboard, KeyRound, RefreshCw, Search, ShieldCheck, Users } from 'lucide-react'
-import { adminResetPassword, fetchAdminUsers, type AdminUserInfo } from '../api/auth'
+import { Church, Clipboard, KeyRound, RefreshCw, Search, ShieldCheck, Users } from 'lucide-react'
+import {
+  adminResetPassword, approveChurchRequest, fetchAdminUsers, fetchChurchRequests, rejectChurchRequest,
+  type AdminUserInfo, type ChurchRequestInfo,
+} from '../api/auth'
+
+/** 신청 시각 — '12. 28. 오후 10:15' (이 기기 시간대) */
+function requestTime(iso: string): string {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+}
 
 export function AdminPage() {
   const [users, setUsers] = useState<AdminUserInfo[]>([])
+  /** 승인을 기다리는 새 교회 가입 신청 (2026-12-28 — 새 교회는 관리자가 승인해야 생긴다) */
+  const [requests, setRequests] = useState<ChurchRequestInfo[]>([])
+  const [decidingId, setDecidingId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -15,7 +27,9 @@ export function AdminPage() {
     setLoading(true)
     setError(null)
     try {
-      setUsers(await fetchAdminUsers())
+      const [userList, requestList] = await Promise.all([fetchAdminUsers(), fetchChurchRequests()])
+      setUsers(userList)
+      setRequests(requestList)
     } catch (err) {
       setError(err instanceof Error ? err.message : '회원 목록을 불러오지 못했습니다.')
     } finally {
@@ -40,6 +54,24 @@ export function AdminPage() {
       setError(err instanceof Error ? err.message : '비밀번호 초기화에 실패했습니다.')
     } finally {
       setResettingId(null)
+    }
+  }
+
+  async function handleDecide(req: ChurchRequestInfo, approve: boolean) {
+    const question = approve
+      ? `'${req.church}' 교회를 만들고 ${req.nickname}님의 가입을 승인할까요?`
+      : `${req.nickname}님의 '${req.church}' 가입 신청을 거절할까요? 신청 정보는 지워집니다.`
+    if (!window.confirm(question)) return
+    setDecidingId(req.id)
+    setError(null)
+    try {
+      if (approve) await approveChurchRequest(req.id)
+      else await rejectChurchRequest(req.id)
+      await loadUsers()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '신청을 처리하지 못했습니다.')
+    } finally {
+      setDecidingId(null)
     }
   }
 
@@ -93,6 +125,38 @@ export function AdminPage() {
             </button>
           </div>
         )}
+
+        <section className="mb-5 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm">
+          <div className="flex items-center gap-2 border-b border-neutral-100 px-4 py-3 text-sm font-bold text-neutral-800">
+            <Church className="h-4 w-4 text-primary-500" />
+            새 교회 신청 <span className="text-neutral-400">{requests.length}건</span>
+          </div>
+          {loading ? <p className="px-4 py-6 text-center text-sm text-neutral-400">불러오는 중...</p> : requests.length === 0 ? <p className="px-4 py-6 text-center text-sm text-neutral-400">신청이 없습니다.</p> : (
+            <ul className="divide-y divide-neutral-100">
+              {requests.map(req => (
+                <li key={req.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-neutral-800 break-words">{req.church}</p>
+                    <p className="mt-0.5 text-xs text-neutral-500 break-words">
+                      {req.nickname} · {req.user_id}
+                      {req.method === 'kakao' && <span className="ml-1.5 rounded bg-[#FEE500] px-1.5 py-0.5 text-[10px] font-semibold text-black/85">카카오</span>}
+                      {req.email && <> · {req.email}</>}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-neutral-400">{requestTime(req.created_at)}</p>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <button type="button" onClick={() => void handleDecide(req, true)} disabled={decidingId !== null} className="rounded-md bg-primary-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-700 disabled:opacity-50">
+                      {decidingId === req.id ? '처리 중' : '승인'}
+                    </button>
+                    <button type="button" onClick={() => void handleDecide(req, false)} disabled={decidingId !== null} className="rounded-md border border-neutral-200 px-3 py-1.5 text-xs font-semibold text-neutral-600 hover:border-danger-200 hover:bg-danger-50 hover:text-danger-600 disabled:opacity-50">
+                      거절
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
 
         <section className="overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-100 px-4 py-3">

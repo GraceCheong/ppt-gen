@@ -1,6 +1,7 @@
 """교회 초대 코드 — 이미 있는 교회에 가입하려면 그 교회 회원에게 받은 코드가 필요하다 (2026-12-27 보안 점검 H3).
 
 가입 화면에는 교회 목록이 없다 — 코드만 넣으면 그 코드의 교회로, 코드가 없으면 새 교회 이름으로 가입한다 (2026-12-28).
+새 교회는 관리자가 승인해야 생긴다 (test_church_signup_approval.py).
 교회 이름과 코드를 같이 보내는 예전 화면도 예전 규칙대로 된다. 카카오 가입의 같은 규칙은 test_kakao_auth.py."""
 import os
 import sqlite3
@@ -136,9 +137,10 @@ def test_a_name_that_differs_only_in_spaces_is_the_same_church(env):
     r = _signup(env["client"](), "A 교회", "sp1", code)
     assert r.status_code == 200 and r.json()["user"]["church"] == "A교회"
     assert set(_codes(path)) == {"A교회"}
-    # 띄어쓰기 말고 다른 글자가 다르면 다른 교회 — 예전처럼 새로 만든다
+    # 띄어쓰기 말고 다른 글자가 다르면 다른 교회 — 새 교회라서 관리자 승인 신청이 된다
     r = _signup(env["client"](), "A교회2", "sp2")
-    assert r.status_code == 200 and r.json()["user"]["church"] == "A교회2"
+    assert r.status_code == 403 and r.json()["detail"] == "관리자 승인 후 로그인할 수 있어요."
+    assert set(_codes(path)) == {"A교회"}
 
 
 def test_spacing_twins_already_in_the_db_join_by_their_own_code(env):
@@ -159,9 +161,14 @@ def test_spacing_twins_already_in_the_db_join_by_their_own_code(env):
     assert church_service.churches_named("") == []
 
 
-def test_a_new_church_needs_no_code_and_gets_one(env):
+def test_a_new_church_needs_no_code_and_gets_one_when_approved(env):
+    """새 교회는 코드 없이 신청하고, 관리자가 승인하면 그때 교회와 코드가 생긴다 (2026-12-28 — 그 전에는 바로 만들었다)."""
+    from server.app.services import church_signup_service
+
     r = _signup(env["client"](), "새교회", "n2")
-    assert r.status_code == 200
+    assert r.status_code == 403 and "새교회" not in _codes(env["path"])
+    (pending,) = church_signup_service.list_requests()
+    church_signup_service.approve(pending["id"])
     codes = _codes(env["path"])
     assert codes["새교회"] and codes["새교회"] != codes["A교회"]
     # 새 교회의 첫 회원이 코드를 본다 — 다음 사람은 그 코드만으로 가입한다
@@ -172,9 +179,10 @@ def test_a_new_church_needs_no_code_and_gets_one(env):
     assert _signup(env["client"](), "새교회", "n3b", code).status_code == 200
     other = env["client"]("u1").get("/auth/church/invite").json()["invite_code"]
     assert _signup(env["client"](), "새교회", "n4", other).status_code == 403
-    # 예전 화면에서 새 교회 이름과 같이 온 코드는 예전처럼 보지 않는다 — 그 이름으로 새 교회
+    # 예전 화면에서 새 교회 이름과 같이 온 코드는 예전처럼 보지 않는다 — 그 이름으로 승인 신청
     r = _signup(env["client"](), "다른새교회", "n6", other)
-    assert r.status_code == 200 and r.json()["user"]["church"] == "다른새교회"
+    assert r.status_code == 403 and r.json()["detail"] == "관리자 승인 후 로그인할 수 있어요."
+    assert "다른새교회" not in _codes(env["path"])
 
 
 def test_a_new_code_replaces_the_old_one(env):

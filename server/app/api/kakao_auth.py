@@ -6,7 +6,9 @@
   GET    /auth/kakao/callback          카카오가 돌려보내는 주소 (카카오 앱에 Redirect URI로 등록)
   GET    /auth/kakao/signup            가입 대기 중인 카카오 정보 (닉네임)
   POST   /auth/kakao/signup            {invite_code 또는 새 church, nickname} → 비밀번호 없는 회원 + 카카오 연동 + 로그인
-                                        (이미 있는 교회는 초대 코드가 맞아야 한다)
+                                        (이미 있는 교회는 초대 코드가 맞아야 한다. 새 교회는 관리자 승인 신청만 — 403)
+
+새 교회 가입 신청이 승인을 기다리는 카카오 계정으로 로그인하면 /?kakao=pending (로그인 화면에 안내, 2026-12-28).
 
 state는 무작위 값을 httponly 쿠키에도 넣어 콜백에서 같은지 확인한다 (다른 사람의 인가 코드를 끼워 넣지 못하게).
 """
@@ -22,11 +24,14 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from server.app import config
-from server.app.api.auth import _CHURCH_REQUIRED, _MAX_CHURCH_LEN, _MAX_NICKNAME_LEN, _set_session_cookie, signup_church
+from server.app.api.auth import (
+    _CHURCH_REQUIRED, _MAX_CHURCH_LEN, _MAX_NICKNAME_LEN, _set_session_cookie, pending_response, signup_church,
+    store_church_request,
+)
 from server.app.api.deps import require_user
 from server.app.api.rate_limit import limiter
 from server.app.models.auth import AuthContext
-from server.app.services import auth_service, church_service
+from server.app.services import auth_service, church_service, church_signup_service
 from server.app.services import kakao_auth_service as kakao
 
 logger = logging.getLogger("ppt_gen.server")
@@ -170,6 +175,10 @@ def kakao_callback(
         _set_session_cookie(response, auth_service.create_session(user_id, login_method="kakao"))
         return response
 
+    # 새 교회 가입 신청이 관리자 승인을 기다린다 — 가입 화면 대신 로그인 화면에 안내
+    if church_signup_service.pending_for_kakao(profile.kakao_id):
+        return finish("/?kakao=pending")
+
     # 연동된 회원이 없다 → 카카오 정보로 가입 (교회·닉네임은 웹 가입 화면에서)
     response = finish("/signup/kakao")
     _set_cookie(response, SIGNUP_COOKIE, kakao.create_pending_signup(profile),
@@ -206,9 +215,15 @@ async def kakao_signup(request: Request, kakao_signup: str | None = Cookie(defau
         raise HTTPException(404, detail="카카오 가입 정보가 없거나 만료되었습니다. 카카오로 다시 로그인해 주세요.")
     if kakao.linked_user_id(profile.kakao_id):
         raise HTTPException(409, detail="이미 가입된 카카오 계정입니다. 카카오로 로그인해 주세요.")
-    church = signup_church(church, invite_code)
+    if church_signup_service.pending_for_kakao(profile.kakao_id):  # 다른 창에서 이미 신청했다
+        return _pending(kakao_signup)
+    church, is_new = signup_church(church, invite_code)
 
     user_id = kakao.new_user_id(profile.kakao_id)
+    if is_new:  # 새 교회 — 관리자 승인 신청만 받는다 (승인되면 교회·회원·연동이 생긴다)
+        store_church_request(church=church, user_id=user_id, nickname=nickname, email=profile.email,
+                             kakao_id=profile.kakao_id, kakao_nickname=profile.nickname)
+        return _pending(kakao_signup)
     try:
         kakao.create_user(user_id, church, nickname, profile)
     except sqlite3.IntegrityError:
@@ -221,5 +236,13 @@ async def kakao_signup(request: Request, kakao_signup: str | None = Cookie(defau
                  "has_password": False, "kakao_linked": True, "kakao_nickname": profile.nickname},
     })
     _set_session_cookie(response, auth_service.create_session(user_id, login_method="kakao"))
+    response.delete_cookie(SIGNUP_COOKIE, path=COOKIE_PATH)
+    return response
+
+
+def _pending(kakao_signup: str | None) -> JSONResponse:
+    """신청을 받았다 (auth.pending_response — 403) — 카카오 가입 대기는 다 썼으니 지운다."""
+    kakao.delete_pending_signup(kakao_signup)
+    response = pending_response()
     response.delete_cookie(SIGNUP_COOKIE, path=COOKIE_PATH)
     return response

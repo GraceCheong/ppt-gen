@@ -29,6 +29,19 @@ export interface AdminUserInfo {
   is_admin: boolean
 }
 
+/** 승인을 기다리는 새 교회 가입 신청 (관리자 화면) — 승인하면 교회·회원이 생기고, 거절하면 지워진다 */
+export interface ChurchRequestInfo {
+  id: string
+  church: string
+  user_id: string
+  nickname: string
+  email: string
+  /** 'kakao'면 카카오로 가입 신청 (비밀번호 없이 카카오로 로그인) */
+  method: 'password' | 'kakao'
+  kakao_nickname: string
+  created_at: string
+}
+
 export async function fetchMe(): Promise<MeResponse> {
   return apiFetch<MeResponse>('/auth/me')
 }
@@ -92,6 +105,21 @@ export async function requestPasswordReset(id: string): Promise<string> {
 export async function fetchAdminUsers(): Promise<AdminUserInfo[]> {
   const data = await apiFetch<{ users: AdminUserInfo[] }>('/auth/admin/users')
   return data.users
+}
+
+export async function fetchChurchRequests(): Promise<ChurchRequestInfo[]> {
+  const data = await apiFetch<{ requests: ChurchRequestInfo[] }>('/auth/admin/church-requests')
+  return data.requests
+}
+
+/** 승인 — 교회(+초대 코드)와 회원을 만든다. 그 사이 같은 이름의 교회·아이디가 생겼으면 409 */
+export async function approveChurchRequest(id: string): Promise<void> {
+  await apiFetch(`/auth/admin/church-requests/${encodeURIComponent(id)}/approve`, { method: 'POST' })
+}
+
+/** 거절 — 신청을 지운다 */
+export async function rejectChurchRequest(id: string): Promise<void> {
+  await apiFetch(`/auth/admin/church-requests/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
 export async function adminResetPassword(
