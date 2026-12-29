@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Mail } from 'lucide-react'
 import { useAuthStore } from '../../store/authStore'
+import { errorText } from '../../lib/errorText'
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
@@ -26,7 +27,7 @@ export function EmailPromptModal({ onDismiss }: EmailPromptModalProps) {
       await updateEmail(email)
       onDismiss()
     } catch (err) {
-      setError(err instanceof Error ? err.message : '이메일 등록에 실패했습니다.')
+      setError(errorText(err, '이메일 등록에 실패했습니다.'))
     } finally {
       setSaving(false)
     }

@@ -283,6 +283,7 @@ lib/
   yearCard.ts      연간 결산 공유 이미지 (캔버스 2D, staffCard.ts와 같은 배경, 글꼴은 마루 부리)
   cardFonts.ts     공유 이미지 글꼴 (일정표 나눔스퀘어라운드 · 연간 결산 마루 부리 — public/fonts, 대화상자를 열 때 받고 못 받으면 시스템 글꼴)
   inviteCode.ts    가입 화면 초대 코드 확인 (서버와 같은 규칙 — 8자리, 대소문자·띄어쓰기·'-' 무시, 영문·숫자만)
+  errorText.ts     화면에 보여 줄 오류 문구 — apiFetch 오류의 '[401] ' 같은 상태 번호를 뗀다 (오류를 보여 줄 때는 이 함수로)
   queryClient.ts   화면 캐시(react-query) 만들기 — 계정마다 하나
   pendingApproval.ts  새 교회 가입 승인 대기 — 서버 403 문구 알아보기 (가입·로그인 화면)
 

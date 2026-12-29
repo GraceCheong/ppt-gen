@@ -5,6 +5,7 @@ import { useProjectStore } from '../../store/projectStore'
 import { TIPS } from '../../constants/tooltips'
 import { Upload, AlertTriangle, XCircle, CheckCircle2, ChevronDown } from 'lucide-react'
 import { TemplateUploadGuideModal } from './TemplateUploadGuideModal'
+import { errorText } from '../../lib/errorText'
 
 const ISSUE_LABELS: Record<string, string> = {
   lyrics_layout_missing: '"가사" 레이아웃 없음 — 슬라이드 마스터에 이름이 "가사"인 레이아웃이 필요합니다.',
@@ -156,7 +157,7 @@ export function TemplateUploadSection() {
       }
     } catch (e) {
       setStatus('error')
-      setErrorMsg(e instanceof Error ? e.message : '업로드 실패')
+      setErrorMsg(errorText(e, '업로드 실패'))
     }
   }
 

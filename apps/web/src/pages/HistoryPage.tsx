@@ -20,6 +20,7 @@ import { TIPS } from '../constants/tooltips'
 import {
   Plus, X, List, Calendar as CalendarIcon, ArrowLeftRight, AlertCircle, Loader2, ChevronDown, Users, ListMusic,
 } from 'lucide-react'
+import { errorText } from '../lib/errorText'
 
 // ── 날짜 ─────────────────────────────────────────────────────────────────────
 
@@ -119,7 +120,7 @@ function HistoryEntryModal({ existing, initialDate, onClose, onSaved }: HistoryE
       }
       onSaved(); onClose()
     } catch (e) {
-      setError(e instanceof Error ? e.message : '저장 실패')
+      setError(errorText(e, '저장 실패'))
       setSaving(false)
     }
   }
@@ -357,7 +358,7 @@ function ScheduleAddModal({
       ))
       onSaved(); onClose()
     } catch (e) {
-      setError(e instanceof Error ? e.message : '저장 실패')
+      setError(errorText(e, '저장 실패'))
       setSaving(false)
     }
   }
@@ -675,7 +676,7 @@ export function HistoryPage() {
       await deleteHistoryEntry(item.week_end_date)
       handleSaved()
     } catch (e) {
-      alert(e instanceof Error ? e.message : '삭제 실패')
+      alert(errorText(e, '삭제 실패'))
     }
   }
 

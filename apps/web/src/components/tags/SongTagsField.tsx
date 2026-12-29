@@ -14,6 +14,7 @@ import {
 import { useAuthStore } from '../../store/authStore'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import { TagInput } from './TagInput'
+import { errorText } from '../../lib/errorText'
 
 interface Variables extends TagDelta {
   title: string
@@ -57,7 +58,7 @@ export function SongTagsField({ title }: { title: string }) {
     },
     onError: (e, _v, ctx) => {
       if (ctx?.prev) qc.setQueryData(ctx.key, ctx.prev)
-      setError(e instanceof Error ? e.message : '태그 저장에 실패했습니다.')
+      setError(errorText(e, '태그 저장에 실패했습니다.'))
     },
     onSuccess: (res, v) => {
       qc.setQueryData(tagKeys.song(v.title), res)
