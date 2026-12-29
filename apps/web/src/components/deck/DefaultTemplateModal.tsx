@@ -50,6 +50,9 @@ export function DefaultTemplateModal({ onClose }: Props) {
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="기본 템플릿 설정"
         className="bg-white border border-neutral-200/80 rounded-2xl shadow-2xl w-full max-w-sm flex flex-col max-h-[80vh] overflow-hidden"
         onClick={e => e.stopPropagation()}
       >

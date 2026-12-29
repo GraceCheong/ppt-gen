@@ -100,6 +100,9 @@ function HistoryEntryModal({ existing, initialDate, onClose, onSaved }: HistoryE
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 backdrop-blur-xs px-4" onClick={onClose}>
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={isEdit ? '예배 셋리스트 수정' : '셋리스트 기록 추가'}
         className="bg-white border border-neutral-200/80 rounded-2xl shadow-2xl w-full max-w-md flex flex-col max-h-[85vh] overflow-hidden"
         onClick={e => e.stopPropagation()}
       >
@@ -351,6 +354,9 @@ function ScheduleAddModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 backdrop-blur-xs px-4" onClick={onClose}>
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="담당자 일정 추가"
         className="bg-white border border-neutral-200/80 rounded-2xl shadow-2xl w-full max-w-2xl flex flex-col max-h-[85vh] overflow-hidden"
         onClick={e => e.stopPropagation()}
       >

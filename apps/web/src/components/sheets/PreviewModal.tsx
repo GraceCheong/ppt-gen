@@ -76,7 +76,7 @@ export function PreviewModal({ file, versions, onClose, onEdit }: PreviewModalPr
   return (
     <>
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/60 backdrop-blur-sm px-2 py-3 sm:px-4 sm:py-6" onClick={onClose}>
-        <div className="bg-white border border-neutral-200 rounded-xl sm:rounded-2xl shadow-2xl w-full max-w-3xl h-[95vh] sm:h-[90vh] flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
+        <div role="dialog" aria-modal="true" aria-label={current.display_title} className="bg-white border border-neutral-200 rounded-xl sm:rounded-2xl shadow-2xl w-full max-w-3xl h-[95vh] sm:h-[90vh] flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
 
           {/* 헤더 */}
           <div className="p-4 border-b border-neutral-100 flex items-center justify-between shrink-0 gap-2">

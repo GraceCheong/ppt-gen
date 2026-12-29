@@ -40,6 +40,9 @@ export function LyricsSearchDialog({ onSelect, onClose }: Props) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 backdrop-blur-xs px-4" onClick={onClose}>
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="노래 검색"
         className="bg-white border border-neutral-200/80 rounded-2xl shadow-2xl w-full max-w-md max-h-[70vh] flex flex-col overflow-hidden"
         onClick={e => e.stopPropagation()}
       >

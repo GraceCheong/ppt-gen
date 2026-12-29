@@ -115,7 +115,7 @@ function EditSheetModal({ file, onClose, onSuccess }: EditSheetModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 backdrop-blur-xs px-4" onClick={onClose}>
-      <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl w-full max-w-md flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="악보 정보 수정" className="bg-white border border-neutral-200 rounded-2xl shadow-2xl w-full max-w-md flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-neutral-100 flex items-center justify-between">
           <h3 className="text-sm font-bold text-neutral-800">악보 정보 수정</h3>
           <button onClick={onClose} className="text-neutral-400 hover:text-neutral-600 cursor-pointer"><X className="w-4 h-4" /></button>
@@ -235,7 +235,7 @@ function NewFolderModal({ parentId, onClose, onSuccess }: NewFolderModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 backdrop-blur-xs px-4" onClick={onClose}>
-      <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl w-full max-w-sm p-5 flex flex-col gap-3" onClick={e => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="새 폴더" className="bg-white border border-neutral-200 rounded-2xl shadow-2xl w-full max-w-sm p-5 flex flex-col gap-3" onClick={e => e.stopPropagation()}>
         <h3 className="text-sm font-bold text-neutral-800">새 폴더</h3>
         <input
           autoFocus

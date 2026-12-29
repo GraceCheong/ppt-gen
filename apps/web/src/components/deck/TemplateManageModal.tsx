@@ -118,6 +118,9 @@ export function TemplateManageModal({ onClose }: Props) {
         onClick={onClose}
       >
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="템플릿 관리"
           className="bg-white border border-neutral-200/80 rounded-2xl shadow-2xl w-full max-w-sm flex flex-col max-h-[85vh] overflow-hidden"
           onClick={e => e.stopPropagation()}
         >

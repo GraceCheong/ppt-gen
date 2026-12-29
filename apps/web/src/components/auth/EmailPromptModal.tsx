@@ -35,7 +35,7 @@ export function EmailPromptModal({ onDismiss }: EmailPromptModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 backdrop-blur-xs px-4">
-      <div className="bg-white border border-neutral-200/80 rounded-2xl shadow-2xl w-full max-w-sm">
+      <div role="dialog" aria-modal="true" aria-label="이메일 등록" className="bg-white border border-neutral-200/80 rounded-2xl shadow-2xl w-full max-w-sm">
         <div className="flex items-center gap-2 px-6 pt-5 pb-3 border-b border-neutral-100">
           <Mail className="w-4 h-4 text-neutral-400" />
           <h2 className="text-sm font-bold text-neutral-900">이메일을 등록해주세요</h2>
