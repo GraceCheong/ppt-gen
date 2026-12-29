@@ -11,8 +11,13 @@ import { AdminPage } from './pages/AdminPage'
 import { MyPage } from './pages/MyPage'
 import { HomePage } from './pages/HomePage'
 import { PrivacyPage } from './pages/PrivacyPage'
+import { AboutPage } from './pages/AboutPage'
+import { FaqPage } from './pages/FaqPage'
+import { GuideListPage } from './pages/GuideListPage'
+import { GuidePage } from './pages/GuidePage'
+import { NotFoundPage } from './pages/NotFoundPage'
 import { StatsLayout } from './components/stats/StatsLayout'
-import { appRedirectUrl } from './constants/site'
+import { appRedirectUrl, isUnknownPublicPath } from './constants/site'
 import './index.css'
 
 // react-force-graph-2d가 크므로 관계도 페이지는 lazy load (열일 랭킹·악보·싫어요도 처음 열 때 받는다)
@@ -64,10 +69,12 @@ function AdminRoute() {
 
 /** 앱 화면은 로그인(또는 Guest Mode) 뒤에. 루트 도메인(sccatempo.app)에서 열면 앱 주소로 보낸다 */
 function AppGate() {
-  const redirectTo = appRedirectUrl(window.location)
+  const unknown = isUnknownPublicPath(window.location)
+  const redirectTo = unknown ? null : appRedirectUrl(window.location)
   useEffect(() => {
     if (redirectTo) window.location.replace(redirectTo)
   }, [redirectTo])
+  if (unknown) return <NotFoundPage />
   if (redirectTo) return null
   return (
     <AuthGate>
@@ -84,6 +91,10 @@ function App() {
       <Routes>
         {/* 로그인 없이 보는 공개 페이지 — 빌드 때 HTML로도 미리 그린다 (scripts/prerender.mjs) */}
         <Route path="/" element={<HomePage />} />
+        <Route path="/guide" element={<GuideListPage />} />
+        <Route path="/guide/:slug" element={<GuidePage />} />
+        <Route path="/faq" element={<FaqPage />} />
+        <Route path="/about" element={<AboutPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route element={<AppGate />}>
           <Route element={<RootLayout />}>

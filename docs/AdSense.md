@@ -7,7 +7,7 @@
 | 주소 | 하는 일 |
 |---|---|
 | `porr.sccatempo.app` | 웹앱과 API (지금 그대로) |
-| `sccatempo.app` | **AdSense에 등록하는 사이트.** 같은 웹앱 파일을 쓰되 공개 페이지(소개 `/`, 개인정보처리방침 `/privacy`)와 `ads.txt`만 보여 준다. 앱 화면(`/app` 등)을 열면 웹앱이 `porr.sccatempo.app`으로 보낸다 |
+| `sccatempo.app` | **AdSense에 등록하는 사이트.** 같은 웹앱 파일을 쓰되 공개 페이지(소개 `/`, 가이드 `/guide`, `/faq`, `/about`, 개인정보처리방침 `/privacy`)와 `ads.txt`만 보여 준다. 없는 주소는 404. 앱 화면(`/app` 등)을 열면 웹앱이 `porr.sccatempo.app`으로 보낸다 |
 | `www.sccatempo.app` | `sccatempo.app`으로 301 |
 
 - AdSense는 하위 도메인을 사이트로 받지 않는다 — 루트 도메인을 등록하면 하위 도메인에도 광고가 나간다.
@@ -21,10 +21,11 @@
 |---|---|
 | `apps/web/index.html` | `<head>`에 AdSense 스크립트와 `google-adsense-account` 메타 태그 |
 | `apps/web/public/ads.txt` | `google.com, pub-4380367797710421, DIRECT, f08c47fec0942fa0` |
-| `apps/web/public/robots.txt` | 모든 크롤러 허용 |
+| `apps/web/public/robots.txt` | 모든 크롤러 허용, 사이트맵 주소 |
+| `apps/web/src/content/` | 공개 글과 자주 묻는 질문. 글을 더하면 목록·HTML·`sitemap.xml`에 함께 들어간다 |
 | `apps/web/src/pages/HomePage.tsx` | 첫 화면 `/` — 로그인했거나 Guest Mode면 `/app`으로, 아니면 소개 |
 | `apps/web/src/pages/PrivacyPage.tsx` | 개인정보처리방침 (AdSense 쿠키 고지 포함) |
-| `apps/web/src/prerender.tsx`, `apps/web/scripts/prerender.mjs` | `npm run build` 마지막에 두 페이지를 HTML로 미리 그린다 → `dist/home.html`, `dist/privacy/index.html`. 자바스크립트를 실행하지 않는 크롤러도 내용을 읽는다 |
+| `apps/web/src/prerender.tsx`, `apps/web/scripts/prerender.mjs` | `npm run build` 마지막에 공개 페이지를 HTML로 미리 그린다 → `dist/home.html`, `dist/guide/…/index.html` 등과 `dist/404.html`, `dist/sitemap.xml`. 자바스크립트를 실행하지 않는 크롤러도 내용을 읽는다 |
 | `apps/web/src/constants/site.ts` | 앱 주소, 게시자 ID, 개인정보 보호책임자 이메일 |
 | `apps/web/src/components/ads/AdSenseBanner.tsx` | 광고 단위 컴포넌트 (아직 어느 화면에도 두지 않음) |
 | `deploy/Caddyfile` | 운영 웹 서버 설정 — 서버의 `/etc/caddy/Caddyfile`과 같게 둔다 |
@@ -62,6 +63,15 @@ DNS가 들어가 있으면 Caddy가 1분 안에 `sccatempo.app`과 `www` 인증�
 2. 연결 방법은 무엇을 골라도 된다 — AdSense 코드 스니펫, ads.txt, 메타 태그가 모두 들어 있다.
 3. 확인 → 검토 요청. 심사는 보통 며칠, 길면 2~4주 걸린다. ads.txt 상태도 반영까지 며칠 걸릴 수 있다.
 4. 유럽·영국 방문자가 있다면: 개인 정보 보호 및 메시지 → 유럽 규정 메시지. Google은 EEA·영국·스위스 사용자에게 광고하려면 인증된 동의 관리 도구를 요구한다.
+
+### 4. 다시 신청할 때
+
+2026-12-16 첫 심사에서 거절됐다. 메일에는 사유가 없었고, 그때 공개 페이지는 소개(약 200자)와 개인정보처리방침뿐이었다. 2026-12-29에 공개 글, 자주 묻는 질문, 소개·문의, 메뉴, 사이트맵, 404 페이지를 더했다.
+
+1. 웹앱을 배포하고 `deploy/Caddyfile`을 적용한다 (위 2번). 웹앱 빌드가 먼저다.
+2. 아래 '배포 뒤 확인'을 한다.
+3. Google Search Console에 `https://sccatempo.app/sitemap.xml`을 내고, 글이 검색에 잡히는지 본다.
+4. AdSense → 사이트 → `sccatempo.app` → 검토 요청.
 
 ## 광고 넣기 (승인 뒤)
 
@@ -101,6 +111,12 @@ curl -sS https://sccatempo.app/ | grep -oE 'adsbygoogle\.js\?client=ca-pub-43803
 
 ```bash
 curl -sS https://sccatempo.app/privacy | grep -oE '<title>[^<]*|Google AdSense|adssettings\.google\.com' | sort -u
+```
+
+가이드는 `200`, 없는 주소는 `404`가 나와야 한다:
+
+```bash
+for p in /guide /guide/song-sequence /faq /about /sitemap.xml /no-such-page; do curl -sS -o /dev/null -w "$p %{http_code}\n" https://sccatempo.app$p; done
 ```
 
 www는 루트로 (`301 https://sccatempo.app/`):

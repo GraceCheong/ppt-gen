@@ -148,13 +148,14 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 - 색은 다른 탭과 같은 primary/neutral 팔레트 (danger는 오류·삭제에만)
 
 **공개 페이지 · Google AdSense** (설정·확인 방법은 `docs/AdSense.md`)
-- 로그인 없이 열리는 페이지: 첫 화면 `/`(서비스 소개, `HomePage`)와 `/privacy`(개인정보처리방침 — AdSense 쿠키 고지, 위탁·국외 이전, 보유 기간). 라우터에서 `AuthGate` 밖에 있다
-- 첫 화면은 스크롤 없는 한 화면: 제목·한 줄 소개·가운데 큰 '시작하기' 버튼·기능 칩 (`PublicLayout landing` — 머리글에는 '시작하기'가 없다). 화면이 낮으면 기능 칩부터 숨긴다. 배경 효과는 `LandingBackdrop`(`PublicLayout backdrop`): 떠다니는 색 번짐 세 개 + 왼쪽으로 흐르는 오선, CSS 애니메이션만 쓰고(`index.css`의 `--animate-landing-*`) 기기의 '동작 줄이기' 설정이면 멈춘다
+- 로그인 없이 열리는 페이지: 첫 화면 `/`(서비스 소개, `HomePage`), 가이드 `/guide`·`/guide/:slug`, `/faq`, `/about`(소개·문의), `/privacy`(개인정보처리방침 — AdSense 쿠키 고지, 위탁·국외 이전, 보유 기간). 라우터에서 `AuthGate` 밖에 있다
+- 공개 글은 `src/content/guides/`(사용법 `howto.ts`, 예배 준비 `worship.ts`)의 데이터 — 글을 더하면 목록·미리 그린 HTML·사이트맵에 함께 들어간다. 직접 쓴 글만 두고 **실제 찬양 가사·악보는 쓰지 않는다**(저작권 — 예시 가사는 지은 것). 화면이 바뀌면 사용법 글과 `public/guide-images`의 화면 사진도 고친다 (`tests/publicPages.test.ts`가 링크·그림을 확인)
+- 첫 화면의 처음 한 화면: 제목·한 줄 소개·가운데 큰 '시작하기' 버튼·기능 칩 (`PublicLayout landing` — 머리글에는 '시작하기'가 없다). 화면이 낮으면 기능 칩부터 숨긴다. 아래로 내리면 만드는 순서·슬라이드 예시·기능·가이드 (2026-12-29 — 그 전에는 스크롤 없는 한 화면이었는데 애드센스 심사에 떨어져 내용을 늘렸다). 배경 효과는 `LandingBackdrop`(`PublicLayout backdrop`): 떠다니는 색 번짐 세 개 + 왼쪽으로 흐르는 오선, CSS 애니메이션만 쓰고(`index.css`의 `--animate-landing-*`) 기기의 '동작 줄이기' 설정이면 멈춘다
 - `/`는 로그인했거나 Guest Mode면 `/app`으로, `/?kakao=…`(카카오 로그인 실패 알림)는 `/app?kakao=…`로 보낸다. 로그인 화면은 `/app` 등 앱 경로에서 나온다
 - `AuthGate`는 mode가 'loading'일 때만 세션을 확인한다 — 공개 페이지와 앱을 오가도 Guest Mode가 풀리지 않게
-- 빌드(`npm run build`) 마지막에 두 페이지를 HTML로 미리 그린다: `src/prerender.tsx`(SSR 번들) → `scripts/prerender.mjs` → `dist/home.html`, `dist/privacy/index.html`. 브라우저에서는 `createRoot`가 다시 그린다. 공개 페이지 컴포넌트는 브라우저 전용 API·서버 요청 없이 그려져야 한다
+- 빌드(`npm run build`) 마지막에 공개 페이지를 모두 HTML로 미리 그린다: `src/prerender.tsx`(SSR 번들) → `scripts/prerender.mjs` → `dist/home.html`, `dist/privacy/index.html`, `dist/guide/…`, `dist/404.html`, `dist/sitemap.xml`. 브라우저에서는 `createRoot`가 다시 그린다. 공개 페이지 컴포넌트는 브라우저 전용 API·서버 요청 없이 그려져야 한다
 - `index.html` `<head>`에 AdSense 스크립트·`google-adsense-account` 메타(`ca-pub-4380367797710421`), `public/ads.txt`·`robots.txt` (루트 `.gitignore`의 `*.txt` 예외)
-- 주소: 루트 도메인 `sccatempo.app`이 AdSense 사이트 — 같은 빌드를 서빙하고, 앱 화면을 열면 `AppGate`가 `porr.sccatempo.app`으로 보낸다 (`constants/site.ts`). `www`는 Caddy가 루트로 301. 운영 Caddy 설정은 `deploy/Caddyfile` (`/`→home.html, `/privacy`→privacy/index.html, 있는 파일은 그대로, 나머지는 index.html)
+- 주소: 루트 도메인 `sccatempo.app`이 AdSense 사이트 — 같은 빌드를 서빙하고, 앱 화면을 열면 `AppGate`가 `porr.sccatempo.app`으로 보낸다 (`constants/site.ts`). `www`는 Caddy가 루트로 301. 운영 Caddy 설정은 `deploy/Caddyfile` (`/`→home.html, `/privacy`→privacy/index.html, 있는 파일은 그대로, 나머지는 index.html. 루트 도메인에서 앱 화면도 파일도 아닌 주소는 404.html + 404 — 앱 화면 경로를 더하면 `site.ts`의 `APP_PATHS`와 Caddyfile `@unknown`을 함께 고친다)
 - `AdSenseBanner`(`components/ads/`): 광고 단위 한 칸, 경로가 바뀌면 다시 요청. 아직 어느 화면에도 두지 않았다 — 로그인·가입, 가사 편집기, 악보 드라이브(저작권 있는 내용)에는 두지 않는다
 - 개인정보 보호책임자 이메일은 `CONTACT_EMAIL`, 방침 시행일은 `PrivacyPage.tsx`의 `EFFECTIVE_DATE`. 회원 정보·쿠키·위탁 업체가 바뀌면 방침도 고친다
 
@@ -261,6 +262,7 @@ components/
   deck/            DeckPanel, TemplateSelect, TemplatePreview, Checklist, JobProgressDialog
   editor/          LyricsEditor, SequenceInput
   history/         CalendarView (달 이동 + 토요일 상세패널 + RolesEditModal), MonthGrid (월별 달력), MonthRoster (목록 = 한 달 담당표), RoleLabel (리더·반주·지원 색 라벨), StaffCardDialog (일정표 이미지 공유)
+  public/          ArticleBody (공개 글 본문), GuideCard (글 목록 한 칸)
   layout/          RootLayout, Header, BottomNav, PublicLayout (공개 페이지 머리글·바닥글), LandingBackdrop (첫 화면 배경 효과)
   lyrics/          LyricsSearchDialog
   setlist/         SetlistPanel, SongCard (▲▼ + drag handle)
@@ -293,6 +295,7 @@ constants/
 pages/
   HomePage.tsx     첫 화면 / (서비스 소개 — 로그인했으면 /app으로)
   PrivacyPage.tsx  개인정보처리방침 /privacy
+  GuideListPage.tsx, GuidePage.tsx, FaqPage.tsx, AboutPage.tsx, NotFoundPage.tsx  공개 페이지 (글은 content/)
   AppPage.tsx      3-panel 작업 화면
   HistoryPage.tsx  캘린더 (월별 달력/목록 담당표 전환, '추가' 메뉴, HistoryEntryModal, ScheduleAddModal)
   GraphPage.tsx    워십 그래프 — 곡 관계도 (/graph 첫 탭)

@@ -55,7 +55,7 @@ const TRANSFERS: [string, string, string, string, string, string][] = [
 /** 개인정보처리방침 (/privacy) — 로그인 없이 보는 공개 페이지. AdSense 쿠키 고지를 포함한다 */
 export function PrivacyPage() {
   return (
-    <PublicLayout>
+    <PublicLayout title="개인정보처리방침 — PO,RR">
       <article className="mx-auto max-w-3xl px-4 py-12">
         <h1 className="text-2xl font-bold tracking-tight text-neutral-900 sm:text-3xl">개인정보처리방침</h1>
         <p className="mt-2 text-sm text-neutral-500">시행일: {EFFECTIVE_DATE}</p>

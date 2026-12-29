@@ -1,8 +1,8 @@
 # 운영 웹 서버 설정 — 서버의 /etc/caddy/Caddyfile과 같게 둔다 (적용 방법: docs/AdSense.md)
 #
 # porr.sccatempo.app  웹앱과 API
-# sccatempo.app       같은 웹앱 파일. AdSense에 등록하는 사이트로, 공개 페이지(소개·개인정보처리방침)와 ads.txt를
-#                     보여 준다. 앱 화면을 열면 웹앱이 porr.sccatempo.app으로 보낸다 (apps/web/src/constants/site.ts)
+# sccatempo.app       같은 웹앱 파일. AdSense에 등록하는 사이트로, 공개 페이지(소개·가이드·개인정보처리방침 등)와
+#                     ads.txt를 보여 준다. 없는 주소에는 404를 준다. 앱 화면을 열면 웹앱이 porr.sccatempo.app으로 보낸다 (apps/web/src/constants/site.ts)
 # www.sccatempo.app   sccatempo.app으로 보낸다
 #
 # 세 주소 모두 Cloudflare 프록시를 거치고, 인증서는 Caddy가 Let's Encrypt에서 받는다 (HTTP 확인).
@@ -39,6 +39,28 @@ porr.sccatempo.app {
 }
 
 sccatempo.app {
+	# 파일도, 서버 API도, 앱 화면도 아닌 주소 — 빈 앱 껍데기(200) 대신 404 페이지.
+	# 앱 화면 경로는 apps/web/src/constants/site.ts의 APP_PATHS와 같게 둔다.
+	@unknown {
+		not path / /auth/* /api/* /health /lyrics/* /history /history/* /convert /generate-ppt /songlist-card /client-error-report
+		not path /app /app/* /graph /graph/* /drive /drive/* /dislikes /dislikes/* /me /me/* /admin /admin/* /signup /signup/*
+		not file {
+			root /var/www/ppt-gen
+			try_files {path} {path}/index.html
+		}
+		file {
+			root /var/www/ppt-gen
+			try_files /404.html
+		}
+	}
+	handle @unknown {
+		root * /var/www/ppt-gen
+		rewrite * /404.html
+		file_server {
+			status 404
+		}
+	}
+
 	import porr_site
 }
 
