@@ -8,18 +8,25 @@ import { fakeServer } from './fakeServer.ts'
 
 const item = (title: string, sequence: string, lyrics: string): LyricsCatalogItem =>
   ({ title, song_title: title, sequence, lyrics, source: 'manual', updated_at_utc: '' })
-// 서버(/api/lyrics/by-title)처럼 띄어쓰기를 무시하고, 합친 곡의 옛 이름도 따른다
 const SONGS: Record<string, LyricsCatalogItem> = {
   한나의노래: item('한나의 노래', 'I-V-C-O', '첫 가사'),
   거룩영원히: item('거룩 영원히', '', '둘째 가사'),
   은혜: item('은혜', 'V-C', '셋째 가사'),
   waymaker: item('Way Maker', 'V-C-B', '넷째 가사'),
+  bornagain: item('Born Again', 'V-C', '다섯째 가사'),
+  // 제목에 ', '가 있는 곡과, 그 앞부분이 제목인 다른 곡
+  '찬양하세,할렐루야': item('찬양하세, 할렐루야', '', '여섯째 가사'),
+  찬양하세: item('찬양하세', 'I-V-V-C', '다른 곡 가사'),
 }
 const OLD_NAMES: Record<string, string> = { 옛한나: '한나의노래' }
 let asked: string[]
+/** 서버(/api/lyrics/by-title)처럼 띄어쓰기를 무시하고 합친 곡의 옛 이름을 따른다. ', ' 뒤에 영문자가 둘 이상이면
+ *  앞부분만 한국어 제목으로 본다 (lyrics_service.split_display_title) */
 const find = async (title: string) => {
   asked.push(title)
-  const key = title.replace(/[\s_]+/g, '').toLowerCase()
+  const comma = title.indexOf(', ')
+  const korean = comma >= 0 && (title.slice(comma).match(/[A-Za-z]/g) ?? []).length >= 2 ? title.slice(0, comma) : title
+  const key = korean.replace(/[\s_]+/g, '').toLowerCase()
   return SONGS[OLD_NAMES[key] ?? key] ?? null
 }
 /** 붙여넣은 결과를 '제목 순서'로 — 가사가 없으면 앞에 '?' */
@@ -45,18 +52,40 @@ test('모르는 곡은 적힌 제목으로', async () => {
 })
 
 test('영어 제목의 끝 단어를 진행 순서로 보지 않는다', async () => {
-  assert.deepEqual(await paste('Way Maker\nWay Maker v-c\nGoodness of God\nWho Am I\n10,000 Reasons'), [
-    'Way Maker V-C-B', 'Way Maker V-C', '?Goodness of God', '?Who Am I', '?10,000 Reasons',
+  assert.deepEqual(await paste('Way Maker\nWay Maker v-c\nGoodness of God\nWho Am I\nHere I Am\n10,000 Reasons'), [
+    'Way Maker V-C-B', 'Way Maker V-C', '?Goodness of God', '?Who Am I', '?Here I Am', '?10,000 Reasons',
   ])
+  assert.deepEqual(await paste('v-b Born Again\nBorn Again v c b\nv c Born Again (G)\nWay Maker Bb\nWay Maker (Am)\nWay Maker Am'), [
+    'Born Again V-B', 'Born Again V-C-B', 'Born Again V-C', 'Way Maker V-C-B', 'Way Maker V-C-B', 'Way Maker V-C-B',
+  ])
+  // 한글 제목 뒤의 영어도 순서가 아니다
+  assert.deepEqual(await paste('은혜 Grace Alone\n새노래 New Song'), ['은혜 V-C', '?새노래 New Song'])
 })
 
-test('번호·글머리와 괄호 메모', async () => {
+test('줄 앞의 번호·글머리', async () => {
   assert.deepEqual(await paste('1. 은혜\n2)은혜 v-c-b\n(3) 은혜\n④ 은혜\n5️⃣ 은혜\n- 은혜\n6 은혜'), [
     '은혜 V-C', '은혜 V-C-B', '은혜 V-C', '은혜 V-C', '은혜 V-C', '은혜 V-C', '은혜 V-C',
   ])
-  assert.deepEqual(await paste('은혜 (G)\n은혜 [Bm] v-b\n은혜 v-b (G)\n은혜 (v-c-b)\n새노래 (G)'), [
-    '은혜 V-C', '은혜 V-B', '은혜 V-B', '은혜 V-C-B', '?새노래 (G)',
-  ])
+})
+
+test('조성·괄호 메모는 떼고 읽는다 — 순서로도, 제목으로도 들어가지 않는다', async () => {
+  for (const memo of ['(G)', '[Bm]', '(Key: C)', '(손경민)', 'G', 'C', 'Bb', 'F#', 'C#m', 'Am', 'g', 'G키', 'key D', '- G', ': Eb', ', A', '- C'])
+    assert.deepEqual(await paste(`은혜 ${memo}`), ['은혜 V-C'], memo)
+  for (const memo of ['G', 'Bb', 'F#m', '(D)', '[Eb]', 'C'])
+    assert.deepEqual(await paste(`${memo} 은혜`), ['은혜 V-C'], memo)
+  // 순서와 같이 적힌 조성
+  for (const line of ['은혜 [Bm] v-b', '은혜 v-b (G)', '은혜 G v-b', '은혜 Bb v-b', '은혜 F# v-b', '은혜 v-b Bb', '은혜 v b G', '은혜 v-b D', '은혜 (v-b)', '은혜 (v b) G', 'v-b 은혜 (Am)', '은혜 - v-b', '은혜: v b', '은혜 / v-b (G)'])
+    assert.deepEqual(await paste(line), ['은혜 V-B'], line)
+  // 모르는 곡도 메모를 뗀 제목으로 — 곡 마스터에 '새노래 (G)'가 따로 생기지 않게
+  assert.deepEqual(await paste('새노래 (G)\n새노래 Bb v-c\n새노래 G키'), ['?새노래', '?새노래 V-C', '?새노래'])
+  // 줄이 아니라 메모만 적힌 줄은 곡이 아니다
+  assert.deepEqual(await paste('은혜\n(G)\n한나의노래\nBb\nC'), ['은혜 V-C', '한나의 노래 I-V-C-O'])
+})
+
+test("제목에 ', '가 있는 곡 — 조성을 붙여도 앞부분만 같은 다른 곡이 들어오지 않는다", async () => {
+  for (const line of ['찬양하세, 할렐루야', '찬양하세, 할렐루야 (Am)', '1. 찬양하세, 할렐루야 [Bb]', '찬양하세, 할렐루야 Bb', '찬양하세, 할렐루야 Am'])
+    assert.deepEqual(await paste(line), ['찬양하세, 할렐루야'], line)
+  assert.deepEqual(await paste('찬양하세, 할렐루야 [Bb] v-c\n찬양하세 (G)'), ['찬양하세, 할렐루야 V-C', '찬양하세 I-V-V-C'])
 })
 
 test('제목 줄 + 순서 줄 (예전 레파토리 글)', async () => {
