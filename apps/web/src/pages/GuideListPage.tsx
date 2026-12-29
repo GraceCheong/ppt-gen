@@ -8,7 +8,6 @@ export function GuideListPage() {
     <PublicLayout title="예배 준비 가이드 — PO,RR">
       <div className="mx-auto max-w-4xl px-4 py-10 sm:py-14">
         <h1 className="text-2xl font-bold tracking-tight text-neutral-900 sm:text-3xl">가이드</h1>
-        <p className="mt-3 text-neutral-600">PO,RR 사용법과, 어느 찬양팀에나 도움이 될 예배 준비 글을 모았습니다.</p>
         {GUIDE_CATEGORIES.map(category => (
           <section key={category.id} className="mt-12">
             <h2 className="text-xl font-bold text-neutral-900">{category.title}</h2>

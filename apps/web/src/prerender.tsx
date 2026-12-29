@@ -51,7 +51,7 @@ export const PUBLIC_PAGES: PublicPage[] = [
     path: '/guide',
     file: 'guide/index.html',
     title: '예배 준비 가이드 — PO,RR',
-    description: 'PO,RR 사용법과 셋리스트 짜기, 가사 슬라이드 만들기, 찬양팀 일정 관리 등 예배 준비에 도움이 되는 글 모음',
+    description: 'PO,RR 사용법, 셋리스트 짜기, 가사 슬라이드 만들기, 찬양팀 일정 정하기',
     element: <GuideListPage />,
   },
   ...GUIDES.map(guide => ({
@@ -74,7 +74,7 @@ export const PUBLIC_PAGES: PublicPage[] = [
     path: '/about',
     file: 'about/index.html',
     title: '소개·문의 — PO,RR',
-    description: 'PO,RR이 어떤 도구이고 어떻게 운영하는지, 문의는 어디로 하는지 안내합니다.',
+    description: 'PO,RR 소개와 문의 메일',
     element: <AboutPage />,
   },
   {

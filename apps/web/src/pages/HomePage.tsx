@@ -33,18 +33,16 @@ const HIGHLIGHTS: { icon: ReactNode; label: string }[] = [
 ]
 
 const STEPS = [
-  { title: '부를 곡을 고릅니다', text: '제목이나 태그로 찾아 넣고, 끌어서 순서를 바꿉니다. 검색에 없는 곡은 직접 적습니다.' },
-  { title: '진행 순서를 적습니다', text: 'V1-C-V2-C처럼 부를 차례만 적으면 됩니다. 후렴을 세 번 불러도 가사는 한 번만 씁니다.' },
-  { title: '파일을 받습니다', text: '템플릿을 고르고 버튼을 누르면 .pptx 파일이 나옵니다. PowerPoint에서 바로 고칠 수 있습니다.' },
+  { title: '곡을 넣고', text: '제목으로 찾아 넣습니다. 없는 곡은 직접 적으면 됩니다.' },
+  { title: '순서를 적으면', text: 'V1-C-V2-C처럼 부를 차례만 씁니다. 후렴 가사는 한 번만 넣으면 됩니다.' },
+  { title: 'PPT가 나옵니다', text: 'PowerPoint 파일이라 받아서 더 고칠 수 있습니다.' },
 ]
 
 const FEATURES = [
-  { title: '빠진 가사를 미리 찾습니다', text: '진행 순서에는 있는데 가사가 없는 파트를 색으로 보여 줍니다. 예배 중에 빈 슬라이드가 나오는 일을 막습니다.' },
-  { title: '우리 교회 디자인을 씁니다', text: '쓰던 PowerPoint 템플릿을 올리면 그 배경과 글꼴로 가사 슬라이드를 만듭니다.' },
-  { title: '담당자를 한눈에 봅니다', text: '리더, 반주, 지원 담당자를 한 달씩 적고, 일정표를 이미지로 만들어 대화방에 올립니다.' },
-  { title: '지난 셋리스트를 다시 씁니다', text: '언제 무슨 곡을 불렀는지 남습니다. 지난 예배의 목록을 불러와 조금만 고쳐 쓸 수 있습니다.' },
-  { title: '악보를 조별로 찾습니다', text: 'PDF와 이미지 악보를 올려 두고 제목, 태그, 조로 찾습니다.' },
-  { title: '함께 부른 곡을 돌아봅니다', text: '자주 이어 부른 곡과 한 해 동안 많이 부른 곡을 그림과 순위로 보여 줍니다.' },
+  { title: '담당자 일정', text: '이번 달 리더, 반주, 지원을 적어 두고 이미지로 뽑아 단톡방에 올립니다.' },
+  { title: '지난 셋리스트', text: '언제 무슨 곡을 불렀는지 남고, 불러와서 다시 쓸 수 있습니다.' },
+  { title: '악보', text: '올려 둔 악보를 제목이나 조로 찾습니다. 가사 고치는 화면에서도 바로 열립니다.' },
+  { title: '우리 교회 템플릿', text: '쓰던 디자인을 템플릿으로 올리면 가사가 그 모양대로 들어갑니다.' },
 ]
 
 /** 첫 화면에 보여 줄 글 */
@@ -73,7 +71,7 @@ const startButton = 'group inline-flex items-center gap-2 rounded-full bg-primar
 
 /**
  * 서비스 소개 — 로그인하지 않은 사람과 검색·광고 심사 크롤러가 보는 첫 화면.
- * 첫 한 화면에는 제목과 '시작하기'만 짧게 두고, 아래로 내리면 만드는 순서·결과물 예시·기능·가이드가 나온다.
+ * 첫 한 화면에는 제목과 '시작하기'만 짧게 두고, 아래로 내리면 쓰는 순서·결과물 예시·로그인하면 되는 것·가이드가 나온다.
  * 화면 높이가 낮으면(작은 휴대폰, 가로 화면) 기능 칩, 그다음 윗줄·안내 문구를 숨긴다.
  */
 export function LandingPage() {
@@ -111,11 +109,11 @@ export function LandingPage() {
 
       <div className="mx-auto max-w-4xl space-y-20 px-4 py-16 break-keep">
         <section>
-          <SectionTitle>만드는 순서</SectionTitle>
+          <SectionTitle>이렇게 씁니다</SectionTitle>
           <ol className="mt-6 grid gap-8 sm:grid-cols-3">
-            {STEPS.map((step, i) => (
+            {STEPS.map((step) => (
               <li key={step.title}>
-                <h3 className="font-bold text-neutral-900">{i + 1}. {step.title}</h3>
+                <h3 className="font-bold text-neutral-900">{step.title}</h3>
                 <p className="mt-2 text-[15px] leading-relaxed text-neutral-600">{step.text}</p>
               </li>
             ))}
@@ -123,17 +121,17 @@ export function LandingPage() {
         </section>
 
         <section>
-          <SectionTitle sub="진행 순서를 V1-C로 적었을 때 나오는 슬라이드의 모습입니다. 디자인은 고른 템플릿을 따릅니다.">이런 슬라이드가 나옵니다</SectionTitle>
+          <SectionTitle sub="V1-C라고 적으면 이렇게 세 장이 나옵니다. 배경과 글꼴은 템플릿마다 다릅니다.">받아 보면 이런 모양</SectionTitle>
           <div className="mt-6 grid gap-3 sm:grid-cols-3">
             <SampleSlide>아침의 노래</SampleSlide>
             <SampleSlide title="아침의 노래">아침 햇살이 창에 들 때<br />고요히 두 손을 모읍니다</SampleSlide>
             <SampleSlide title="아침의 노래">오늘도 감사의 노래로<br />하루의 문을 엽니다</SampleSlide>
           </div>
-          <p className="mt-3 text-sm text-neutral-500">곡 제목과 가사는 설명을 위해 지은 예시입니다.</p>
+          <p className="mt-3 text-sm text-neutral-500">예시로 지은 곡입니다.</p>
         </section>
 
         <section>
-          <SectionTitle>매주 하는 준비를 덜어 줍니다</SectionTitle>
+          <SectionTitle>로그인하면</SectionTitle>
           <ul className="mt-6 grid gap-x-10 gap-y-8 sm:grid-cols-2">
             {FEATURES.map(feature => (
               <li key={feature.title}>
@@ -142,21 +140,20 @@ export function LandingPage() {
               </li>
             ))}
           </ul>
-          <p className="mt-8 text-sm text-neutral-500">캘린더, 악보, 템플릿 올리기는 로그인한 뒤에 쓸 수 있습니다.</p>
         </section>
 
         <section>
-          <SectionTitle sub="사용법과 함께, 어느 찬양팀에나 도움이 될 글을 모았습니다.">예배 준비 가이드</SectionTitle>
+          <SectionTitle >읽을거리</SectionTitle>
           <ul className="mt-6 grid gap-4 sm:grid-cols-2">
             {GUIDES.filter(g => FEATURED_GUIDES.includes(g.slug)).map(g => <li key={g.slug}><GuideCard guide={g} /></li>)}
           </ul>
           <Link to="/guide" className="mt-6 inline-block font-semibold text-primary-600 underline underline-offset-4 hover:text-primary-700">
-            가이드 {GUIDES.length}편 모두 보기
+            전체 {GUIDES.length}편 보기
           </Link>
         </section>
 
         <section className="text-center">
-          <SectionTitle sub="이번 주 부를 곡 하나만 넣어 봐도 어떤 도구인지 알 수 있습니다.">한 곡으로 먼저 해 보세요</SectionTitle>
+          <SectionTitle >이번 주 곡으로 한번 만들어 보세요</SectionTitle>
           <Link to="/app" className={`${startButton} mt-6`}>
             시작하기
             <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />

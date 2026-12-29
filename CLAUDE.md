@@ -150,7 +150,7 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 **공개 페이지 · Google AdSense** (설정·확인 방법은 `docs/AdSense.md`)
 - 로그인 없이 열리는 페이지: 첫 화면 `/`(서비스 소개, `HomePage`), 가이드 `/guide`·`/guide/:slug`, `/faq`, `/about`(소개·문의), `/privacy`(개인정보처리방침 — AdSense 쿠키 고지, 위탁·국외 이전, 보유 기간). 라우터에서 `AuthGate` 밖에 있다
 - 공개 글은 `src/content/guides/`(사용법 `howto.ts`, 예배 준비 `worship.ts`)의 데이터 — 글을 더하면 목록·미리 그린 HTML·사이트맵에 함께 들어간다. 직접 쓴 글만 두고 **실제 찬양 가사·악보는 쓰지 않는다**(저작권 — 예시 가사는 지은 것). 화면이 바뀌면 사용법 글과 `public/guide-images`의 화면 사진도 고친다 (`tests/publicPages.test.ts`가 링크·그림을 확인)
-- 첫 화면의 처음 한 화면: 제목·한 줄 소개·가운데 큰 '시작하기' 버튼·기능 칩 (`PublicLayout landing` — 머리글에는 '시작하기'가 없다). 화면이 낮으면 기능 칩부터 숨긴다. 아래로 내리면 만드는 순서·슬라이드 예시·기능·가이드 (2026-12-29 — 그 전에는 스크롤 없는 한 화면이었는데 애드센스 심사에 떨어져 내용을 늘렸다). 배경 효과는 `LandingBackdrop`(`PublicLayout backdrop`): 떠다니는 색 번짐 세 개 + 왼쪽으로 흐르는 오선, CSS 애니메이션만 쓰고(`index.css`의 `--animate-landing-*`) 기기의 '동작 줄이기' 설정이면 멈춘다
+- 첫 화면의 처음 한 화면: 제목·한 줄 소개·가운데 큰 '시작하기' 버튼·기능 칩 (`PublicLayout landing` — 머리글에는 '시작하기'가 없다). 화면이 낮으면 기능 칩부터 숨긴다. 아래로 내리면 쓰는 순서·슬라이드 예시·로그인하면 되는 것·가이드 (2026-12-29 — 그 전에는 스크롤 없는 한 화면이었는데 애드센스 심사에 떨어져 내용을 늘렸다). 배경 효과는 `LandingBackdrop`(`PublicLayout backdrop`): 떠다니는 색 번짐 세 개 + 왼쪽으로 흐르는 오선, CSS 애니메이션만 쓰고(`index.css`의 `--animate-landing-*`) 기기의 '동작 줄이기' 설정이면 멈춘다
 - `/`는 로그인했거나 Guest Mode면 `/app`으로, `/?kakao=…`(카카오 로그인 실패 알림)는 `/app?kakao=…`로 보낸다. 로그인 화면은 `/app` 등 앱 경로에서 나온다
 - `AuthGate`는 mode가 'loading'일 때만 세션을 확인한다 — 공개 페이지와 앱을 오가도 Guest Mode가 풀리지 않게
 - 빌드(`npm run build`) 마지막에 공개 페이지를 모두 HTML로 미리 그린다: `src/prerender.tsx`(SSR 번들) → `scripts/prerender.mjs` → `dist/home.html`, `dist/privacy/index.html`, `dist/guide/…`, `dist/404.html`, `dist/sitemap.xml`. 브라우저에서는 `createRoot`가 다시 그린다. 공개 페이지 컴포넌트는 브라우저 전용 API·서버 요청 없이 그려져야 한다
