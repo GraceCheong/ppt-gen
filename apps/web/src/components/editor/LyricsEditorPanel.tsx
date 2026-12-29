@@ -23,11 +23,20 @@ export function LyricsEditorPanel() {
 
   const [localLyrics, setLocalLyrics] = useState(song?.lyrics ?? '')
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** 입력이 잠깐 멈추면 저장할 가사 */
+  const unsaved = useRef<{ songId: string; lyrics: string } | null>(null)
 
   useEffect(() => {
     setLocalLyrics(song?.lyrics ?? '')
-    return () => { if (saveTimer.current) clearTimeout(saveTimer.current) }
+    return saveLyrics // 입력하던 중에 화면이 닫혀도(로그인이 끊김) 끝까지 저장한다
   }, [song?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  function saveLyrics() {
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    if (!unsaved.current) return
+    updateSong(unsaved.current.songId, { lyrics: unsaved.current.lyrics })
+    unsaved.current = null
+  }
 
   const [downloading, setDownloading] = useState(false)
   const [downloadMsg, setDownloadMsg] = useState<string | null>(null)
@@ -51,13 +60,14 @@ export function LyricsEditorPanel() {
   function handleLyricsChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
     const val = e.target.value
     setLocalLyrics(val)
+    unsaved.current = { songId, lyrics: val }
     if (saveTimer.current) clearTimeout(saveTimer.current)
-    saveTimer.current = setTimeout(() => updateSong(songId, { lyrics: val }), 400)
+    saveTimer.current = setTimeout(saveLyrics, 400)
   }
 
   function handleLyricsBlur(e: React.FocusEvent<HTMLTextAreaElement>) {
-    if (saveTimer.current) clearTimeout(saveTimer.current)
-    updateSong(songId, { lyrics: e.target.value })
+    unsaved.current = { songId, lyrics: e.target.value }
+    saveLyrics()
   }
 
   async function handleDownload() {
