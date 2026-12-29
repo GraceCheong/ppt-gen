@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Church, Clipboard, KeyRound, RefreshCw, Search, ShieldCheck, Users } from 'lucide-react'
 import {
-  adminResetPassword, approveChurchRequest, fetchAdminUsers, fetchChurchRequests, rejectChurchRequest,
+  adminResetPassword, approveChurchRequest, fetchAdminUsers, rejectChurchRequest,
   type AdminUserInfo, type ChurchRequestInfo,
 } from '../api/auth'
 import { errorText } from '../lib/errorText'
+import { churchRequestsQuery } from '../lib/churchRequests'
 
 /** 신청 시각 — '12. 28. 오후 10:15' (이 기기 시간대) */
 function requestTime(iso: string): string {
@@ -13,6 +15,7 @@ function requestTime(iso: string): string {
 }
 
 export function AdminPage() {
+  const queryClient = useQueryClient()
   const [users, setUsers] = useState<AdminUserInfo[]>([])
   /** 승인을 기다리는 새 교회 가입 신청 (2026-12-28 — 새 교회는 관리자가 승인해야 생긴다) */
   const [requests, setRequests] = useState<ChurchRequestInfo[]>([])
@@ -24,11 +27,15 @@ export function AdminPage() {
   const [temporaryPassword, setTemporaryPassword] = useState<{ userId: string; value: string } | null>(null)
   const [copied, setCopied] = useState(false)
 
-  async function loadUsers() {
+  const loadUsers = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const [userList, requestList] = await Promise.all([fetchAdminUsers(), fetchChurchRequests()])
+      const [userList, requestList] = await Promise.all([
+        fetchAdminUsers(),
+        // 머리글의 신청 수와 같은 캐시에 새로 받는다 — 승인·거절 뒤 그 숫자도 바로 바뀐다
+        queryClient.fetchQuery({ ...churchRequestsQuery(true), staleTime: 0 }),
+      ])
       setUsers(userList)
       setRequests(requestList)
     } catch (err) {
@@ -36,12 +43,12 @@ export function AdminPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [queryClient])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadUsers()
-  }, [])
+  }, [loadUsers])
 
   async function handleReset(user: AdminUserInfo) {
     if (!window.confirm(`${user.nickname}님의 비밀번호를 초기화할까요?`)) return
