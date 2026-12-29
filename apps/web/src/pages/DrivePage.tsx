@@ -456,9 +456,6 @@ export function DrivePage() {
     })
   }, [sortedFiles])
 
-  if (mode === 'loading') return null
-  if (!isUser) return <Navigate to="/app" replace />
-
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteSheet(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['sheets'] }),
@@ -482,6 +479,8 @@ export function DrivePage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['sheets-folders'] }),
   })
 
+  if (mode === 'loading') return null
+  if (!isUser) return <Navigate to="/app" replace />
 
   function navigateToFolder(folder: SheetFolder) {
     setCurrentFolderId(folder.id)
