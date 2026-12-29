@@ -67,7 +67,11 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 
 **셋리스트 패널**
 - dnd-kit 드래그 정렬 + 모바일 ▲▼ 버튼 (`SetlistPanel`, `SongCard`)
-- 가사 편집기, 진행 순서 입력 (텍스트 입력 + 파트 배지 — 클릭해 파트를 붙이던 프리셋/삭제 버튼은 제거)
+- 가사 편집기(입력이 0.4초 멈추면 저장, 화면이 닫히면 바로 저장), 진행 순서 입력 (텍스트 입력 + 파트 배지 — 클릭해 파트를 붙이던 프리셋/삭제 버튼은 제거)
+- 작업 중인 셋리스트(곡·고른 곡·템플릿·PPT 설정)는 계정마다 따로, 손님도 따로다 (`store/projectStore.ts`, 2026-12-30 사용자가 정함 — 그 전에는 한 브라우저의 모든 계정이 한 칸을 같이 써서, 로그아웃하고 다른 사람이 로그인하면 앞 사람의 셋리스트가 보였다)
+  - 이 브라우저에만 저장한다(기기 사이에 이어지지 않는다). 로그아웃해도 남아 있고 다시 로그인하면 그대로다. 새 계정은 빈 셋리스트·기본 설정으로 시작한다
+  - 손님으로 만들던 곡은 세 가지가 모두 맞을 때만 로그인·가입한 계정으로 옮긴다: 이 탭에서 손님으로 쓰다가 들어왔고(sessionStorage 표시), 손님에게 곡이 있고, 그 계정에 곡이 없을 때. 곡 목록과 고른 곡만 옮기고 손님 칸에서는 뺀다 — 교회 컴퓨터에서 앞 손님의 셋리스트를 받지 않게, 템플릿은 교회 기본이 골라지게
+  - 나누기 전에 있던 셋리스트(`porr-project`)는 그 뒤 처음 들어온 계정(또는 손님)이 통째로 이어 받는다
 - '목록 붙여넣기' (`PasteSongs`, 규칙은 `lib/setlistPaste.ts`, 2026-12-29): 카톡 등에서 받은 곡 목록을 한 번에 지금 셋리스트 뒤에 붙인다 (지우지 않는다). 버튼은 '노래 검색해 추가'가 위 한 줄, '직접 추가'·'목록 붙여넣기'가 아래 (데스크톱 셋리스트 칸이 272px라 셋이 한 줄에 안 들어간다). 설명 줄 없이 입력칸 placeholder만
   - 한 줄에 한 곡 — '제목 순서'·'순서 제목'·제목만, 캘린더 '셋리스트 기록'과 같은 파서(`lib/repertoire.ts`). 여기서만 더 읽는 것: 줄 앞 번호·글머리('1. ' '④' '- '), 괄호 안 순서('(v-c-b)'), 제목 줄 + 순서 줄(예전 레파토리 글, `porr_core/repertoire.py`), 영어 제목 앞뒤의 순서('Born again v c b'). 영어 제목의 끝 단어('Way Maker'의 'Maker')는 순서로 보지 않는다
   - 조성·괄호 메모('(G)' · 'Bb' · 'G키' · '- G' · '(손경민)')는 찾기 전에 떼고, 모르는 곡도 뗀 제목으로 넣는다. 서버는 제목의 ', ' 뒤에 영문자가 둘 이상이면 앞부분만 곡 제목으로 보아서(`split_display_title`) '예배합니다, 기도합니다 (Am)'을 그대로 물으면 다른 곡 '예배합니다'가 온다. 홀로 쓴 한 글자('은혜 C')도 조성이다 — 기록된 진행 순서는 모두 두 파트 이상
@@ -160,7 +164,7 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 - `index.html` `<head>`에 AdSense 스크립트·`google-adsense-account` 메타(`ca-pub-4380367797710421`), `public/ads.txt`·`robots.txt` (루트 `.gitignore`의 `*.txt` 예외)
 - 주소: 루트 도메인 `sccatempo.app`이 AdSense 사이트 — 같은 빌드를 서빙하고, 앱 화면을 열면 `AppGate`가 `porr.sccatempo.app`으로 보낸다 (`constants/site.ts`). `www`는 Caddy가 루트로 301. 운영 Caddy 설정은 `deploy/Caddyfile` (`/`→home.html, `/privacy`→privacy/index.html, 있는 파일은 그대로, 나머지는 index.html)
 - `AdSenseBanner`(`components/ads/`): 광고 단위 한 칸, 경로가 바뀌면 다시 요청. 아직 어느 화면에도 두지 않았다 — 로그인·가입, 가사 편집기, 악보 드라이브(저작권 있는 내용)에는 두지 않는다
-- 개인정보 보호책임자 이메일은 `CONTACT_EMAIL`, 방침 시행일은 `PrivacyPage.tsx`의 `EFFECTIVE_DATE`. 회원 정보·쿠키·위탁 업체가 바뀌면 방침도 고친다
+- 개인정보 보호책임자 이메일은 `CONTACT_EMAIL`, 방침 시행일은 `PrivacyPage.tsx`의 `EFFECTIVE_DATE`. 회원 정보·쿠키·브라우저 저장소·위탁 업체가 바뀌면 방침도 고친다
 
 **카카오 로그인 · 내 정보 (`/me`)**
 - 로그인·회원가입 화면의 카카오 버튼 → 카카오 동의 → `/auth/kakao/callback`: 연동된 회원이면 로그인, 없으면 카카오 가입 화면(`/signup/kakao` — 교회·닉네임만 입력). 새 교회 가입 신청이 승인을 기다리는 카카오 계정이면 가입 화면 대신 로그인 화면에 승인 대기 안내(`/?kakao=pending`)
@@ -313,8 +317,8 @@ pages/
 prerender.tsx      공개 페이지를 HTML로 미리 그리는 SSR 진입점 (scripts/prerender.mjs가 부름)
 
 store/
-  projectStore.ts  Zustand (songs, selectedSongId, templateId, settings)
-  authStore.ts     Zustand (로그인 상태, kakaoEnabled, refreshUser, 계정마다 새로 만드는 화면 캐시 queryClient)
+  projectStore.ts  Zustand (songs, selectedSongId, templateId, settings) — 계정마다 따로 만들고 저장한다, 화면에서는 useProjectStore()
+  authStore.ts     Zustand (로그인 상태, kakaoEnabled, refreshUser, 계정마다 새로 만드는 화면 캐시 queryClient, 그 계정의 셋리스트 projectStore)
 
 types/
   lyrics.ts, jobs.ts, project.ts
@@ -359,9 +363,10 @@ types/
 | 교회 초대 코드 | 가입할 때만 확인. 교회마다 코드 하나(`churches.invite_code`, UNIQUE, NULL=아직 없음 — 서버 시작 때 채움), 그 교회 회원 누구나 보고 새로 만든다. 코드는 그대로 저장 (`test_church_invite.py`) | 2026-12-27까지는 교회를 고르기만 하면 그 교회 이력을 보고 고치고 지울 수 있었다. 회원이 코드를 언제든 다시 보여 줘야 해서 해시가 아니라 그대로 둔다(DB 파일은 관리자만 받는다). 32⁸(약 1조) 가지라 가입 횟수 제한(분당 5번)으로는 맞힐 수 없다. 이미 있는 교회는 교회 관리자 역할이 없어 승인 대신 코드(교회 회원이 나눠 준다), 새 교회는 서비스 관리자가 승인한다(아래 '새 교회 가입 승인', 2026-12-28). 가입 화면은 목록 없이 코드로 교회를 찾고 교회 이름 목록(`/auth/churches`)은 닫았다 — 목록이 있으면 누구나 교회 이름을 본다 (2026-12-28) |
 | 새 교회 가입 승인 | 신청은 회원과 다른 표(`church_signup_requests`)에 두고, 승인할 때 교회·회원·카카오 연동을 한 트랜잭션으로 만든다. 신청을 받으면 2xx가 아니라 403 + 문구 (`test_church_signup_approval.py`) | 신청을 회원 표에 '대기' 상태로 두면 로그인·세션·관리자 목록·서버 시작 때 회원에서 교회를 채우는 마이그레이션까지 모두 상태를 봐야 하고, 하나라도 빠지면 승인 전에 로그인되거나 교회가 생긴다. 403인 까닭: 배포 전에 열린 예전 화면은 가입이 2xx면 회원 정보 없이 로그인된 것처럼 바뀌는데, 403이면 그 문구를 오류 칸에 보여 준다. 이미 있는 교회는 초대 코드(교회 회원이 정함), 새 교회는 서비스 관리자 승인 |
 | 웹앱 catch-all | 서버의 `serve_spa`(`main.mount_web_app`)는 없는 `/api/*`·`/auth/*`와 예전 앱용 `/history/…`·`/lyrics/…` 주소에 404 JSON(`/history` 자체는 캘린더 페이지), 파일은 dist 안의 것만 준다(realpath로 확인) — `test_spa_fallback.py` | 주소를 잘못 쓴 API 요청이 200과 index.html을 받아 오류가 헷갈렸다. 예전 코드는 주소를 그대로 이어 붙여 '..'·절대 경로로 dist 밖 파일도 줄 수 있었다 (운영은 Caddy가 api·auth 같은 주소만 넘기고 dist에 그런 폴더가 없어 새지 않았다, 2026-12-28 수정) |
-| 화면 캐시와 계정 | 계정(또는 손님)이 바뀔 때마다 `QueryClient`를 새로 만든다 (`authStore`의 `enter` → `AccountQueryProvider`). 작업 중인 셋리스트(`projectStore`)는 그대로 둔다 (`authStore.test.ts`) | 쿼리 키에 계정이 없어 앞 계정의 이력·악보·템플릿이 잠깐 남았다. 한 캐시를 비우기만 하면 앞 계정의 늦은 저장 요청(`setQueryData`)이 새 계정 캐시에 쓸 수 있다 |
+| 화면 캐시와 계정 | 계정(또는 손님)이 바뀔 때마다 `QueryClient`를 새로 만든다 (`authStore`의 `enter` → `AccountProvider`) (`authStore.test.ts`) | 쿼리 키에 계정이 없어 앞 계정의 이력·악보·템플릿이 잠깐 남았다. 한 캐시를 비우기만 하면 앞 계정의 늦은 저장 요청(`setQueryData`)이 새 계정 캐시에 쓸 수 있다 |
+| 작업 중인 셋리스트와 계정 | 셋리스트 store를 계정마다 따로 만들고, `authStore`가 계정과 한 번에 바꾼다(`withProject`). 화면은 `AccountProvider`의 context로 받는다. localStorage 칸도 계정마다 하나(`porr-project:user:<아이디 해시>`, 손님은 `porr-project:guest`), 누구인지 모를 때(세션 확인 중·로그인 화면)는 저장하지 않는 빈 것 (`projectStore.test.ts`) | 한 store의 저장 칸만 바꾸면, 계정이 바뀐 뒤 늦게 끝난 요청(가사 찾기·템플릿 올리기)이 새 계정 칸에 쓴다. 칸 이름이 해시인 까닭은 카카오 아이디에 회원번호가 들어 있어서다. 예전 칸은 새 칸에 옮겨진 것을 확인한 뒤에만 지우고, 누가 들어온 뒤에 다시 생긴 것(배포 전에 연 탭이 쓴 것)은 읽지 않는다 — 다음 계정이 받지 않게 |
 | 401을 받았을 때 | API 요청은 모두 `client.ts`의 `sessionFetch`를 거친다 (올리기·내려받기도 `fetch`를 바로 부르지 않는다). 로그인 상태에서 401이 오면 `authStore`가 `/auth/me`로 다시 확인해 정말 끊겼을 때만 로그인 화면으로, 확인하지 못하면 그대로 둔다 (`authStore.test.ts`) | 세션이 만료되거나 다른 탭에서 로그아웃해도 화면은 로그인 상태로 남았다. 로그인 실패와 현재 비밀번호 틀림도 401이라 401만 보고 내보내면 안 된다 |
-| 웹 단위 테스트 | `npm test` = `node --experimental-strip-types` + resolve 훅(`scripts/ts-hooks.mjs` — 확장자 없는 상대 import를 `.ts`로), 테스트는 `apps/web/tests/*.test.ts` | 새 의존성 없이 lib의 셈(열일 랭킹·연간 결산)을 확인한다. 서버 디스크·메모리가 작아 vitest 같은 도구를 들이지 않는다 |
+| 웹 단위 테스트 | `npm test` = `node --experimental-strip-types` + resolve 훅(`scripts/ts-hooks.mjs` — 확장자 없는 상대 import를 `.ts`로), 테스트는 `apps/web/tests/*.test.ts`. import 주소에 `?tab=2`를 붙이면 그 파일이 부르는 파일까지 새로 불러온다 — 탭을 새로 열거나 새로고침한 것처럼 (`projectStore.test.ts`) | 새 의존성 없이 lib의 셈(열일 랭킹·연간 결산)을 확인한다. 서버 디스크·메모리가 작아 vitest 같은 도구를 들이지 않는다 |
 | 서버 주소 | uvicorn은 `127.0.0.1:8010` (`deploy/ppt-gen-server.service`) | 바깥 요청은 Cloudflare → Caddy로만 들어오게. 0.0.0.0이면 Caddy를 건너뛰고 포트로 바로 붙을 수 있었다. 2026-09-15 이후 포트로 바로 온 바깥 요청은 없었다(예전 데스크톱 앱도 도메인으로 붙는다) |
 
 ---

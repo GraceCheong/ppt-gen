@@ -5,6 +5,7 @@ import { Header } from './components/layout/Header'
 import { AuthGate } from './components/auth/AuthGate'
 import { EmailPromptModal } from './components/auth/EmailPromptModal'
 import { useAuthStore } from './store/authStore'
+import { ProjectStoreContext } from './store/projectStore'
 import { AppPage } from './pages/AppPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { AdminPage } from './pages/AdminPage'
@@ -26,11 +27,16 @@ function PageLoading() {
   return <div className="flex-1 flex items-center justify-center h-full text-sm text-gray-400">로딩 중...</div>
 }
 
-/** 지금 계정의 화면 캐시를 쓴다. 계정이 바뀌면 key가 달라져 화면을 처음부터 다시 그린다 */
-function AccountQueryProvider({ children }: { children: ReactNode }) {
+/** 지금 계정의 화면 캐시와 작업 중인 셋리스트를 쓴다. 계정이 바뀌면 key가 달라져 화면을 처음부터 다시 그린다 */
+function AccountProvider({ children }: { children: ReactNode }) {
   const queryClient = useAuthStore(s => s.queryClient)
+  const projectStore = useAuthStore(s => s.projectStore)
   const accountSeq = useAuthStore(s => s.accountSeq)
-  return <QueryClientProvider key={accountSeq} client={queryClient}>{children}</QueryClientProvider>
+  return (
+    <QueryClientProvider key={accountSeq} client={queryClient}>
+      <ProjectStoreContext.Provider value={projectStore}>{children}</ProjectStoreContext.Provider>
+    </QueryClientProvider>
+  )
 }
 
 function RootLayout() {
@@ -71,9 +77,9 @@ function AppGate() {
   if (redirectTo) return null
   return (
     <AuthGate>
-      <AccountQueryProvider>
+      <AccountProvider>
         <Outlet />
-      </AccountQueryProvider>
+      </AccountProvider>
     </AuthGate>
   )
 }

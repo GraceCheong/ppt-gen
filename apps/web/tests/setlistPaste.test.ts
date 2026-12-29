@@ -3,6 +3,7 @@ import { beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fetchLyricsByTitle } from '../src/api/lyrics.ts'
 import { songsFromPaste } from '../src/lib/setlistPaste.ts'
+import { createProjectStore } from '../src/store/projectStore.ts'
 import type { LyricsCatalogItem } from '../src/types/lyrics.ts'
 import { fakeServer } from './fakeServer.ts'
 
@@ -120,12 +121,7 @@ test('제목으로 찾기 — 없는 곡(404)만 null, 다른 오류는 던진�
 })
 
 test('지금 셋리스트 뒤에 순서대로 붙이고 붙인 첫 곡을 고른다', async () => {
-  const stored = new Map<string, string>()
-  globalThis.localStorage = {
-    getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => { stored.set(k, v) }, removeItem: (k: string) => { stored.delete(k) },
-  } as Storage
-  const { useProjectStore } = await import('../src/store/projectStore.ts')
-  const store = () => useProjectStore.getState()
+  const store = createProjectStore().getState
   store().addSong({ title: '원래 곡', sequence: 'V', lyrics: '원래 가사' })
   store().addSongs(await songsFromPaste('은혜\n새노래', find))
   assert.deepEqual(store().songs.map(s => s.title), ['원래 곡', '은혜', '새노래'])

@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { fetchMe, apiLogin, apiSignup, apiLogout, apiKakaoSignup, changePassword as apiChangePassword, updateEmail as apiUpdateEmail, type UserInfo } from '../api/auth'
 import { setUnauthorizedHandler } from '../api/client'
 import { createQueryClient } from '../lib/queryClient'
+import { createProjectStore, openGuestProject, openUserProject, type ProjectStore } from './projectStore'
 
 /**
  * loading: 세션 확인 중
@@ -19,7 +20,9 @@ interface AuthState {
   kakaoEnabled: boolean
   /** 지금 계정의 화면 캐시 — 계정이 바뀌면(로그인·가입·로그아웃·손님) 새것으로 바뀐다 */
   queryClient: QueryClient
-  /** 캐시가 바뀔 때마다 1씩 는다 — 화면을 새로 그리고(AccountQueryProvider), 앞 계정의 늦은 응답을 알아본다 */
+  /** 지금 계정(또는 손님)의 작업 중인 셋리스트 — 계정마다 따로 저장한다. 로그인 화면과 세션 확인 중에는 저장하지 않는 빈 것 */
+  projectStore: ProjectStore
+  /** 캐시가 바뀔 때마다 1씩 는다 — 화면을 새로 그리고(AccountProvider), 앞 계정의 늦은 응답을 알아본다 */
   accountSeq: number
   checkSession: () => Promise<void>
   /** 로그인 상태는 그대로 두고 회원 정보만 다시 받는다 (내 정보 — 카카오 연동 상태) */
@@ -44,11 +47,21 @@ async function signedInUser(fromResponse: UserInfo): Promise<UserInfo> {
   }
 }
 
+type Account = { mode: 'unauthenticated' | 'guest'; user: null } | { mode: 'user'; user: UserInfo }
+
+/** 계정과 그 계정의 셋리스트 — 늘 함께 바꾼다. 따로 바꾸면 그 사이 앞 계정의 셋리스트가 새 계정 것으로 보인다 */
+function withProject<T extends Account>(account: T): T & { projectStore: ProjectStore } {
+  const projectStore = account.mode === 'user' ? openUserProject(account.user.id)
+    : account.mode === 'guest' ? openGuestProject()
+    : createProjectStore()
+  return { ...account, projectStore }
+}
+
 export const useAuthStore = create<AuthState>((set, get) => {
-  /** 계정이 바뀐다 — 앞 계정의 화면 캐시를 버리고 새 캐시로 시작한다 */
-  function enter(next: { mode: 'unauthenticated' | 'guest' | 'user'; user: UserInfo | null; kakaoEnabled?: boolean }) {
+  /** 계정이 바뀐다 — 그 계정의 셋리스트를 열고, 앞 계정의 화면 캐시를 버리고 새 캐시로 시작한다 */
+  function enter(next: Account & { kakaoEnabled?: boolean }) {
     const { queryClient: previous, accountSeq } = get()
-    set({ ...next, queryClient: createQueryClient(), accountSeq: accountSeq + 1 })
+    set({ ...withProject(next), queryClient: createQueryClient(), accountSeq: accountSeq + 1 })
     previous.clear()
   }
 
@@ -82,6 +95,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
     user: null,
     kakaoEnabled: false,
     queryClient: createQueryClient(),
+    projectStore: createProjectStore(),
     accountSeq: 0,
 
     checkSession: async () => {
@@ -89,12 +103,12 @@ export const useAuthStore = create<AuthState>((set, get) => {
         const res = await fetchMe()
         const kakaoEnabled = res.kakao_enabled ?? false
         if (res.mode === 'user' && res.user) {
-          set({ mode: 'user', user: res.user, kakaoEnabled })
+          set(withProject({ mode: 'user', user: res.user, kakaoEnabled }))
         } else {
-          set({ mode: 'unauthenticated', user: null, kakaoEnabled })
+          set(withProject({ mode: 'unauthenticated', user: null, kakaoEnabled }))
         }
       } catch {
-        set({ mode: 'unauthenticated', user: null })
+        set(withProject({ mode: 'unauthenticated', user: null }))
       }
     },
 
@@ -103,7 +117,10 @@ export const useAuthStore = create<AuthState>((set, get) => {
       try {
         const res = await fetchMe()
         if (get().accountSeq !== accountSeq) return // 그 사이 계정이 바뀌었다
-        if (res.mode === 'user' && res.user) set({ user: res.user, kakaoEnabled: res.kakao_enabled ?? false })
+        if (res.mode !== 'user' || !res.user) return
+        const kakaoEnabled = res.kakao_enabled ?? false
+        if (res.user.id === get().user?.id) set({ user: res.user, kakaoEnabled })
+        else enter({ mode: 'user', user: res.user, kakaoEnabled }) // 다른 탭에서 다른 계정으로 로그인했다
       } catch {
         // 다음에 다시 받는다
       }
