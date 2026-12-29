@@ -26,6 +26,17 @@ interface AuthState {
   updateEmail: (email: string) => Promise<void>
 }
 
+/** 방금 로그인·가입한 회원의 전체 정보 — 로그인·가입 응답에는 is_admin·has_password·login_method·kakao_*가 없다.
+ *  다시 받지 못하면 응답의 회원 정보로 들어간다 (로그인은 이미 됐다) */
+async function signedInUser(fromResponse: UserInfo): Promise<UserInfo> {
+  try {
+    const res = await fetchMe()
+    return res.mode === 'user' && res.user ? res.user : fromResponse
+  } catch {
+    return fromResponse
+  }
+}
+
 export const useAuthStore = create<AuthState>((set) => ({
   mode: 'loading',
   user: null,
@@ -61,12 +72,12 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   login: async (id, pw) => {
-    const user = await apiLogin(id, pw)
+    const user = await signedInUser(await apiLogin(id, pw))
     set({ mode: 'user', user })
   },
 
   signup: async (payload) => {
-    const user = await apiSignup(payload)
+    const user = await signedInUser(await apiSignup(payload))
     set({ mode: 'user', user })
   },
 
