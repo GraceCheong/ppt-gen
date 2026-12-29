@@ -244,7 +244,7 @@ POST   /lyrics                               # 로그인 필요 (2026-12-27부�
 
 ```
 api/
-  client.ts        apiFetch 공통 함수
+  client.ts        apiFetch 공통 함수, sessionFetch (모든 API 요청이 거치는 fetch — 401이면 로그인을 다시 확인)
   history.ts       fetchHistory, saveHistoryEntry, updateHistoryEntry, updateHistoryRoles
   lyrics.ts        searchLyrics, fetchRecentLyrics, bulkSaveToLyricsDb, downloadLyrics
   exports.ts       createPptxJob, createSonglistJob
@@ -352,6 +352,7 @@ types/
 | 새 교회 가입 승인 | 신청은 회원과 다른 표(`church_signup_requests`)에 두고, 승인할 때 교회·회원·카카오 연동을 한 트랜잭션으로 만든다. 신청을 받으면 2xx가 아니라 403 + 문구 (`test_church_signup_approval.py`) | 신청을 회원 표에 '대기' 상태로 두면 로그인·세션·관리자 목록·서버 시작 때 회원에서 교회를 채우는 마이그레이션까지 모두 상태를 봐야 하고, 하나라도 빠지면 승인 전에 로그인되거나 교회가 생긴다. 403인 까닭: 배포 전에 열린 예전 화면은 가입이 2xx면 회원 정보 없이 로그인된 것처럼 바뀌는데, 403이면 그 문구를 오류 칸에 보여 준다. 이미 있는 교회는 초대 코드(교회 회원이 정함), 새 교회는 서비스 관리자 승인 |
 | 웹앱 catch-all | 서버의 `serve_spa`(`main.mount_web_app`)는 없는 `/api/*`·`/auth/*`와 예전 앱용 `/history/…`·`/lyrics/…` 주소에 404 JSON(`/history` 자체는 캘린더 페이지), 파일은 dist 안의 것만 준다(realpath로 확인) — `test_spa_fallback.py` | 주소를 잘못 쓴 API 요청이 200과 index.html을 받아 오류가 헷갈렸다. 예전 코드는 주소를 그대로 이어 붙여 '..'·절대 경로로 dist 밖 파일도 줄 수 있었다 (운영은 Caddy가 api·auth 같은 주소만 넘기고 dist에 그런 폴더가 없어 새지 않았다, 2026-12-28 수정) |
 | 화면 캐시와 계정 | 계정(또는 손님)이 바뀔 때마다 `QueryClient`를 새로 만든다 (`authStore`의 `enter` → `AccountQueryProvider`). 작업 중인 셋리스트(`projectStore`)는 그대로 둔다 (`authStore.test.ts`) | 쿼리 키에 계정이 없어 앞 계정의 이력·악보·템플릿이 잠깐 남았다. 한 캐시를 비우기만 하면 앞 계정의 늦은 저장 요청(`setQueryData`)이 새 계정 캐시에 쓸 수 있다 |
+| 401을 받았을 때 | API 요청은 모두 `client.ts`의 `sessionFetch`를 거친다 (올리기·내려받기도 `fetch`를 바로 부르지 않는다). 로그인 상태에서 401이 오면 `authStore`가 `/auth/me`로 다시 확인해 정말 끊겼을 때만 로그인 화면으로, 확인하지 못하면 그대로 둔다 (`authStore.test.ts`) | 세션이 만료되거나 다른 탭에서 로그아웃해도 화면은 로그인 상태로 남았다. 로그인 실패와 현재 비밀번호 틀림도 401이라 401만 보고 내보내면 안 된다 |
 | 웹 단위 테스트 | `npm test` = `node --experimental-strip-types` + resolve 훅(`scripts/ts-hooks.mjs` — 확장자 없는 상대 import를 `.ts`로), 테스트는 `apps/web/tests/*.test.ts` | 새 의존성 없이 lib의 셈(열일 랭킹·연간 결산)을 확인한다. 서버 디스크·메모리가 작아 vitest 같은 도구를 들이지 않는다 |
 | 서버 주소 | uvicorn은 `127.0.0.1:8010` (`deploy/ppt-gen-server.service`) | 바깥 요청은 Cloudflare → Caddy로만 들어오게. 0.0.0.0이면 Caddy를 건너뛰고 포트로 바로 붙을 수 있었다. 2026-09-15 이후 포트로 바로 온 바깥 요청은 없었다(예전 데스크톱 앱도 도메인으로 붙는다) |
 

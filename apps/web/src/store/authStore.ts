@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { fetchMe, apiLogin, apiSignup, apiLogout, apiKakaoSignup, changePassword as apiChangePassword, updateEmail as apiUpdateEmail, type UserInfo } from '../api/auth'
+import { setUnauthorizedHandler } from '../api/client'
 import { createQueryClient } from '../lib/queryClient'
 
 /**
@@ -50,6 +51,31 @@ export const useAuthStore = create<AuthState>((set, get) => {
     set({ ...next, queryClient: createQueryClient(), accountSeq: accountSeq + 1 })
     previous.clear()
   }
+
+  /** 다시 확인하고 있는 계정(accountSeq) — 401이 한꺼번에 여러 개 와도 한 번만 확인한다 */
+  let recheckingSeq: number | null = null
+
+  /** 로그인 상태에서 401을 받았다 — 세션이 정말 끊겼을 때만(만료, 다른 탭에서 로그아웃) 로그인 화면으로 보낸다.
+   *  비밀번호가 틀린 401이면 세션은 살아 있고, 확인하지 못하면(네트워크·서버 오류) 로그인 상태로 둔다. */
+  async function recheckSession(): Promise<void> {
+    const { mode, user, accountSeq } = get()
+    if (mode !== 'user' || recheckingSeq === accountSeq) return
+    recheckingSeq = accountSeq
+    try {
+      const res = await fetchMe()
+      if (get().accountSeq !== accountSeq) return // 그 사이 로그아웃했거나 다시 로그인했다
+      if (res.mode === 'guest') {
+        enter({ mode: 'unauthenticated', user: null, kakaoEnabled: res.kakao_enabled ?? false })
+      } else if (res.user && res.user.id !== user?.id) {
+        enter({ mode: 'user', user: res.user, kakaoEnabled: res.kakao_enabled ?? false }) // 다른 탭에서 다른 계정으로 로그인했다
+      }
+    } catch {
+      // 다음 401에서 다시 확인한다
+    } finally {
+      if (recheckingSeq === accountSeq) recheckingSeq = null
+    }
+  }
+  setUnauthorizedHandler(() => { void recheckSession() })
 
   return {
     mode: 'loading',

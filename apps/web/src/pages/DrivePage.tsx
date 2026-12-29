@@ -15,6 +15,7 @@ import {
   createFolder, downloadSheetFile,
   fetchSheetMe, fetchSyncStatus, triggerSync,
 } from '../api/sheets'
+import { sessionFetch } from '../api/client'
 import { getServerUrl } from '../api/serverConfig'
 import type { SheetFile, SheetFolder, SyncStatus } from '../api/sheets'
 import { sheetSongKey } from '../api/sheets'
@@ -83,10 +84,9 @@ function EditSheetModal({ file, onClose, onSuccess }: EditSheetModalProps) {
     setSaving(true); setError('')
     const { key_root: keyRoot, key_mode: keyMode } = uiToKeyFields(baseNote, suffix)
     try {
-      const res = await fetch(`/api/sheets/${file.id}`, {
+      const res = await sessionFetch(`/api/sheets/${file.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({
           display_title: title.trim(),
           subtitle: subtitle.trim(),
