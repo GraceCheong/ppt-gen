@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { Header } from './components/layout/Header'
 import { AuthGate } from './components/auth/AuthGate'
 import { EmailPromptModal } from './components/auth/EmailPromptModal'
@@ -26,9 +26,12 @@ function PageLoading() {
   return <div className="flex-1 flex items-center justify-center h-full text-sm text-gray-400">로딩 중...</div>
 }
 
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
-})
+/** 지금 계정의 화면 캐시를 쓴다. 계정이 바뀌면 key가 달라져 화면을 처음부터 다시 그린다 */
+function AccountQueryProvider({ children }: { children: ReactNode }) {
+  const queryClient = useAuthStore(s => s.queryClient)
+  const accountSeq = useAuthStore(s => s.accountSeq)
+  return <QueryClientProvider key={accountSeq} client={queryClient}>{children}</QueryClientProvider>
+}
 
 function RootLayout() {
   const { mode, user } = useAuthStore()
@@ -68,53 +71,53 @@ function AppGate() {
   if (redirectTo) return null
   return (
     <AuthGate>
-      <Outlet />
+      <AccountQueryProvider>
+        <Outlet />
+      </AccountQueryProvider>
     </AuthGate>
   )
 }
 
 function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <Routes>
-          {/* 로그인 없이 보는 공개 페이지 — 빌드 때 HTML로도 미리 그린다 (scripts/prerender.mjs) */}
-          <Route path="/" element={<HomePage />} />
-          <Route path="/privacy" element={<PrivacyPage />} />
-          <Route element={<AppGate />}>
-            <Route element={<RootLayout />}>
-              <Route path="/app" element={<AppPage />} />
-              <Route path="/history" element={<HistoryPage />} />
-              {/* 재미로 보는 통계 — 곡 관계도 / 열일 랭킹 / 연간 결산 탭 */}
-              <Route path="/graph" element={<StatsLayout />}>
-                <Route index element={<Suspense fallback={<PageLoading />}><GraphPage /></Suspense>} />
-                <Route path="staff" element={<Suspense fallback={<PageLoading />}><StaffStatsPage /></Suspense>} />
-                <Route path="year" element={<Suspense fallback={<PageLoading />}><YearReviewPage /></Suspense>} />
-              </Route>
-              <Route
-                path="/drive"
-                element={
-                  <Suspense fallback={<PageLoading />}>
-                    <DrivePage />
-                  </Suspense>
-                }
-              />
-              <Route
-                path="/dislikes"
-                element={
-                  <Suspense fallback={<PageLoading />}>
-                    <DislikePage />
-                  </Suspense>
-                }
-              />
-              <Route path="/me" element={<MyRoute />} />
-              <Route path="/admin" element={<AdminRoute />} />
-              <Route path="*" element={<Navigate to="/app" replace />} />
+    <BrowserRouter>
+      <Routes>
+        {/* 로그인 없이 보는 공개 페이지 — 빌드 때 HTML로도 미리 그린다 (scripts/prerender.mjs) */}
+        <Route path="/" element={<HomePage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
+        <Route element={<AppGate />}>
+          <Route element={<RootLayout />}>
+            <Route path="/app" element={<AppPage />} />
+            <Route path="/history" element={<HistoryPage />} />
+            {/* 재미로 보는 통계 — 곡 관계도 / 열일 랭킹 / 연간 결산 탭 */}
+            <Route path="/graph" element={<StatsLayout />}>
+              <Route index element={<Suspense fallback={<PageLoading />}><GraphPage /></Suspense>} />
+              <Route path="staff" element={<Suspense fallback={<PageLoading />}><StaffStatsPage /></Suspense>} />
+              <Route path="year" element={<Suspense fallback={<PageLoading />}><YearReviewPage /></Suspense>} />
             </Route>
+            <Route
+              path="/drive"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <DrivePage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/dislikes"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <DislikePage />
+                </Suspense>
+              }
+            />
+            <Route path="/me" element={<MyRoute />} />
+            <Route path="/admin" element={<AdminRoute />} />
+            <Route path="*" element={<Navigate to="/app" replace />} />
           </Route>
-        </Routes>
-      </BrowserRouter>
-    </QueryClientProvider>
+        </Route>
+      </Routes>
+    </BrowserRouter>
   )
 }
 

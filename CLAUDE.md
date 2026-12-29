@@ -283,6 +283,7 @@ lib/
   yearCard.ts      연간 결산 공유 이미지 (캔버스 2D, staffCard.ts와 같은 배경, 글꼴은 마루 부리)
   cardFonts.ts     공유 이미지 글꼴 (일정표 나눔스퀘어라운드 · 연간 결산 마루 부리 — public/fonts, 대화상자를 열 때 받고 못 받으면 시스템 글꼴)
   inviteCode.ts    가입 화면 초대 코드 확인 (서버와 같은 규칙 — 8자리, 대소문자·띄어쓰기·'-' 무시, 영문·숫자만)
+  queryClient.ts   화면 캐시(react-query) 만들기 — 계정마다 하나
   pendingApproval.ts  새 교회 가입 승인 대기 — 서버 403 문구 알아보기 (가입·로그인 화면)
 
 constants/
@@ -305,7 +306,7 @@ prerender.tsx      공개 페이지를 HTML로 미리 그리는 SSR 진입점 (s
 
 store/
   projectStore.ts  Zustand (songs, selectedSongId, templateId, settings)
-  authStore.ts     Zustand (로그인 상태, kakaoEnabled, refreshUser)
+  authStore.ts     Zustand (로그인 상태, kakaoEnabled, refreshUser, 계정마다 새로 만드는 화면 캐시 queryClient)
 
 types/
   lyrics.ts, jobs.ts, project.ts
@@ -350,6 +351,7 @@ types/
 | 교회 초대 코드 | 가입할 때만 확인. 교회마다 코드 하나(`churches.invite_code`, UNIQUE, NULL=아직 없음 — 서버 시작 때 채움), 그 교회 회원 누구나 보고 새로 만든다. 코드는 그대로 저장 (`test_church_invite.py`) | 2026-12-27까지는 교회를 고르기만 하면 그 교회 이력을 보고 고치고 지울 수 있었다. 회원이 코드를 언제든 다시 보여 줘야 해서 해시가 아니라 그대로 둔다(DB 파일은 관리자만 받는다). 32⁸(약 1조) 가지라 가입 횟수 제한(분당 5번)으로는 맞힐 수 없다. 이미 있는 교회는 교회 관리자 역할이 없어 승인 대신 코드(교회 회원이 나눠 준다), 새 교회는 서비스 관리자가 승인한다(아래 '새 교회 가입 승인', 2026-12-28). 가입 화면은 목록 없이 코드로 교회를 찾고 교회 이름 목록(`/auth/churches`)은 닫았다 — 목록이 있으면 누구나 교회 이름을 본다 (2026-12-28) |
 | 새 교회 가입 승인 | 신청은 회원과 다른 표(`church_signup_requests`)에 두고, 승인할 때 교회·회원·카카오 연동을 한 트랜잭션으로 만든다. 신청을 받으면 2xx가 아니라 403 + 문구 (`test_church_signup_approval.py`) | 신청을 회원 표에 '대기' 상태로 두면 로그인·세션·관리자 목록·서버 시작 때 회원에서 교회를 채우는 마이그레이션까지 모두 상태를 봐야 하고, 하나라도 빠지면 승인 전에 로그인되거나 교회가 생긴다. 403인 까닭: 배포 전에 열린 예전 화면은 가입이 2xx면 회원 정보 없이 로그인된 것처럼 바뀌는데, 403이면 그 문구를 오류 칸에 보여 준다. 이미 있는 교회는 초대 코드(교회 회원이 정함), 새 교회는 서비스 관리자 승인 |
 | 웹앱 catch-all | 서버의 `serve_spa`(`main.mount_web_app`)는 없는 `/api/*`·`/auth/*`와 예전 앱용 `/history/…`·`/lyrics/…` 주소에 404 JSON(`/history` 자체는 캘린더 페이지), 파일은 dist 안의 것만 준다(realpath로 확인) — `test_spa_fallback.py` | 주소를 잘못 쓴 API 요청이 200과 index.html을 받아 오류가 헷갈렸다. 예전 코드는 주소를 그대로 이어 붙여 '..'·절대 경로로 dist 밖 파일도 줄 수 있었다 (운영은 Caddy가 api·auth 같은 주소만 넘기고 dist에 그런 폴더가 없어 새지 않았다, 2026-12-28 수정) |
+| 화면 캐시와 계정 | 계정(또는 손님)이 바뀔 때마다 `QueryClient`를 새로 만든다 (`authStore`의 `enter` → `AccountQueryProvider`). 작업 중인 셋리스트(`projectStore`)는 그대로 둔다 (`authStore.test.ts`) | 쿼리 키에 계정이 없어 앞 계정의 이력·악보·템플릿이 잠깐 남았다. 한 캐시를 비우기만 하면 앞 계정의 늦은 저장 요청(`setQueryData`)이 새 계정 캐시에 쓸 수 있다 |
 | 웹 단위 테스트 | `npm test` = `node --experimental-strip-types` + resolve 훅(`scripts/ts-hooks.mjs` — 확장자 없는 상대 import를 `.ts`로), 테스트는 `apps/web/tests/*.test.ts` | 새 의존성 없이 lib의 셈(열일 랭킹·연간 결산)을 확인한다. 서버 디스크·메모리가 작아 vitest 같은 도구를 들이지 않는다 |
 | 서버 주소 | uvicorn은 `127.0.0.1:8010` (`deploy/ppt-gen-server.service`) | 바깥 요청은 Cloudflare → Caddy로만 들어오게. 0.0.0.0이면 Caddy를 건너뛰고 포트로 바로 붙을 수 있었다. 2026-09-15 이후 포트로 바로 온 바깥 요청은 없었다(예전 데스크톱 앱도 도메인으로 붙는다) |
 
