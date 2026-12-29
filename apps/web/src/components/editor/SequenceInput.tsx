@@ -10,6 +10,7 @@ export function SequenceInput({ value, onChange }: Props) {
     <div className="flex flex-col gap-2.5">
       <input
         type="text"
+        data-reload-safe
         value={value}
         onChange={e => onChange(e.target.value)}
         placeholder="예: I-V1-C-C-B-C"

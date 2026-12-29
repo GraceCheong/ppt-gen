@@ -174,7 +174,7 @@ export function AdminPage() {
             </div>
             <label className="flex w-full items-center gap-2 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 sm:w-64">
               <Search className="h-3.5 w-3.5 text-neutral-400" />
-              <input value={query} onChange={e => setQuery(e.target.value)} placeholder="아이디, 닉네임, 교회 검색" className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-neutral-400" />
+              <input data-reload-safe value={query} onChange={e => setQuery(e.target.value)} placeholder="아이디, 닉네임, 교회 검색" className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-neutral-400" />
             </label>
           </div>
 

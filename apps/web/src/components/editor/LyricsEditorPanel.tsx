@@ -101,6 +101,7 @@ export function LyricsEditorPanel() {
         </label>
         <input
           type="text"
+          data-reload-safe
           className="w-full border border-neutral-200 rounded-lg px-3 py-2 text-xs font-semibold outline-none bg-neutral-50/50 hover:bg-neutral-50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all placeholder:text-neutral-400 text-neutral-800"
           value={song.title}
           onChange={e => updateSong(songId, { title: e.target.value })}
@@ -143,6 +144,7 @@ export function LyricsEditorPanel() {
           </div>
         </div>
         <textarea
+          data-reload-safe
           className="flex-1 border border-neutral-200 rounded-xl px-4 py-3.5 text-xs font-mono resize-none outline-none bg-neutral-50/30 hover:bg-neutral-50/50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all min-h-0 leading-relaxed text-neutral-700"
           value={localLyrics}
           onChange={handleLyricsChange}

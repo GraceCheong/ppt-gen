@@ -504,6 +504,7 @@ export function DrivePage() {
             <Search className="w-4 h-4 text-neutral-400 shrink-0" />
             <input
               type="text"
+              data-reload-safe
               placeholder="악보 제목 또는 태그를 입력해주세요"
               value={q}
               onChange={e => setQ(e.target.value)}

@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { fetchMe, apiLogin, apiSignup, apiLogout, apiKakaoSignup, changePassword as apiChangePassword, updateEmail as apiUpdateEmail, type UserInfo } from '../api/auth'
 import { setUnauthorizedHandler } from '../api/client'
+import { takeGuestReload } from '../lib/autoUpdate'
 import { createQueryClient } from '../lib/queryClient'
 import { createProjectStore, openGuestProject, openUserProject, type ProjectStore } from './projectStore'
 
@@ -99,16 +100,18 @@ export const useAuthStore = create<AuthState>((set, get) => {
     accountSeq: 0,
 
     checkSession: async () => {
+      // 배포 뒤 스스로 새로 연 탭은 손님이면 손님 그대로 (손으로 새로고침하면 로그인 화면)
+      const signedOut = { mode: takeGuestReload() ? 'guest' : 'unauthenticated', user: null } as const
       try {
         const res = await fetchMe()
         const kakaoEnabled = res.kakao_enabled ?? false
         if (res.mode === 'user' && res.user) {
           set(withProject({ mode: 'user', user: res.user, kakaoEnabled }))
         } else {
-          set(withProject({ mode: 'unauthenticated', user: null, kakaoEnabled }))
+          set(withProject({ ...signedOut, kakaoEnabled }))
         }
       } catch {
-        set(withProject({ mode: 'unauthenticated', user: null }))
+        set(withProject(signedOut))
       }
     },
 

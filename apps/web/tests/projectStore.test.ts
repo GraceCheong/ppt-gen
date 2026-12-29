@@ -2,6 +2,7 @@
 // 서버(쿠키)는 fakeServer.ts, 브라우저 저장소는 fakeStorage.ts — 탭 여러 개가 쿠키와 localStorage를 같이 쓴다
 import { beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createAutoUpdate } from '../src/lib/autoUpdate.ts'
 import { DEFAULT_SETTINGS } from '../src/types/project.ts'
 import { fakeServer, later, settle, type FakeServer } from './fakeServer.ts'
 import { newStorage, setStorage } from './fakeStorage.ts'
@@ -353,6 +354,56 @@ test('옮겨진 것을 확인한 뒤에만 손님 칸에서 빼고, 손님 화�
   const full = await guestTab()
   await full.tab.login('a')
   assert.deepEqual([full.tab.titles(), guestSlot()], [['손님 곡 1', '손님 곡 2'], ['손님 곡 1', '손님 곡 2']])
+})
+
+// ── 배포 뒤 탭이 스스로 새로 열릴 때 (lib/autoUpdate.ts) ───────────────────────
+
+/** 서버의 묶음이 바뀌어 탭이 스스로 새로 열린다 — 새로 열린 탭을 돌려준다 */
+async function updateItself(tab: Awaited<ReturnType<typeof openTab>>) {
+  let reloads = 0
+  await createAutoUpdate({
+    bundle: '/assets/index-A.js /assets/index-A.css',
+    fetchIndex: async () => '<script src="/assets/index-B.js"></script><link href="/assets/index-B.css"></html>',
+    holding: () => false,
+    isGuest: () => tab.auth().mode === 'guest',
+    reload: () => { reloads++ },
+  }).screenChanged()
+  assert.equal(reloads, 1)
+  const reopened = await tab.reload()
+  await reopened.auth().checkSession()
+  return reopened
+}
+
+test('손님이면 손님 그대로 만들던 셋리스트로 열린다 — 그 뒤 손으로 새로고침하면 로그인 화면이고, 로그인하면 옮긴다', async () => {
+  const tab = await openTab()
+  tab.auth().enterGuestMode()
+  tab.project().addSong(song('손님의 곡'))
+  const reopened = await updateItself(tab)
+  assert.deepEqual([reopened.auth().mode, reopened.titles()], ['guest', ['손님의 곡']])
+
+  const byHand = await reopened.reload()
+  await byHand.auth().checkSession()
+  assert.equal(byHand.auth().mode, 'unauthenticated')
+  await byHand.login('a')
+  assert.deepEqual([byHand.titles(), guestSlot()], [['손님의 곡'], []])
+})
+
+test('로그인하자마자 새로 열려도 손님 곡은 한 번만 옮겨지고, 로그아웃한 뒤 새로 열려도 다음 계정이 받지 않는다', async () => {
+  const { tab } = await guestTab()
+  await tab.login('a')
+  const reopened = await updateItself(tab)
+  assert.equal(reopened.auth().user?.id, 'a')
+  assert.deepEqual([reopened.titles(), memberSlots(), guestSlot()], [['손님 곡 1', '손님 곡 2'], [['손님 곡 1', '손님 곡 2']], []])
+
+  newBrowser()
+  const before = await guestTab() // 손님 → '로그인하기' → 로그인 화면이 새로 열림 → 로그인
+  const loginScreen = await updateItself(before.tab)
+  assert.equal(loginScreen.auth().mode, 'unauthenticated')
+  await loginScreen.login('a')
+  assert.deepEqual(loginScreen.titles(), ['손님 곡 1', '손님 곡 2'])
+  await loginScreen.auth().logout()
+  await loginScreen.login('b')
+  assertProject(loginScreen.project(), EMPTY)
 })
 
 // ── 배포 전부터 있던 셋리스트 — 모든 계정이 같이 쓰던 칸 'porr-project' ─────────

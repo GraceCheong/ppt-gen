@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { Header } from './components/layout/Header'
+import { AutoUpdate } from './components/layout/AutoUpdate'
 import { AuthGate } from './components/auth/AuthGate'
 import { EmailPromptModal } from './components/auth/EmailPromptModal'
 import { useAuthStore } from './store/authStore'
@@ -76,11 +77,14 @@ function AppGate() {
   }, [redirectTo])
   if (redirectTo) return null
   return (
-    <AuthGate>
-      <AccountProvider>
-        <Outlet />
-      </AccountProvider>
-    </AuthGate>
+    <>
+      <AutoUpdate />
+      <AuthGate>
+        <AccountProvider>
+          <Outlet />
+        </AccountProvider>
+      </AuthGate>
+    </>
   )
 }
 

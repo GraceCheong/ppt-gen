@@ -77,6 +77,16 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
   - 조성·괄호 메모('(G)' · 'Bb' · 'G키' · '- G' · '(손경민)')는 찾기 전에 떼고, 모르는 곡도 뗀 제목으로 넣는다. 서버는 제목의 ', ' 뒤에 영문자가 둘 이상이면 앞부분만 곡 제목으로 보아서(`split_display_title`) '예배합니다, 기도합니다 (Am)'을 그대로 물으면 다른 곡 '예배합니다'가 온다. 홀로 쓴 한 글자('은혜 C')도 조성이다 — 기록된 진행 순서는 모두 두 파트 이상
   - 곡은 `/api/lyrics/by-title`로 찾는다 (띄어쓰기만 다른 제목·합친 곡의 옛 이름·영어 제목) — 제목은 곡 마스터, 가사와 함께. 순서는 줄에 적힌 것이 먼저, 없으면 가사 DB의 것. 모르는 곡은 적힌 제목으로 (가사 없이). 하나라도 찾다가 실패하면(404가 아닌 오류) 아무것도 넣지 않고 글을 그대로 둔다 — 가사 있는 곡이 빈 가사로 들어가지 않게
 
+**열린 탭 자동 갱신** (`lib/autoUpdate.ts` 판단 + `components/layout/AutoUpdate.tsx` 화면, 2026-12-30 사용자 요청)
+- 배포 뒤 열려 있던 탭이 스스로 새 화면으로 바뀐다. 탭이 돌리는 묶음(진입 js·css 이름)과 `GET /index.html`이 가리키는 묶음이 다르면 `location.reload()` — '더 새것이면'이 아니라 '다르면'이라 되돌리는 배포도 따라간다. 서버에는 5분에 한 번까지만 묻고, 앱 화면에서만 돈다(공개 페이지·개발 서버는 아님). 안내 문구는 없다
+- 잃을 것이 없는 때에만 연다: 앱을 연 직후, 다른 페이지로 옮긴 뒤, 로그인·로그아웃 뒤, 30분 넘게 떠나 있다가 탭으로 돌아왔을 때. 저장·올리기 요청이나 파일 내려받기가 가는 중이거나, 창이 열려 있거나, 넣고 아직 보내지 않은 글이 있으면 다음 때까지 기다린다
+- 새로 만들 때 지킬 것
+  - 화면을 덮는 창(`fixed inset-0`)은 여는 상자에 `role="dialog" aria-modal="true"`를 단다 (`autoUpdate.test.ts`가 소스를 훑어 확인한다)
+  - 바뀔 때마다 저장하는 입력칸과 검색칸에는 `data-reload-safe`를 단다. 없으면 사용자가 넣은 글이 있는 동안 새로 열지 않는다
+  - 끊기면 안 되는 일 중 GET 요청은 `holdReload`로 감싼다 (GET이 아닌 요청은 `sessionFetch`가 알아서)
+- 손님은 손님 그대로 이어진다(한 번 쓰는 sessionStorage 표시 — 손으로 새로고침하면 로그인 화면). 같은 판 때문에 두 번 열지 않고, 5분 안에 잇따라 열지도 않는다. 옛 조각을 못 받으면(`vite:preloadError`) 그 페이지를 한 번 새로 연다
+- 배포할 때 묶음 파일(`assets`)을 먼저, `index.html`을 마지막에 올린다 — 열린 탭이 `index.html`을 보고 새로 연다
+
 **DeckPanel**
 - 슬라이드당 줄 수 / 글자 수 설정 (`type="text" inputMode="numeric"`, blur 시 검증)
 - PPT 생성 / 송리스트 카드 생성 버튼
@@ -252,7 +262,7 @@ POST   /lyrics                               # 로그인 필요 (2026-12-27부�
 
 ```
 api/
-  client.ts        apiFetch 공통 함수, sessionFetch (모든 API 요청이 거치는 fetch — 401이면 로그인을 다시 확인)
+  client.ts        apiFetch 공통 함수, sessionFetch (모든 API 요청이 거치는 fetch — 401이면 로그인을 다시 확인), holdReload (끝날 때까지 탭을 스스로 새로 열지 않게)
   history.ts       fetchHistory, saveHistoryEntry, updateHistoryEntry, updateHistoryRoles
   lyrics.ts        searchLyrics, fetchRecentLyrics, fetchLyricsByTitle (없는 곡만 null, 다른 오류는 던짐), bulkSaveToLyricsDb, downloadLyrics
   exports.ts       createPptxJob, createSonglistJob
@@ -269,7 +279,7 @@ components/
   deck/            DeckPanel, TemplateSelect, TemplatePreview, Checklist, JobProgressDialog
   editor/          LyricsEditor, SequenceInput
   history/         CalendarView (달 이동 + 토요일 상세패널 + RolesEditModal), MonthGrid (월별 달력), MonthRoster (목록 = 한 달 담당표), RoleLabel (리더·반주·지원 색 라벨), StaffCardDialog (일정표 이미지 공유)
-  layout/          RootLayout, Header, BottomNav, PublicLayout (공개 페이지 머리글·바닥글), LandingBackdrop (첫 화면 배경 효과)
+  layout/          RootLayout, Header, BottomNav, PublicLayout (공개 페이지 머리글·바닥글), LandingBackdrop (첫 화면 배경 효과), AutoUpdate (배포 뒤 열린 탭 새로 열기)
   lyrics/          LyricsSearchDialog
   setlist/         SetlistPanel, SongCard (▲▼ + drag handle), PasteSongs (곡 목록 붙여넣기)
   share/           ShareImageDialog (공유 이미지 — 미리 그려 두고 공유 창 또는 PNG 저장. 일정표·연간 결산)
@@ -293,6 +303,7 @@ lib/
   inviteCode.ts    가입 화면 초대 코드 확인 (서버와 같은 규칙 — 8자리, 대소문자·띄어쓰기·'-' 무시, 영문·숫자만)
   errorText.ts     화면에 보여 줄 오류 문구 — apiFetch 오류의 '[401] ' 같은 상태 번호를 뗀다 (오류를 보여 줄 때는 이 함수로)
   queryClient.ts   화면 캐시(react-query) 만들기 — 계정마다 하나
+  autoUpdate.ts    배포 뒤 열린 탭을 새로 열지 정하기 (묶음 비교, 5분·30분, 두 번 열지 않기, 손님 이어 가기)
   pendingApproval.ts  새 교회 가입 승인 대기 — 서버 403 문구 알아보기 (가입·로그인 화면)
   churchRequests.ts  새 교회 신청 목록 쿼리 — 머리글 신청 수와 회원 관리가 같이 쓴다 (관리자만 요청)
   repertoire.ts    레파토리 글 파서 — 한 줄에 한 곡 (캘린더 '셋리스트 기록' + 작업 화면 '목록 붙여넣기')
@@ -366,6 +377,7 @@ types/
 | 화면 캐시와 계정 | 계정(또는 손님)이 바뀔 때마다 `QueryClient`를 새로 만든다 (`authStore`의 `enter` → `AccountProvider`) (`authStore.test.ts`) | 쿼리 키에 계정이 없어 앞 계정의 이력·악보·템플릿이 잠깐 남았다. 한 캐시를 비우기만 하면 앞 계정의 늦은 저장 요청(`setQueryData`)이 새 계정 캐시에 쓸 수 있다 |
 | 작업 중인 셋리스트와 계정 | 셋리스트 store를 계정마다 따로 만들고, `authStore`가 계정과 한 번에 바꾼다(`withProject`). 화면은 `AccountProvider`의 context로 받는다. localStorage 칸도 계정마다 하나(`porr-project:user:<아이디 해시>`, 손님은 `porr-project:guest`), 누구인지 모를 때(세션 확인 중·로그인 화면)는 저장하지 않는 빈 것 (`projectStore.test.ts`) | 한 store의 저장 칸만 바꾸면, 계정이 바뀐 뒤 늦게 끝난 요청(가사 찾기·템플릿 올리기)이 새 계정 칸에 쓴다. 칸 이름이 해시인 까닭은 카카오 아이디에 회원번호가 들어 있어서다. 예전 칸은 새 칸에 옮겨진 것을 확인한 뒤에만 지우고, 누가 들어온 뒤에 다시 생긴 것(배포 전에 연 탭이 쓴 것)은 읽지 않는다 — 다음 계정이 받지 않게 |
 | 401을 받았을 때 | API 요청은 모두 `client.ts`의 `sessionFetch`를 거친다 (올리기·내려받기도 `fetch`를 바로 부르지 않는다). 로그인 상태에서 401이 오면 `authStore`가 `/auth/me`로 다시 확인해 정말 끊겼을 때만 로그인 화면으로, 확인하지 못하면 그대로 둔다 (`authStore.test.ts`) | 세션이 만료되거나 다른 탭에서 로그아웃해도 화면은 로그인 상태로 남았다. 로그인 실패와 현재 비밀번호 틀림도 401이라 401만 보고 내보내면 안 된다 |
+| 열린 탭이 새 배포를 아는 법 | 빌드에 판 번호를 넣지 않고, `index.html`이 가리키는 진입 js·css 이름을 지금 문서의 것과 견준다. 판단과 화면을 나눠 서버·시계를 가짜로 두고 시험한다 (`autoUpdate.test.ts`) | 배포한 뒤에도 열려 있던 탭이 며칠씩 옛 화면으로 돌아, 고친 것이 안 보인다는 문의가 왔다. 빌드에 시각 같은 값을 넣으면 같은 코드의 빌드 해시가 달라져, 배포 전에 해시를 맞춰 보는 확인이 깨진다 |
 | 웹 단위 테스트 | `npm test` = `node --experimental-strip-types` + resolve 훅(`scripts/ts-hooks.mjs` — 확장자 없는 상대 import를 `.ts`로), 테스트는 `apps/web/tests/*.test.ts`. import 주소에 `?tab=2`를 붙이면 그 파일이 부르는 파일까지 새로 불러온다 — 탭을 새로 열거나 새로고침한 것처럼 (`projectStore.test.ts`) | 새 의존성 없이 lib의 셈(열일 랭킹·연간 결산)을 확인한다. 서버 디스크·메모리가 작아 vitest 같은 도구를 들이지 않는다 |
 | 서버 주소 | uvicorn은 `127.0.0.1:8010` (`deploy/ppt-gen-server.service`) | 바깥 요청은 Cloudflare → Caddy로만 들어오게. 0.0.0.0이면 Caddy를 건너뛰고 포트로 바로 붙을 수 있었다. 2026-09-15 이후 포트로 바로 온 바깥 요청은 없었다(예전 데스크톱 앱도 도메인으로 붙는다) |
 
