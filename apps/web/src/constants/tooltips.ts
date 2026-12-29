@@ -25,6 +25,7 @@ export const TIPS = {
     addFromDB:       '노래 제목이나 태그로 검색해 셋리스트에 추가합니다.',
     addDirect:       '곡 제목을 직접 입력해 추가합니다.',
     addConfirm:      '입력한 제목으로 셋리스트에 추가합니다.',
+    pasteSongs:      '곡 목록을 붙여넣어 한 번에 추가합니다.',
     songMoveUp:      '위로 이동',
     songMoveDown:    '아래로 이동',
     songDragHandle:  '드래그해서 순서 변경',

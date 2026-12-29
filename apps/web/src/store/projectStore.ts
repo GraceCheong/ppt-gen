@@ -15,6 +15,8 @@ interface ProjectState {
   settings: PptSettings
 
   addSong: (song: Omit<SongEntry, 'id'>) => SongEntry
+  /** 여러 곡을 순서대로 지금 셋리스트 뒤에 붙이고, 붙인 첫 곡을 고른다 (목록 붙여넣기) */
+  addSongs: (songs: Omit<SongEntry, 'id'>[]) => void
   updateSong: (id: string, patch: Partial<Omit<SongEntry, 'id'>>) => void
   removeSong: (id: string) => void
   reorderSongs: (from: number, to: number) => void
@@ -37,6 +39,12 @@ export const useProjectStore = create<ProjectState>()(
         const song: SongEntry = { id: genId(), ...songData }
         set((state) => ({ songs: [...state.songs, song], selectedSongId: song.id }))
         return song
+      },
+
+      addSongs: (songsData) => {
+        if (!songsData.length) return
+        const added: SongEntry[] = songsData.map((s) => ({ id: genId(), ...s }))
+        set((state) => ({ songs: [...state.songs, ...added], selectedSongId: added[0].id }))
       },
 
       updateSong: (id, patch) =>

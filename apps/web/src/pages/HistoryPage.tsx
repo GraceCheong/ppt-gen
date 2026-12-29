@@ -14,6 +14,7 @@ import { useProjectStore } from '../store/projectStore'
 import { useAuthStore } from '../store/authStore'
 import { CalendarView, formatWeekLabel, RoleSuggestionLists } from '../components/history/CalendarView'
 import { ROLE_FIELDS, ROLE_META } from '../lib/monthRoster'
+import { normalizeSeq, parseRepertoireText } from '../lib/repertoire'
 import { RoleLabel } from '../components/history/RoleLabel'
 import { useRoleSuggestions } from '../hooks/useRoleSuggestions'
 import { TIPS } from '../constants/tooltips'
@@ -36,32 +37,6 @@ function thisOrNextSaturday(): string {
   const diff = (6 - d.getDay() + 7) % 7
   d.setDate(d.getDate() + diff)
   return toLocalDateStr(d)
-}
-
-// ── 레파토리 파서 ─────────────────────────────────────────────────────────────
-
-function normalizeSeq(seq: string): string {
-  const tokens = seq.trim().split(/[-\s]+/).filter(Boolean)
-  if (!tokens.length) return ''
-  return tokens.map(t => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase()).join('-')
-}
-
-function parseRepertoireLine(line: string): { title: string; sequence: string } | null {
-  line = line.trim()
-  if (!line) return null
-  const hasKorean = /[가-힣]/.test(line)
-  if (hasKorean) {
-    const m1 = line.match(/^([A-Za-z][A-Za-z0-9]*(?:[-][A-Za-z][A-Za-z0-9]*)*)\s+(.+)$/)
-    if (m1) return { title: m1[2].trim(), sequence: normalizeSeq(m1[1]) }
-    const m2 = line.match(/^(.+?)\s+([A-Za-z][A-Za-z0-9-\s]*)$/)
-    if (m2 && /[가-힣]/.test(m2[1]) && !/[가-힣]/.test(m2[2]))
-      return { title: m2[1].trim(), sequence: normalizeSeq(m2[2]) }
-    return { title: line, sequence: '' }
-  }
-  const parts = line.split(/\s+/)
-  if (parts.length >= 2 && /^[A-Za-z][A-Za-z0-9-]*$/.test(parts[parts.length - 1]))
-    return { title: parts.slice(0, -1).join(' '), sequence: normalizeSeq(parts[parts.length - 1]) }
-  return { title: line, sequence: '' }
 }
 
 // ── 추가/수정 모달 ────────────────────────────────────────────────────────────
@@ -96,10 +71,7 @@ function HistoryEntryModal({ existing, initialDate, onClose, onSaved }: HistoryE
   }
 
   function applyPasteText() {
-    const parsed = pasteText
-      .split('\n')
-      .map(parseRepertoireLine)
-      .filter((r): r is { title: string; sequence: string } => r !== null && r.title !== '')
+    const parsed = parseRepertoireText(pasteText)
     if (parsed.length) {
       setEntries(parsed)
       setPasteMode(false)

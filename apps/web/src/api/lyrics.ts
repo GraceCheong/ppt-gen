@@ -15,13 +15,15 @@ export async function fetchRecentLyrics(limit = 30): Promise<LyricsCatalogItem[]
   return data.items
 }
 
+/** 제목으로 가사 DB의 곡 찾기 — 띄어쓰기만 다른 제목·합친 곡의 옛 이름·영어 제목도 찾는다. 없는 곡(404)이면 null, 다른 오류는 던진다 */
 export async function fetchLyricsByTitle(title: string): Promise<LyricsCatalogItem | null> {
   try {
     return await apiFetch<LyricsCatalogItem>(
       `/api/lyrics/by-title?title=${encodeURIComponent(title)}`
     )
-  } catch {
-    return null
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith('[404]')) return null
+    throw err
   }
 }
 

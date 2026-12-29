@@ -3,15 +3,17 @@ import { DndContext, closestCenter, PointerSensor, useSensor, useSensors } from 
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useProjectStore } from '../../store/projectStore'
 import { SongCard } from './SongCard'
+import { PasteSongs } from './PasteSongs'
 import { LyricsSearchDialog } from '../lyrics/LyricsSearchDialog'
 import type { LyricsCatalogItem } from '../../types/lyrics'
 import { TIPS } from '../../constants/tooltips'
-import { ListMusic, Search, Keyboard } from 'lucide-react'
+import { ListMusic, Search, Keyboard, ClipboardPaste } from 'lucide-react'
 
 export function SetlistPanel() {
   const { songs, selectedSongId, addSong, removeSong, reorderSongs, selectSong } = useProjectStore()
   const [showSearch, setShowSearch] = useState(false)
   const [showAddDirect, setShowAddDirect] = useState(false)
+  const [showPaste, setShowPaste] = useState(false)
   const [directTitle, setDirectTitle] = useState('')
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
@@ -49,9 +51,9 @@ export function SetlistPanel() {
           <span>예배 셋리스트</span>
         </div>
         
-        <div className="flex gap-1.5">
+        <div className="grid grid-cols-2 gap-1.5">
           <button
-            className="flex-1 flex items-center justify-center gap-1 text-[11px] font-bold bg-primary-600 hover:bg-primary-700 text-white rounded-lg py-2 shadow-sm shadow-primary-600/5 hover:shadow-md hover:shadow-primary-600/10 transition-all cursor-pointer"
+            className="col-span-2 flex items-center justify-center gap-1 text-[11px] font-bold bg-primary-600 hover:bg-primary-700 text-white rounded-lg py-2 shadow-sm shadow-primary-600/5 hover:shadow-md hover:shadow-primary-600/10 transition-all cursor-pointer"
             onClick={() => setShowSearch(true)}
             title={TIPS.setlist.addFromDB}
           >
@@ -59,12 +61,22 @@ export function SetlistPanel() {
             <span>노래 검색해 추가</span>
           </button>
           <button
-            className="flex-1 flex items-center justify-center gap-1 text-[11px] font-bold border border-neutral-200 hover:border-neutral-300 text-neutral-700 rounded-lg py-2 hover:bg-neutral-50 active:bg-neutral-100 transition-colors cursor-pointer bg-white"
-            onClick={() => setShowAddDirect(v => !v)}
+            className="flex items-center justify-center gap-1 text-[11px] font-bold border border-neutral-200 hover:border-neutral-300 text-neutral-700 rounded-lg py-2 hover:bg-neutral-50 active:bg-neutral-100 transition-colors cursor-pointer bg-white"
+            onClick={() => { setShowAddDirect(v => !v); setShowPaste(false) }}
             title={TIPS.setlist.addDirect}
+            aria-expanded={showAddDirect}
           >
             <Keyboard className="w-3 h-3" />
             <span>직접 추가</span>
+          </button>
+          <button
+            className="flex items-center justify-center gap-1 text-[11px] font-bold border border-neutral-200 hover:border-neutral-300 text-neutral-700 rounded-lg py-2 hover:bg-neutral-50 active:bg-neutral-100 transition-colors cursor-pointer bg-white"
+            onClick={() => { setShowPaste(v => !v); setShowAddDirect(false) }}
+            title={TIPS.setlist.pasteSongs}
+            aria-expanded={showPaste}
+          >
+            <ClipboardPaste className="w-3 h-3" />
+            <span>목록 붙여넣기</span>
           </button>
         </div>
 
@@ -88,6 +100,8 @@ export function SetlistPanel() {
             </button>
           </div>
         )}
+
+        {showPaste && <PasteSongs onDone={() => setShowPaste(false)} />}
       </div>
 
       {/* 리스트 영역 */}

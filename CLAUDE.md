@@ -68,6 +68,9 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 **셋리스트 패널**
 - dnd-kit 드래그 정렬 + 모바일 ▲▼ 버튼 (`SetlistPanel`, `SongCard`)
 - 가사 편집기, 진행 순서 입력 (텍스트 입력 + 파트 배지 — 클릭해 파트를 붙이던 프리셋/삭제 버튼은 제거)
+- '목록 붙여넣기' (`PasteSongs`, 규칙은 `lib/setlistPaste.ts`, 2026-12-29): 카톡 등에서 받은 곡 목록을 한 번에 지금 셋리스트 뒤에 붙인다 (지우지 않는다). 버튼은 '노래 검색해 추가'가 위 한 줄, '직접 추가'·'목록 붙여넣기'가 아래 (데스크톱 셋리스트 칸이 272px라 셋이 한 줄에 안 들어간다). 설명 줄 없이 입력칸 placeholder만
+  - 한 줄에 한 곡 — '제목 순서'·'순서 제목'·제목만, 캘린더 '셋리스트 기록'과 같은 파서(`lib/repertoire.ts`). 여기서만 더 읽는 것: 줄 앞 번호·글머리('1. ' '④' '- '), 끝 괄호의 메모('(G)')와 괄호 안 순서('(v-c-b)'), 제목 줄 + 순서 줄(예전 레파토리 글, `porr_core/repertoire.py`). 영어 제목의 끝 단어('Way Maker'의 'Maker')는 순서로 보지 않는다
+  - 곡은 `/api/lyrics/by-title`로 찾는다 (띄어쓰기만 다른 제목·합친 곡의 옛 이름·영어 제목) — 제목은 곡 마스터, 가사와 함께. 순서는 줄에 적힌 것이 먼저, 없으면 가사 DB의 것. 모르는 곡은 적힌 제목으로 (가사 없이). 하나라도 찾다가 실패하면(404가 아닌 오류) 아무것도 넣지 않고 글을 그대로 둔다 — 가사 있는 곡이 빈 가사로 들어가지 않게
 
 **DeckPanel**
 - 슬라이드당 줄 수 / 글자 수 설정 (`type="text" inputMode="numeric"`, blur 시 검증)
@@ -246,7 +249,7 @@ POST   /lyrics                               # 로그인 필요 (2026-12-27부�
 api/
   client.ts        apiFetch 공통 함수, sessionFetch (모든 API 요청이 거치는 fetch — 401이면 로그인을 다시 확인)
   history.ts       fetchHistory, saveHistoryEntry, updateHistoryEntry, updateHistoryRoles
-  lyrics.ts        searchLyrics, fetchRecentLyrics, bulkSaveToLyricsDb, downloadLyrics
+  lyrics.ts        searchLyrics, fetchRecentLyrics, fetchLyricsByTitle (없는 곡만 null, 다른 오류는 던짐), bulkSaveToLyricsDb, downloadLyrics
   exports.ts       createPptxJob, createSonglistJob
   jobs.ts          pollJob
   templates.ts     fetchTemplates
@@ -263,7 +266,7 @@ components/
   history/         CalendarView (달 이동 + 토요일 상세패널 + RolesEditModal), MonthGrid (월별 달력), MonthRoster (목록 = 한 달 담당표), RoleLabel (리더·반주·지원 색 라벨), StaffCardDialog (일정표 이미지 공유)
   layout/          RootLayout, Header, BottomNav, PublicLayout (공개 페이지 머리글·바닥글), LandingBackdrop (첫 화면 배경 효과)
   lyrics/          LyricsSearchDialog
-  setlist/         SetlistPanel, SongCard (▲▼ + drag handle)
+  setlist/         SetlistPanel, SongCard (▲▼ + drag handle), PasteSongs (곡 목록 붙여넣기)
   share/           ShareImageDialog (공유 이미지 — 미리 그려 두고 공유 창 또는 PNG 저장. 일정표·연간 결산)
   stats/           StatsLayout (재미로 보는 통계 — 워십 그래프 / 열일 랭킹 / 연간 결산 탭), StatsNotice (손님·기록 없음 안내), RoleTopCard (역할별 1위)
   tags/            TagInput (칩 입력 + 자동완성), SongTagsField (/app 편집기 태그), TagChips (태그 표시 — 곡 검색·악보 목록)
@@ -286,6 +289,8 @@ lib/
   errorText.ts     화면에 보여 줄 오류 문구 — apiFetch 오류의 '[401] ' 같은 상태 번호를 뗀다 (오류를 보여 줄 때는 이 함수로)
   queryClient.ts   화면 캐시(react-query) 만들기 — 계정마다 하나
   pendingApproval.ts  새 교회 가입 승인 대기 — 서버 403 문구 알아보기 (가입·로그인 화면)
+  repertoire.ts    레파토리 글 파서 — 한 줄에 한 곡 (캘린더 '셋리스트 기록' + 작업 화면 '목록 붙여넣기')
+  setlistPaste.ts  셋리스트 '목록 붙여넣기' — 줄 읽기(번호·괄호 메모·순서 줄)와 곡 찾기
 
 constants/
   site.ts          앱 주소, 루트 도메인 → 앱 주소 보내기, AdSense 게시자 ID, 개인정보 보호책임자 이메일
@@ -361,7 +366,6 @@ types/
 
 ## 향후 작업 아이디어 (우선순위 없음)
 
-- **레파토리 붙여넣기** — `V1 한나의노래\nV2 사랑해요` 형식 → setlist 자동 구성 (웹)
 - **가사 자동 다운로드** (웹) — 곡 선택 시 FLO 가사 찾기 자동 실행
 - **템플릿 미리보기** — 썸네일 이미지 생성 API + 웹 UI
 - **그래프 클러스터 필터** — 특정 곡군만 표시
