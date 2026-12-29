@@ -3,7 +3,7 @@ import { PublicLayout } from '../components/layout/PublicLayout'
 import { CONTACT_EMAIL } from '../constants/site'
 
 /** 이 방침의 시행일 — 내용을 바꾸면 날짜도 바꾼다 */
-const EFFECTIVE_DATE = '2026년 12월 29일'
+const EFFECTIVE_DATE = '2026년 12월 31일'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -163,7 +163,8 @@ export function PrivacyPage() {
             <><code>session</code>: 로그인 유지 (30일)</>,
             <><code>kakao_oauth</code>: 카카오 로그인 요청 확인 (10분)</>,
             <><code>kakao_signup</code>: 카카오 가입 진행 (30분)</>,
-            '브라우저 저장소: ‘이 노래 싫어요’의 카드/목록 보기 선택',
+            '브라우저 저장소: 작업 중인 셋리스트와 PPT 설정(계정마다 따로), ‘이 노래 싫어요’의 카드/목록 보기 선택. '
+              + '이 브라우저에만 저장되고 로그아웃해도 남으며, 브라우저에서 이 사이트의 데이터를 지우면 지워집니다.',
           ]} />
           <p><b>광고 쿠키 (Google AdSense)</b></p>
           <p>
