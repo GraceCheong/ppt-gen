@@ -21,6 +21,7 @@ import {
   youtubeThumbnailUrl,
   type YouTubeSource,
 } from '../lib/youtube'
+import { errorText } from '../lib/errorText'
 
 // ── 유틸 ─────────────────────────────────────────────────────────────────────
 
@@ -31,11 +32,6 @@ function formatDate(iso: string): string {
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
   return `${d.getFullYear()}.${m}.${day}`
-}
-
-/** apiFetch 오류의 '[400] ' 접두어 제거 */
-function errorText(e: unknown, fallback: string): string {
-  return e instanceof Error ? e.message.replace(/^\[\d+\]\s*/, '') : fallback
 }
 
 type Notice = { text: string; tone: 'info' | 'error' }

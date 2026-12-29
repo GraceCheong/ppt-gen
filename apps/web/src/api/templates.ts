@@ -1,5 +1,4 @@
-import { apiFetch } from './client'
-import { getServerUrl } from './serverConfig'
+import { apiFetch, sessionFetch } from './client'
 
 export interface TemplateItem {
   id: string
@@ -36,13 +35,11 @@ export async function deleteTemplate(templateId: string): Promise<void> {
 }
 
 export async function uploadTemplate(file: File): Promise<UploadResult> {
-  const base = await getServerUrl()
   const formData = new FormData()
   formData.append('file', file)
 
-  const res = await fetch(`${base}/api/templates/upload`, {
+  const res = await sessionFetch('/api/templates/upload', {
     method: 'POST',
-    credentials: 'include',
     body: formData,
   })
 

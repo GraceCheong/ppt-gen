@@ -14,6 +14,7 @@ import { MonthRoster } from './MonthRoster'
 import { RoleLabel } from './RoleLabel'
 import { StaffCardDialog } from './StaffCardDialog'
 import { ChevronLeft, ChevronRight, X, Edit, Plus, FolderOpen, Star, Share2, Trash2 } from 'lucide-react'
+import { errorText } from '../../lib/errorText'
 
 // ── 날짜 유틸 ─────────────────────────────────────────────────────────────────
 
@@ -81,7 +82,7 @@ function RolesEditModal({
       })
       onSaved(); onClose()
     } catch (e) {
-      setError(e instanceof Error ? e.message : '저장 실패')
+      setError(errorText(e, '저장 실패'))
       setSaving(false)
     }
   }

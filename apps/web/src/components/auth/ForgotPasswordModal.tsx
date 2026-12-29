@@ -1,13 +1,10 @@
 import { useState } from 'react'
 import { X, KeyRound } from 'lucide-react'
 import { requestPasswordReset } from '../../api/auth'
+import { errorText } from '../../lib/errorText'
 
 interface ForgotPasswordModalProps {
   onClose: () => void
-}
-
-function stripStatusPrefix(message: string): string {
-  return message.replace(/^\[\d+\]\s*/, '')
 }
 
 export function ForgotPasswordModal({ onClose }: ForgotPasswordModalProps) {
@@ -26,7 +23,7 @@ export function ForgotPasswordModal({ onClose }: ForgotPasswordModalProps) {
       const res = await requestPasswordReset(id.trim())
       setMessage(res)
     } catch (err) {
-      setError(err instanceof Error ? stripStatusPrefix(err.message) : '요청 처리 중 오류가 발생했습니다.')
+      setError(errorText(err, '요청 처리 중 오류가 발생했습니다.'))
     } finally {
       setLoading(false)
     }

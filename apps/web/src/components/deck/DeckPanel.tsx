@@ -12,6 +12,7 @@ import { createPptxJob, createSonglistJob } from '../../api/exports'
 import { saveHistoryEntry } from '../../api/history'
 import { TIPS } from '../../constants/tooltips'
 import { Settings, Sliders, CheckSquare, Presentation, FileText, AlertCircle } from 'lucide-react'
+import { errorText } from '../../lib/errorText'
 
 function thisOrNextSaturday(): string {
   const d = new Date()
@@ -51,7 +52,7 @@ export function DeckPanel() {
     try {
       setJobId(await createJob())
     } catch (e) {
-      setError(e instanceof Error ? e.message : '알 수 없는 오류')
+      setError(errorText(e, '알 수 없는 오류'))
     } finally {
       setLoading(false)
     }

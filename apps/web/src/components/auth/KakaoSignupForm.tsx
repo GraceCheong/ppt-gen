@@ -7,10 +7,7 @@ import { isPendingApproval } from '../../lib/pendingApproval'
 import { ChurchPicker } from './ChurchPicker'
 import { KakaoButton } from './KakaoButton'
 import { PendingApprovalNotice } from './PendingApprovalNotice'
-
-function errorText(err: unknown, fallback: string): string {
-  return err instanceof Error ? err.message.replace(/^\[\d+\]\s*/, '') : fallback
-}
+import { errorText } from '../../lib/errorText'
 
 interface KakaoSignupFormProps {
   /** 로그인 화면으로 */

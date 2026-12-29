@@ -10,6 +10,7 @@ import {
 } from '../../api/templates'
 import { useProjectStore } from '../../store/projectStore'
 import { TemplateUploadGuideModal } from './TemplateUploadGuideModal'
+import { errorText } from '../../lib/errorText'
 
 interface Props {
   onClose: () => void
@@ -66,7 +67,7 @@ export function TemplateManageModal({ onClose }: Props) {
         queryClient.invalidateQueries({ queryKey: ['template-default'] })
       }
     } catch (e: unknown) {
-      alert(e instanceof Error ? e.message : '삭제 실패')
+      alert(errorText(e, '삭제 실패'))
     } finally {
       setDeleting(null)
     }
@@ -94,7 +95,7 @@ export function TemplateManageModal({ onClose }: Props) {
         setTimeout(() => setSavedMsg(''), 2500)
       }
     } catch (e: unknown) {
-      alert(e instanceof Error ? e.message : '업로드 실패')
+      alert(errorText(e, '업로드 실패'))
     } finally {
       setUploading(false)
     }

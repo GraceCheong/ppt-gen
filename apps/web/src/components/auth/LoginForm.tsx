@@ -5,6 +5,7 @@ import { kakaoLoginUrl } from '../../api/auth'
 import { PENDING_APPROVAL, isPendingApproval } from '../../lib/pendingApproval'
 import { ForgotPasswordModal } from './ForgotPasswordModal'
 import { KakaoButton } from './KakaoButton'
+import { errorText } from '../../lib/errorText'
 
 /** 카카오 로그인이 끝나지 못하고 돌아왔을 때 (/?kakao=...) */
 const KAKAO_NOTICES: Record<string, string> = {
@@ -49,7 +50,7 @@ export function LoginForm({ onSwitchToSignup, nextPath, kakaoNotice }: LoginForm
     } catch (err) {
       if (isPendingApproval(err)) setPending(true)
       // '[401] '처럼 앞에 붙은 상태 번호는 떼고 보여 준다 (가입 화면과 같게)
-      else setError(err instanceof Error ? err.message.replace(/^\[\d+\]\s*/, '') : '로그인에 실패했습니다.')
+      else setError(errorText(err, '로그인에 실패했습니다.'))
       setLoading(false)
     }
   }

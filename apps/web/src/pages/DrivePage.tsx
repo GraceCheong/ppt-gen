@@ -15,11 +15,13 @@ import {
   createFolder, downloadSheetFile,
   fetchSheetMe, fetchSyncStatus, triggerSync,
 } from '../api/sheets'
+import { sessionFetch } from '../api/client'
 import { getServerUrl } from '../api/serverConfig'
 import type { SheetFile, SheetFolder, SyncStatus } from '../api/sheets'
 import { sheetSongKey } from '../api/sheets'
 import { UploadModal, BASE_NOTES, uiToKeyFields, formatKey } from '../components/sheets/UploadModal'
 import { PreviewModal } from '../components/sheets/PreviewModal'
+import { errorText } from '../lib/errorText'
 
 const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp'])
 function isImageExt(ext: string | null | undefined) { return IMAGE_EXTS.has(ext?.toLowerCase() ?? '') }
@@ -83,10 +85,9 @@ function EditSheetModal({ file, onClose, onSuccess }: EditSheetModalProps) {
     setSaving(true); setError('')
     const { key_root: keyRoot, key_mode: keyMode } = uiToKeyFields(baseNote, suffix)
     try {
-      const res = await fetch(`/api/sheets/${file.id}`, {
+      const res = await sessionFetch(`/api/sheets/${file.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({
           display_title: title.trim(),
           subtitle: subtitle.trim(),
@@ -99,14 +100,14 @@ function EditSheetModal({ file, onClose, onSuccess }: EditSheetModalProps) {
       })
       if (!res.ok) {
         const body = await res.json().catch(() => ({}))
-        throw new Error(body.detail ?? `[${res.status}]`)
+        throw new Error(`[${res.status}] ${body.detail ?? ''}`)
       }
       qc.invalidateQueries({ queryKey: ['sheets'] })
       qc.invalidateQueries({ queryKey: ['sheets-by-title'] })
       onSuccess()
       onClose()
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : '수정 실패')
+      setError(errorText(e, '수정 실패'))
     } finally {
       setSaving(false)
     }
@@ -228,7 +229,7 @@ function NewFolderModal({ parentId, onClose, onSuccess }: NewFolderModalProps) {
       onSuccess()
       onClose()
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : '폴더 생성 실패')
+      setError(errorText(e, '폴더 생성 실패'))
     }
   }
 
@@ -396,7 +397,7 @@ export function DrivePage() {
         qc.invalidateQueries({ queryKey: ['sheets-folders'] })
       }, 3000) // 백그라운드 동기화 완료 대기 후 갱신
     } catch (e) {
-      alert(e instanceof Error ? e.message : '동기화 실패')
+      alert(errorText(e, '동기화 실패'))
     } finally {
       setTimeout(() => setSyncing(false), 3000)
     }
@@ -456,9 +457,6 @@ export function DrivePage() {
     })
   }, [sortedFiles])
 
-  if (mode === 'loading') return null
-  if (!isUser) return <Navigate to="/app" replace />
-
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteSheet(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['sheets'] }),
@@ -482,6 +480,8 @@ export function DrivePage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['sheets-folders'] }),
   })
 
+  if (mode === 'loading') return null
+  if (!isUser) return <Navigate to="/app" replace />
 
   function navigateToFolder(folder: SheetFolder) {
     setCurrentFolderId(folder.id)

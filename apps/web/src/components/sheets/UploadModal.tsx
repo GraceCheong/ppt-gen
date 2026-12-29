@@ -14,6 +14,7 @@ import {
 } from '../../api/tags'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import { TagInput } from '../tags/TagInput'
+import { errorText } from '../../lib/errorText'
 
 export const BASE_NOTES = ['C', 'D', 'E', 'F', 'G', 'A', 'B']
 
@@ -128,7 +129,7 @@ export function UploadModal({
           return
         }
       } catch (e: unknown) {
-        const msg = e instanceof Error ? e.message : '업로드 실패'
+        const msg = errorText(e, '업로드 실패')
         setError(pages.length > 1 ? `${initialPageNumber + i}p: ${msg}` : msg)
         setUploading(false)
         return
@@ -157,7 +158,7 @@ export function UploadModal({
         qc.invalidateQueries({ queryKey: tagKeys.songPrefix })
         qc.invalidateQueries({ queryKey: tagKeys.all })
       } catch (e: unknown) {
-        setError(`태그 저장 실패: ${e instanceof Error ? e.message : '알 수 없는 오류'}`)
+        setError(`태그 저장 실패: ${errorText(e, '알 수 없는 오류')}`)
         setUploading(false)
         return
       }

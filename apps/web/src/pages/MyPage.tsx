@@ -5,6 +5,7 @@ import { useAuthStore } from '../store/authStore'
 import { fetchChurchInvite, rotateChurchInvite, startKakaoLink, unlinkKakao } from '../api/auth'
 import { ChangePasswordModal } from '../components/auth/ChangePasswordModal'
 import { KakaoButton } from '../components/auth/KakaoButton'
+import { errorText } from '../lib/errorText'
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
@@ -16,10 +17,6 @@ const KAKAO_RESULTS: Record<string, { ok: boolean; text: string }> = {
   cancelled: { ok: false, text: '카카오 연동을 취소했습니다.' },
   expired: { ok: false, text: '연동 시간이 지났습니다. 다시 시도해 주세요.' },
   error: { ok: false, text: '카카오 연동에 실패했습니다. 잠시 후 다시 시도해 주세요.' },
-}
-
-function errorText(err: unknown, fallback: string): string {
-  return err instanceof Error ? err.message.replace(/^\[\d+\]\s*/, '') : fallback
 }
 
 function Row({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {

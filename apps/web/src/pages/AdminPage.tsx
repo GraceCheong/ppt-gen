@@ -4,6 +4,7 @@ import {
   adminResetPassword, approveChurchRequest, fetchAdminUsers, fetchChurchRequests, rejectChurchRequest,
   type AdminUserInfo, type ChurchRequestInfo,
 } from '../api/auth'
+import { errorText } from '../lib/errorText'
 
 /** 신청 시각 — '12. 28. 오후 10:15' (이 기기 시간대) */
 function requestTime(iso: string): string {
@@ -31,7 +32,7 @@ export function AdminPage() {
       setUsers(userList)
       setRequests(requestList)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '회원 목록을 불러오지 못했습니다.')
+      setError(errorText(err, '회원 목록을 불러오지 못했습니다.'))
     } finally {
       setLoading(false)
     }
@@ -51,7 +52,7 @@ export function AdminPage() {
       const result = await adminResetPassword(user.id)
       if (result.tempPassword) setTemporaryPassword({ userId: user.id, value: result.tempPassword })
     } catch (err) {
-      setError(err instanceof Error ? err.message : '비밀번호 초기화에 실패했습니다.')
+      setError(errorText(err, '비밀번호 초기화에 실패했습니다.'))
     } finally {
       setResettingId(null)
     }
@@ -69,7 +70,7 @@ export function AdminPage() {
       else await rejectChurchRequest(req.id)
       await loadUsers()
     } catch (err) {
-      setError(err instanceof Error ? err.message : '신청을 처리하지 못했습니다.')
+      setError(errorText(err, '신청을 처리하지 못했습니다.'))
     } finally {
       setDecidingId(null)
     }

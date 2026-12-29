@@ -7,6 +7,7 @@ import { isPendingApproval } from '../../lib/pendingApproval'
 import { ChurchPicker } from './ChurchPicker'
 import { KakaoButton } from './KakaoButton'
 import { PendingApprovalNotice } from './PendingApprovalNotice'
+import { errorText } from '../../lib/errorText'
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
@@ -75,7 +76,7 @@ export function SignupForm({ onSwitchToLogin }: SignupFormProps) {
         return
       }
       // '새 교회'에 이미 있는 교회 이름 — 교회 칸 아래 안내가 뜬다
-      setError(churchChoice.handleError(err) ? null : err instanceof Error ? err.message.replace(/^\[\d+\]\s*/, '') : '회원가입에 실패했습니다.')
+      setError(churchChoice.handleError(err) ? null : errorText(err, '회원가입에 실패했습니다.'))
     }
   }
 

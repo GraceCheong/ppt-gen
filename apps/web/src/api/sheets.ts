@@ -1,5 +1,4 @@
-import { apiFetch } from './client'
-import { getServerUrl } from './serverConfig'
+import { apiFetch, sessionFetch } from './client'
 
 export interface SheetFile {
   id: string
@@ -118,10 +117,8 @@ export async function searchSheets(params: {
 }
 
 export async function uploadSheet(formData: FormData): Promise<SheetFile | UploadConflict> {
-  const base = await getServerUrl()
-  const res = await fetch(base + '/api/sheets/upload', {
+  const res = await sessionFetch('/api/sheets/upload', {
     method: 'POST',
-    credentials: 'include',
     body: formData,
   })
   if (!res.ok) {
@@ -140,10 +137,7 @@ export async function getSheet(fileId: string): Promise<SheetFile> {
 }
 
 export async function downloadSheetFile(fileId: string): Promise<void> {
-  const base = await getServerUrl()
-  const res = await fetch(base + `/api/sheets/${fileId}/download`, {
-    credentials: 'include',
-  })
+  const res = await sessionFetch(`/api/sheets/${fileId}/download`)
   if (!res.ok) throw new Error(`[${res.status}] 다운로드 실패`)
   const disposition = res.headers.get('Content-Disposition') ?? ''
   const match = disposition.match(/filename="(.+?)"/)
@@ -231,12 +225,8 @@ export async function downloadSheetsBySongKey(
   keyRoot: string,
   keyMode: string
 ): Promise<void> {
-  const base = await getServerUrl()
   const qs = new URLSearchParams({ key_root: keyRoot, key_mode: keyMode })
-  const res = await fetch(
-    base + `/api/sheets/by-song/${encodeURIComponent(titleKey)}/download?${qs}`,
-    { credentials: 'include' }
-  )
+  const res = await sessionFetch(`/api/sheets/by-song/${encodeURIComponent(titleKey)}/download?${qs}`)
   if (!res.ok) throw new Error(`[${res.status}] 다운로드 실패`)
   const disposition = res.headers.get('Content-Disposition') ?? ''
   const match = disposition.match(/filename="(.+?)"/)

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { X, KeyRound } from 'lucide-react'
 import { useAuthStore } from '../../store/authStore'
+import { errorText } from '../../lib/errorText'
 
 interface ChangePasswordModalProps {
   onClose: () => void
@@ -31,7 +32,7 @@ export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
       await changePassword(oldPw, newPw)
       setSuccess(true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '비밀번호 변경에 실패했습니다.')
+      setError(errorText(err, '비밀번호 변경에 실패했습니다.'))
     } finally {
       setSaving(false)
     }
