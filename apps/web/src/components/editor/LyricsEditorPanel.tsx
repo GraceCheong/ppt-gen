@@ -43,7 +43,7 @@ export function LyricsEditorPanel() {
 
   if (!song) {
     return (
-      <div className="flex flex-col items-center justify-center h-full text-center p-8 gap-3 select-none">
+      <div className="flex flex-col items-center justify-center grow md:h-full text-center p-8 gap-3 select-none">
         <div className="w-12 h-12 rounded-full bg-neutral-50 border border-neutral-100 flex items-center justify-center">
           <FileText className="w-6 h-6 text-neutral-300" />
         </div>
@@ -93,7 +93,7 @@ export function LyricsEditorPanel() {
   }
 
   return (
-    <div className="flex flex-col h-full p-4 gap-4 bg-white select-none">
+    <div className="flex flex-col grow md:h-full p-4 gap-4 bg-white select-none">
       {/* 곡 제목 */}
       <div className="flex flex-col gap-1.5">
         <label className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider block">
@@ -127,7 +127,7 @@ export function LyricsEditorPanel() {
       </div>
 
       {/* 가사 */}
-      <div className="flex-1 flex flex-col min-h-0 gap-1.5">
+      <div className="flex-1 flex flex-col md:min-h-0 gap-1.5">
         <div className="flex items-center justify-between">
           <label className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">가사 내용 입력</label>
           <div className="flex items-center gap-2">
@@ -145,7 +145,7 @@ export function LyricsEditorPanel() {
         </div>
         <textarea
           data-reload-safe
-          className="flex-1 border border-neutral-200 rounded-xl px-4 py-3.5 text-xs font-mono resize-none outline-none bg-neutral-50/30 hover:bg-neutral-50/50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all min-h-0 leading-relaxed text-neutral-700"
+          className="flex-1 border border-neutral-200 rounded-xl px-4 py-3.5 text-xs font-mono resize-none outline-none bg-neutral-50/30 hover:bg-neutral-50/50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all min-h-[55svh] md:min-h-0 leading-relaxed text-neutral-700"
           value={localLyrics}
           onChange={handleLyricsChange}
           onBlur={handleLyricsBlur}
