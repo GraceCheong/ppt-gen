@@ -40,7 +40,7 @@ export function AuthGate({ children }: AuthGateProps) {
 
   // mode === 'unauthenticated' → 로그인/회원가입/Guest 선택 화면
   if (location.pathname === KAKAO_SIGNUP_PATH) {
-    return <KakaoSignupForm onCancel={() => { setScreen('login'); navigate('/', { replace: true }) }} />
+    return <KakaoSignupForm onCancel={() => { setScreen('login'); navigate('/app', { replace: true }) }} />
   }
   if (screen === 'signup') {
     return <SignupForm onSwitchToLogin={() => setScreen('login')} />
