@@ -285,71 +285,95 @@ def generate_temp_password() -> str:
 
 # ── 비밀번호 찾기 (관리자 승인) ──────────────────────────────────────────────
 
-def create_password_reset_request(user_id: str) -> str:
-    """비밀번호 초기화 요청을 생성하고, 관리자 승인용 토큰(raw)을 반환한다."""
+# 비밀번호 찾기는 로그인 없이 누를 수 있고, 요청마다 관리자에게 메일이 간다 — 관리자 메일함과 메일 한도(하루 100통)를 지킨다
+RESET_NOTICE_INTERVAL = timedelta(hours=1)  # 같은 회원은 기다리는 요청이 있으면 이 사이에 한 번만 알린다
+RESET_NOTICES_PER_DAY = 30  # 서버 전체
+
+
+class ResetLimitReached(Exception):
+    """서버 전체의 하루 요청 수를 다 썼다."""
+
+
+def create_password_reset_request(user_id: str) -> Optional[str]:
+    """비밀번호 초기화 요청을 만들고, 관리자 승인용 토큰(raw)을 반환한다.
+
+    방금 알린 요청이 아직 기다리고 있으면 None — 관리자에게 또 알리지 않는다. 하루 한도를 다 썼으면 ResetLimitReached.
+    관리자에게 알리지 못한 요청은 지우므로(discard_password_reset_request) 남아 있는 줄이 곧 알린 횟수다.
+    없는 아이디로 누른 것은 세지 않는다 — 세면 누구나 남의 하루 한도를 다 쓸 수 있다.
+    """
     token = secrets.token_urlsafe(32)
-    token_hash = _hash_token(token)
     now = datetime.now(timezone.utc)
-    expires = now + timedelta(hours=PASSWORD_RESET_TTL_HOURS)
     with sqlite3.connect(history_db_path()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute(
+            "SELECT 1 FROM password_reset_requests WHERE user_id = ? AND status = 'pending' AND requested_at > ?",
+            (user_id, (now - RESET_NOTICE_INTERVAL).isoformat()),
+        ).fetchone():
+            return None
+        (today,) = conn.execute(
+            "SELECT COUNT(*) FROM password_reset_requests WHERE requested_at > ?",
+            ((now - timedelta(days=1)).isoformat(),),
+        ).fetchone()
+        if today >= RESET_NOTICES_PER_DAY:
+            raise ResetLimitReached
         conn.execute(
             "INSERT INTO password_reset_requests "
             "(token_hash, user_id, status, requested_at, expires_at) VALUES (?, ?, 'pending', ?, ?)",
-            (token_hash, user_id, now.isoformat(), expires.isoformat()),
+            (_hash_token(token), user_id, now.isoformat(), (now + timedelta(hours=PASSWORD_RESET_TTL_HOURS)).isoformat()),
         )
-        conn.commit()
     return token
 
 
+def discard_password_reset_request(token: str) -> None:
+    """관리자에게 알리지 못한 요청을 지운다 — 남겨 두면 1시간 동안 다시 눌러도 알리지 않는다."""
+    with sqlite3.connect(history_db_path()) as conn:
+        conn.execute("DELETE FROM password_reset_requests WHERE token_hash = ?", (_hash_token(token),))
+
+
 def get_password_reset_request(token: str) -> Optional[dict]:
-    """토큰으로 요청과 대상 회원 정보를 함께 반환한다."""
-    token_hash = _hash_token(token)
+    """토큰으로 요청과 대상 회원 정보를 함께 반환한다. 기다리다 기한이 지난 요청의 status는 'expired'다."""
     with sqlite3.connect(history_db_path()) as conn:
         conn.row_factory = sqlite3.Row
         row = conn.execute(
             """
-            SELECT r.status, r.requested_at, r.expires_at,
+            SELECT CASE WHEN r.status = 'pending' AND r.expires_at <= ? THEN 'expired' ELSE r.status END AS status,
+                   r.requested_at, r.decided_at, r.expires_at,
                    u.id AS user_id, u.nickname, u.church, u.email
             FROM password_reset_requests r
             JOIN users u ON r.user_id = u.id
             WHERE r.token_hash = ?
             """,
-            (token_hash,),
+            (datetime.now(timezone.utc).isoformat(), _hash_token(token)),
         ).fetchone()
     return dict(row) if row else None
 
 
 def decide_password_reset_request(token: str, approve: bool) -> Optional[dict]:
-    """승인/거절 처리. 이미 처리되었거나 만료된 요청이면 상태만 반환하고 아무 작업도 하지 않는다.
-    승인 시 반환값에 임시 비밀번호(temp_password)가 포함된다.
+    """기다리는 요청을 승인·거절로 바꾸고 회원 정보를 준다. 없거나, 이미 처리했거나, 기한이 지난 요청이면 None.
+
+    확인과 변경이 한 문장이라, 승인을 두 번 눌러도 한 번만 처리된다.
+    같은 회원의 다른 요청도 같이 닫는다 — 남은 메일의 링크로 승인하면 회원이 새로 정한 비밀번호가 또 초기화된다.
+    비밀번호는 바꾸지 않는다. 메일을 보낸 뒤에 set_password로 바꾸고, 보내지 못했으면 reopen_password_reset_request로 되돌린다.
     """
-    req = get_password_reset_request(token)
-    if req is None:
-        return None
-
-    now = datetime.now(timezone.utc)
-    if req["status"] != "pending":
-        return {**req, "temp_password": None}
-    if datetime.fromisoformat(req["expires_at"]) < now:
-        _finalize_password_reset_request(token, "expired", now)
-        return {**req, "status": "expired", "temp_password": None}
-
-    new_status = "approved" if approve else "rejected"
-    _finalize_password_reset_request(token, new_status, now)
-
-    temp_password: str | None = None
-    if approve:
-        temp_password = generate_temp_password()
-        set_password(req["user_id"], temp_password)
-
-    return {**req, "status": new_status, "temp_password": temp_password}
-
-
-def _finalize_password_reset_request(token: str, status: str, decided_at: datetime) -> None:
     token_hash = _hash_token(token)
+    now = datetime.now(timezone.utc).isoformat()
+    with sqlite3.connect(history_db_path()) as conn:
+        changed = conn.execute(
+            """
+            UPDATE password_reset_requests SET status = ?, decided_at = ?
+            WHERE status = 'pending' AND user_id = (
+                SELECT user_id FROM password_reset_requests WHERE token_hash = ? AND status = 'pending' AND expires_at > ?
+            )
+            """,
+            ("approved" if approve else "rejected", now, token_hash, now),
+        ).rowcount
+    return get_password_reset_request(token) if changed else None
+
+
+def reopen_password_reset_request(req: dict) -> None:
+    """방금 한 승인(decide_password_reset_request의 결과)을 되돌린다 — 관리자가 같은 링크로 다시 승인할 수 있게."""
     with sqlite3.connect(history_db_path()) as conn:
         conn.execute(
-            "UPDATE password_reset_requests SET status = ?, decided_at = ? WHERE token_hash = ?",
-            (status, decided_at.isoformat(), token_hash),
+            "UPDATE password_reset_requests SET status = 'pending', decided_at = NULL WHERE user_id = ? AND decided_at = ?",
+            (req["user_id"], req["decided_at"]),
         )
-        conn.commit()
