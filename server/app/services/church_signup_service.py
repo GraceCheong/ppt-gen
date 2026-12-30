@@ -53,7 +53,7 @@ def _church_taken(conn: sqlite3.Connection, name: str) -> bool:
 
 
 def _user_id_taken(conn: sqlite3.Connection, user_id: str) -> bool:
-    return auth_service.is_reserved(user_id) or conn.execute(
+    return auth_service.is_reserved(user_id) or user_id in auth_service.TOOL_NAMES or conn.execute(
         "SELECT 1 FROM users WHERE id = ? UNION ALL SELECT 1 FROM church_signup_requests WHERE user_id = ? LIMIT 1",
         (user_id, user_id),
     ).fetchone() is not None
@@ -68,7 +68,8 @@ def pending_church_named(name: str) -> bool:
 
 
 def user_id_taken(user_id: str) -> bool:
-    """회원이 쓰거나, 승인을 기다리는 신청이 쓰거나, 관리자·슈퍼 목록에 있는 아이디 (아이디 중복 확인 · 가입 · 카카오 아이디 만들기)."""
+    """새로 쓸 수 없는 아이디 — 회원이나 승인을 기다리는 신청이 쓰는 아이디, 관리자·슈퍼 목록의 아이디, 도구가 쓰는 이름
+    (아이디 중복 확인 · 가입 · 카카오 아이디 만들기)."""
     with _connect() as conn:
         return _user_id_taken(conn, user_id)
 
@@ -161,7 +162,8 @@ def approve(request_id: str) -> dict:
     """승인 — 교회(+초대 코드)·회원(신청 때 만든 비밀번호 해시 그대로)·카카오 연동을 만들고 신청을 지운다. 한 트랜잭션.
 
     없거나 이미 처리한 신청이면 LookupError. 그 사이 같은 이름(띄어쓰기 무시)의 교회, 같은 아이디의 회원,
-    이 카카오 계정과 연동된 회원이 생겼으면 ApprovalConflict — 아무것도 바꾸지 않는다 (관리자는 거절하면 된다).
+    이 카카오 계정과 연동된 회원이 생겼거나 그 아이디가 관리자 목록에 들어갔으면 ApprovalConflict — 아무것도 바꾸지 않는다
+    (관리자는 거절하면 된다).
     쓰기 잠금(BEGIN IMMEDIATE) 안에서 확인하고 만든다 — 두 번 빨리 눌러도 하나만 되고 나머지는 LookupError(404).
     확인을 지나친 UNIQUE·외래키 충돌도 500이 아니라 ApprovalConflict(409).
     """
@@ -181,6 +183,8 @@ def approve(request_id: str) -> dict:
             raise ApprovalConflict("같은 이름의 교회가 이미 있습니다.")
         if conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone():
             raise ApprovalConflict("같은 아이디의 회원이 이미 있습니다.")
+        if auth_service.is_reserved(user_id):  # 신청한 뒤에 목록에 넣었다 — 승인하면 신청한 사람이 관리자가 된다
+            raise ApprovalConflict("관리자 목록에 있는 아이디라 승인할 수 없습니다.")
         if kakao_id and conn.execute(
             "SELECT 1 FROM user_kakao_links WHERE kakao_id = ?", (kakao_id,)
         ).fetchone():

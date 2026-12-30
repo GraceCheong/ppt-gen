@@ -204,6 +204,11 @@ MEMBER_MARKS = (
 )
 
 
+# 도구가 위 자료에 남기는 이름 (tools/song_db.py, tools/monthly_tags, 예전 드라이브 동기화) — 회원 아이디로는 쓰지 못한다.
+# 그 아이디로 가입한 회원을 지우면 자동으로 단 표시까지 지워진다
+TOOL_NAMES = frozenset({"auto-lyrics", "auto-monthly", "song_db", "gdrive_sync"})
+
+
 def erase_member(conn: sqlite3.Connection, user_id: str) -> None:
     """회원과, 다른 표에 적힌 그 아이디를 지운다 — 트랜잭션은 부르는 쪽(delete_user)에서.
 

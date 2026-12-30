@@ -2,6 +2,7 @@
 
 회원 정보(계정·세션·카카오 연동·비밀번호 초기화 요청·싫어요 표)는 지우고, 교회가 함께 쓰는 자료는 남기되 적힌 아이디만 지운다."""
 import os
+import re
 import sqlite3
 import sys
 
@@ -139,11 +140,14 @@ def test_only_admins_delete_members_and_never_an_admin_or_super(env):
         "admin1": False, "super1": False, "u1": True, "u2": True, "b1": True, "kakao_1001": True}
 
 
-def test_delete_is_limited_per_minute_like_password_reset(env, monkeypatch):
+def test_delete_and_password_reset_are_limited_across_members(env, monkeypatch):
+    """주소에 회원 아이디가 있어도 회원마다 따로 세지 않는다 — 여러 회원을 잇달아 지우거나 초기화하지 못하게."""
     env.rate_limiter.reset()
     monkeypatch.setattr(env.rate_limiter, "enabled", True)
     admin = env.client("admin1")
-    assert [admin.delete("/auth/admin/users/nobody").status_code for _ in range(11)] == [404] * 10 + [429]
+    assert [admin.delete(f"/auth/admin/users/nobody{i}").status_code for i in range(12)] == [404] * 10 + [429] * 2
+    # 비밀번호 초기화는 따로 센다
+    assert [admin.post(f"/auth/admin/users/nobody{i}/reset-password").status_code for i in range(12)] == [404] * 10 + [429] * 2
     env.rate_limiter.reset()
 
 
@@ -271,6 +275,32 @@ def test_ids_on_the_admin_and_super_lists_cannot_be_taken(env):
         assert "session" not in c.cookies
     assert _all(env.db, "SELECT COUNT(*) FROM church_signup_requests") == [(0,)]
     assert _all(env.db, "SELECT COUNT(*) FROM users WHERE id IN ('admin2', 'super2')") == [(0,)]
+
+
+def test_approving_a_request_whose_id_was_added_to_the_list_later_is_refused(env, monkeypatch):
+    """신청한 뒤에 그 아이디를 관리자 목록에 넣었으면, 승인하는 순간 신청한 사람이 관리자가 된다."""
+    r = env.client().post("/auth/signup", json={"church": "새교회", "nickname": "누구", "id": "later", "pw": "pw-123456", "email": "x@example.com"})
+    assert r.status_code == 403  # 신청이 됐다
+    monkeypatch.setattr(env.auth, "ADMIN_USERS", frozenset({"admin1", "later"}))
+    admin = env.client("admin1")
+    (req,) = admin.get("/auth/admin/church-requests").json()["requests"]
+    r = admin.post(f"/auth/admin/church-requests/{req['id']}/approve")
+    assert r.status_code == 409 and "관리자 목록" in r.json()["detail"]
+    assert _all(env.db, "SELECT COUNT(*) FROM users WHERE id = 'later'") == [(0,)]
+    assert _all(env.db, "SELECT COUNT(*) FROM churches WHERE name = '새교회'") == [(0,)]
+    assert admin.delete(f"/auth/admin/church-requests/{req['id']}").status_code == 200  # 거절은 된다
+
+
+def test_names_the_tools_leave_on_data_cannot_be_taken(env):
+    """도구가 자료에 남기는 이름으로 가입한 회원을 지우면, 자동으로 단 표시까지 지워진다."""
+    root = os.path.join(os.path.dirname(__file__), "..", "tools")
+    with open(os.path.join(root, "song_db.py"), encoding="utf-8") as f:
+        used = set(re.findall(r'"--by", default="([^"]+)"', f.read()))
+    with open(os.path.join(root, "monthly_tags", "tag_songs.py"), encoding="utf-8") as f:
+        used |= set(re.findall(r'^CREATED_BY = "([^"]+)"', f.read(), re.M))
+    assert len(used) == 3 and used <= env.auth.TOOL_NAMES  # 도구의 이름을 바꾸면 목록도 같이
+    for name in env.auth.TOOL_NAMES:
+        assert env.client().get("/auth/check-id", params={"id": name}).json() == {"available": False}, name
 
 
 def test_kakao_signup_avoids_an_id_on_the_admin_list(env, monkeypatch):
