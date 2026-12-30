@@ -6,7 +6,7 @@ import { GUIDES, findGuide, nextGuides } from '../src/content/guides/index.ts'
 import { FAQ } from '../src/content/faq.ts'
 import { appRedirectUrl, isUnknownPublicPath } from '../src/constants/site.ts'
 
-const PAGES = new Set(['/', '/guide', '/faq', '/about', '/privacy', ...GUIDES.map(g => `/guide/${g.slug}`)])
+const PAGES = new Set(['/', '/guide', '/faq', '/about', '/privacy', '/terms', ...GUIDES.map(g => `/guide/${g.slug}`)])
 
 test('글 주소는 겹치지 않고 주소에 쓸 수 있는 글자만 쓴다', () => {
   assert.equal(new Set(GUIDES.map(g => g.slug)).size, GUIDES.length)
