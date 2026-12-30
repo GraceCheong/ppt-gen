@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Church, Clipboard, KeyRound, RefreshCw, Search, ShieldCheck, Users } from 'lucide-react'
+import { Church, Clipboard, KeyRound, RefreshCw, Search, ShieldCheck, Trash2, Users } from 'lucide-react'
 import {
-  adminResetPassword, approveChurchRequest, fetchAdminUsers, rejectChurchRequest,
+  adminDeleteUser, adminResetPassword, approveChurchRequest, fetchAdminUsers, rejectChurchRequest,
   type AdminUserInfo, type ChurchRequestInfo,
 } from '../api/auth'
 import { errorText } from '../lib/errorText'
@@ -14,6 +14,10 @@ function requestTime(iso: string): string {
   return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
 
+const joinedDate = (user: AdminUserInfo) => (user.created_at ? new Date(user.created_at).toLocaleDateString('ko-KR') : '-')
+
+const ACTION = 'inline-flex items-center gap-1.5 rounded-md border border-neutral-200 px-2.5 py-1.5 text-xs font-semibold text-neutral-600 disabled:opacity-50'
+
 export function AdminPage() {
   const queryClient = useQueryClient()
   const [users, setUsers] = useState<AdminUserInfo[]>([])
@@ -24,6 +28,7 @@ export function AdminPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [resettingId, setResettingId] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [temporaryPassword, setTemporaryPassword] = useState<{ userId: string; value: string } | null>(null)
   const [copied, setCopied] = useState(false)
 
@@ -65,6 +70,27 @@ export function AdminPage() {
     }
   }
 
+  async function handleDelete(user: AdminUserInfo) {
+    const isLastMember = users.filter(u => u.church === user.church).length === 1
+    const question = [
+      `${user.nickname} (${user.id}) · ${user.church}`,
+      ...(isLastMember ? ['이 교회의 마지막 회원입니다.'] : []),
+      '이 회원을 삭제할까요? 되돌릴 수 없습니다.',
+    ].join('\n')
+    if (!window.confirm(question)) return
+    setDeletingId(user.id)
+    setError(null)
+    try {
+      await adminDeleteUser(user.id)
+      setUsers(list => list.filter(u => u.id !== user.id))
+      setTemporaryPassword(shown => (shown?.userId === user.id ? null : shown))
+    } catch (err) {
+      setError(errorText(err, '회원을 삭제하지 못했습니다.'))
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
   async function handleDecide(req: ChurchRequestInfo, approve: boolean) {
     const question = approve
       ? `'${req.church}' 교회를 만들고 ${req.nickname}님의 가입을 승인할까요?`
@@ -93,6 +119,19 @@ export function AdminPage() {
   const normalizedQuery = query.trim().toLowerCase()
   const filteredUsers = users.filter(user =>
     !normalizedQuery || [user.id, user.nickname, user.church].some(value => value.toLowerCase().includes(normalizedQuery)),
+  )
+
+  const renderActions = (user: AdminUserInfo) => (
+    <>
+      <button type="button" onClick={() => void handleReset(user)} disabled={resettingId === user.id} className={`${ACTION} hover:border-primary-200 hover:bg-primary-50 hover:text-primary-700`}>
+        <KeyRound className="h-3.5 w-3.5" />{resettingId === user.id ? '처리 중' : '비밀번호 초기화'}
+      </button>
+      {user.can_delete && (
+        <button type="button" onClick={() => void handleDelete(user)} disabled={deletingId !== null} className={`${ACTION} hover:border-danger-200 hover:bg-danger-50 hover:text-danger-600`}>
+          <Trash2 className="h-3.5 w-3.5" />{deletingId === user.id ? '처리 중' : '삭제'}
+        </button>
+      )}
+    </>
   )
 
   return (
@@ -179,25 +218,41 @@ export function AdminPage() {
           </div>
 
           {loading ? <p className="px-4 py-10 text-center text-sm text-neutral-400">불러오는 중...</p> : filteredUsers.length === 0 ? <p className="px-4 py-10 text-center text-sm text-neutral-400">회원이 없습니다.</p> : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[620px] text-left text-sm">
-                <thead className="bg-neutral-50 text-xs text-neutral-500">
-                  <tr><th className="px-4 py-3 font-semibold">아이디</th><th className="px-4 py-3 font-semibold">닉네임</th><th className="px-4 py-3 font-semibold">교회</th><th className="px-4 py-3 font-semibold">이메일</th><th className="px-4 py-3 font-semibold">가입일</th><th className="px-4 py-3 text-right font-semibold">관리</th></tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-100">
-                  {filteredUsers.map(user => (
-                    <tr key={user.id} className="hover:bg-neutral-50/70">
-                      <td className="px-4 py-3 font-semibold text-neutral-800">{user.id}{user.is_admin && <span className="ml-2 rounded bg-primary-50 px-1.5 py-0.5 text-[10px] text-primary-600">관리자</span>}</td>
-                      <td className="px-4 py-3 text-neutral-600">{user.nickname}</td>
-                      <td className="px-4 py-3 text-neutral-600">{user.church}</td>
-                      <td className="px-4 py-3 text-neutral-500">{user.email || <span className="text-neutral-300">미등록</span>}</td>
-                      <td className="px-4 py-3 text-xs text-neutral-400">{user.created_at ? new Date(user.created_at).toLocaleDateString('ko-KR') : '-'}</td>
-                      <td className="px-4 py-3 text-right"><button type="button" onClick={() => void handleReset(user)} disabled={resettingId === user.id} className="inline-flex items-center gap-1.5 rounded-md border border-neutral-200 px-2.5 py-1.5 text-xs font-semibold text-neutral-600 hover:border-primary-200 hover:bg-primary-50 hover:text-primary-700 disabled:opacity-50"><KeyRound className="h-3.5 w-3.5" />{resettingId === user.id ? '처리 중' : '비밀번호 초기화'}</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <>
+              {/* 휴대폰은 표 대신 목록 — 가로로 밀지 않고 버튼까지 보이게 */}
+              <ul className="divide-y divide-neutral-100 md:hidden">
+                {filteredUsers.map(user => (
+                  <li key={user.id} className="px-4 py-3">
+                    <p className="break-words text-sm font-semibold text-neutral-800">
+                      {user.nickname}
+                      {user.is_admin && <span className="ml-2 rounded bg-primary-50 px-1.5 py-0.5 text-[10px] text-primary-600">관리자</span>}
+                    </p>
+                    <p className="mt-0.5 break-words text-xs text-neutral-500">{user.id} · {user.church}</p>
+                    <p className="mt-0.5 break-words text-[11px] text-neutral-400">{user.email || '이메일 미등록'} · {joinedDate(user)}</p>
+                    <div className="mt-2 flex flex-wrap gap-2">{renderActions(user)}</div>
+                  </li>
+                ))}
+              </ul>
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full min-w-[700px] text-left text-sm">
+                  <thead className="bg-neutral-50 text-xs text-neutral-500">
+                    <tr><th className="px-4 py-3 font-semibold">아이디</th><th className="px-4 py-3 font-semibold">닉네임</th><th className="px-4 py-3 font-semibold">교회</th><th className="px-4 py-3 font-semibold">이메일</th><th className="px-4 py-3 font-semibold">가입일</th><th className="px-4 py-3 text-right font-semibold">관리</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-100">
+                    {filteredUsers.map(user => (
+                      <tr key={user.id} className="hover:bg-neutral-50/70">
+                        <td className="px-4 py-3 font-semibold text-neutral-800">{user.id}{user.is_admin && <span className="ml-2 rounded bg-primary-50 px-1.5 py-0.5 text-[10px] text-primary-600">관리자</span>}</td>
+                        <td className="px-4 py-3 text-neutral-600">{user.nickname}</td>
+                        <td className="px-4 py-3 text-neutral-600">{user.church}</td>
+                        <td className="px-4 py-3 text-neutral-500">{user.email || <span className="text-neutral-300">미등록</span>}</td>
+                        <td className="whitespace-nowrap px-4 py-3 text-xs text-neutral-400">{joinedDate(user)}</td>
+                        <td className="px-4 py-3"><div className="flex justify-end gap-2 whitespace-nowrap">{renderActions(user)}</div></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
       </div>

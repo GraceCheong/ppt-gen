@@ -27,6 +27,8 @@ export interface AdminUserInfo {
   email: string
   created_at: string
   is_admin: boolean
+  /** 삭제할 수 있는 회원 — 관리자·악보 드라이브 슈퍼는 아니다 */
+  can_delete: boolean
 }
 
 /** 승인을 기다리는 새 교회 가입 신청 (관리자 화면) — 승인하면 교회·회원이 생기고, 거절하면 지워진다 */
@@ -131,6 +133,11 @@ export async function adminResetPassword(
     { method: 'POST', body: JSON.stringify(newPw ? { new_pw: newPw } : {}) },
   )
   return { tempPassword: res.temp_password }
+}
+
+/** 회원 삭제 — 되돌릴 수 없다. 교회와 교회 자료(예배 기록·악보·태그)는 남는다 */
+export async function adminDeleteUser(userId: string): Promise<void> {
+  await apiFetch(`/auth/admin/users/${encodeURIComponent(userId)}`, { method: 'DELETE' })
 }
 
 // ── 카카오 ───────────────────────────────────────────────────────────────────

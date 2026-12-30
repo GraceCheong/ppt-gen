@@ -1,5 +1,8 @@
 import { apiFetch, holdReload, sessionFetch } from './client'
 
+/** 악보·폴더에 적힌 사람 — 삭제된 회원이면 비어 있다 */
+export const personName = (id: string | null) => id || '알 수 없음'
+
 export interface SheetFile {
   id: string
   folder_id: string | null

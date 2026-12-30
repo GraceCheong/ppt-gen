@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react'
 import { X, Download, Pencil, ChevronLeft, ChevronRight, FileText, FileX, Upload } from 'lucide-react'
-import { downloadSheetFile } from '../../api/sheets'
+import { downloadSheetFile, personName } from '../../api/sheets'
 import type { SheetFile } from '../../api/sheets'
 import { formatKey, UploadModal } from './UploadModal'
 
@@ -222,7 +222,7 @@ export function PreviewModal({ file, versions, onClose, onEdit }: PreviewModalPr
           <div className="px-4 py-2 border-t border-neutral-100 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-neutral-400 shrink-0">
             <span className="truncate max-w-[150px] sm:max-w-none" title={current.original_filename}>파일: {current.original_filename}</span>
             <span>크기: {(current.size_bytes / 1024).toFixed(0)}KB</span>
-            <span className="truncate max-w-[100px] sm:max-w-none">업로더: {current.uploaded_by}</span>
+            <span className="truncate max-w-[100px] sm:max-w-none">업로더: {personName(current.uploaded_by)}</span>
             <span>{formatDate(current.uploaded_at)}</span>
           </div>
         </div>
