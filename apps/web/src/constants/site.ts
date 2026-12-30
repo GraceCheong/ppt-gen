@@ -17,6 +17,16 @@ const PUBLIC_ONLY_HOSTS = new Set(['sccatempo.app', 'www.sccatempo.app'])
 /** AdSense 게시자 ID — index.html의 광고 스크립트, public/ads.txt와 같은 값 */
 export const ADSENSE_CLIENT = 'ca-pub-4380367797710421'
 
+export const ADSENSE_SCRIPT_URL = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`
+
+/** 작업 화면 아래 광고 단위 ID — AdSense 승인 뒤에 넣는다. 비어 있으면 칸도 광고 스크립트도 없다 */
+export const APP_AD_SLOT: string = ''
+
+/** 광고 코드를 넣는 공개 글 페이지인지 — 빌드 때 그 HTML에만 넣는다. 개인정보처리방침·404·앱 화면에는 없다 */
+export function hasAds(path: string): boolean {
+  return path === '/' || path === '/faq' || path === '/about' || path === '/guide' || path.startsWith('/guide/')
+}
+
 /** 개인정보 보호책임자 연락처 — 개인정보처리방침과 공개 페이지 바닥글에 나온다 */
 export const CONTACT_EMAIL = 'ddoa@kakao.com'
 

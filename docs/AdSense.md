@@ -19,7 +19,7 @@
 
 | 파일 | 내용 |
 |---|---|
-| `apps/web/index.html` | `<head>`에 AdSense 스크립트와 `google-adsense-account` 메타 태그 |
+| `apps/web/index.html` | `<head>`에 `google-adsense-account` 메타 태그 (광고 스크립트는 빌드 때 공개 글 페이지 HTML에만 넣는다) |
 | `apps/web/public/ads.txt` | `google.com, pub-4380367797710421, DIRECT, f08c47fec0942fa0` |
 | `apps/web/public/robots.txt` | 모든 크롤러 허용, 사이트맵 주소 |
 | `apps/web/src/content/` | 공개 글과 자주 묻는 질문. 글을 더하면 목록·HTML·`sitemap.xml`에 함께 들어간다 |
@@ -27,7 +27,7 @@
 | `apps/web/src/pages/PrivacyPage.tsx` | 개인정보처리방침 (AdSense 쿠키 고지 포함) |
 | `apps/web/src/prerender.tsx`, `apps/web/scripts/prerender.mjs` | `npm run build` 마지막에 공개 페이지를 HTML로 미리 그린다 → `dist/home.html`, `dist/guide/…/index.html` 등과 `dist/404.html`, `dist/sitemap.xml`. 자바스크립트를 실행하지 않는 크롤러도 내용을 읽는다 |
 | `apps/web/src/constants/site.ts` | 앱 주소, 게시자 ID, 개인정보 보호책임자 이메일 |
-| `apps/web/src/components/ads/AdSenseBanner.tsx` | 광고 단위 컴포넌트 (아직 어느 화면에도 두지 않음) |
+| `apps/web/src/components/ads/AdSenseBanner.tsx` | 광고 단위 컴포넌트 (작업 화면 맨 아래 자리만 있고 `APP_AD_SLOT`이 비어 있어 꺼짐) |
 | `deploy/Caddyfile` | 운영 웹 서버 설정 — 서버의 `/etc/caddy/Caddyfile`과 같게 둔다 |
 
 ## 루트 도메인 연결 (한 번)
@@ -75,11 +75,11 @@ DNS가 들어가 있으면 Caddy가 1분 안에 `sccatempo.app`과 `www` 인증�
 
 ## 광고 넣기 (승인 뒤)
 
-- 직접 넣기: AdSense에서 디스플레이 광고 단위를 만들고 `<AdSenseBanner slot="광고 단위 ID" />`를 둔다. 경로가 바뀔 때마다 칸을 새로 만들어 광고를 다시 요청한다.
+- 직접 넣기: AdSense에서 디스플레이 광고 단위를 만들고 ID를 `apps/web/src/constants/site.ts`의 `APP_AD_SLOT`에 넣으면 작업 화면 맨 아래에 나온다. 경로가 바뀔 때마다 칸을 새로 만들어 광고를 다시 요청한다.
 - 자동 광고를 켜면 로그인 화면이나 앱 화면에도 광고가 들어갈 수 있다. 켜려면 자동 광고 설정의 '페이지 제외'로 앱 화면을 뺀다.
 - 두지 않을 곳 (AdSense 정책):
   - 로그인·가입 화면, 작업 진행 팝업처럼 운영자 콘텐츠가 없는 화면
-  - 가사 편집기와 악보 드라이브 — 가사와 악보는 저작권이 있는 내용이라 옆에 광고를 붙이면 안 된다
+  - 가사 편집칸 바로 옆과 악보 드라이브 — 가사와 악보는 저작권이 있는 내용이라 옆에 광고를 붙이면 안 된다
 
 ## 개인정보처리방침 고치기
 
@@ -105,7 +105,7 @@ curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' http://sccatempo.app/a
 첫 화면 HTML에 AdSense 스크립트와 소개 글이 들어 있어야 한다 (자바스크립트 없이 받은 그대로):
 
 ```bash
-curl -sS https://sccatempo.app/ | grep -oE 'adsbygoogle\.js\?client=ca-pub-4380367797710421|<title>[^<]*|몇 분 만에 만드세요'
+curl -sS https://sccatempo.app/ | grep -oE 'adsbygoogle\.js\?client=ca-pub-4380367797710421|<title>[^<]*|송리더 지옥에서 해방돼'
 ```
 
 개인정보처리방침에 AdSense 쿠키 고지가 들어 있어야 한다:

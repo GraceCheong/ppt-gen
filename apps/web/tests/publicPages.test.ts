@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { GUIDES, findGuide, nextGuides } from '../src/content/guides/index.ts'
 import { FAQ } from '../src/content/faq.ts'
-import { appRedirectUrl, isUnknownPublicPath } from '../src/constants/site.ts'
+import { APP_AD_SLOT, appRedirectUrl, hasAds, isUnknownPublicPath } from '../src/constants/site.ts'
+import { loadAdScript } from '../src/lib/adScript.ts'
 
 const PAGES = new Set(['/', '/guide', '/faq', '/about', '/privacy', ...GUIDES.map(g => `/guide/${g.slug}`)])
 
@@ -51,4 +52,24 @@ test('Caddyfile의 앱 화면 경로가 site.ts의 APP_PATHS와 같다', () => {
   const inSite = [...site.match(/APP_PATHS = new Set\(\[([^\]]*)\]/)![1].matchAll(/'([^']+)'/g)].map(m => m[1])
   const lines = [...caddy.matchAll(/not path (.*)/g)].map(m => m[1].split(' ')).flat()
   for (const path of inSite) assert.ok(lines.includes(`/${path}`), path)
+})
+
+test('광고 코드는 공개 글 페이지에만 — index.html(앱 화면)에는 없다', () => {
+  for (const path of ['/', '/guide', '/faq', '/about', ...GUIDES.map(g => `/guide/${g.slug}`)]) assert.ok(hasAds(path), path)
+  for (const path of ['/privacy', '/404', '/app', '/signup/kakao']) assert.ok(!hasAds(path), path)
+  assert.doesNotMatch(readFileSync(new URL('../index.html', import.meta.url), 'utf8'), /adsbygoogle\.js/)
+})
+
+test('작업 화면: 광고 단위 ID가 비어 있고, 스크립트는 한 번만 넣는다', () => {
+  assert.equal(APP_AD_SLOT, '')
+  const added: { src?: string }[] = []
+  const doc = {
+    querySelector: () => added[0] ?? null,
+    createElement: () => ({}),
+    head: { appendChild: (el: { src?: string }) => added.push(el) },
+  } as unknown as Document
+  loadAdScript(doc)
+  loadAdScript(doc)
+  assert.equal(added.length, 1)
+  assert.match(added[0].src!, /adsbygoogle\.js\?client=ca-pub-/)
 })

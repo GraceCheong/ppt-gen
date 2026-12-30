@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
+import { leavesAdPage } from '../../lib/adScript'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { CONTACT_EMAIL } from '../../constants/site'
 
@@ -61,6 +62,7 @@ export function PublicLayout({ children, title, landing = false, backdrop }: Pub
           {!landing && (
             <Link
               to="/app"
+              reloadDocument={leavesAdPage()}
               className="ml-auto rounded-lg bg-primary-600 px-3.5 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-primary-700 sm:ml-0"
             >
               시작하기
