@@ -4,7 +4,7 @@ import type { Block } from '../content/types'
 import { CONTACT_EMAIL } from '../constants/site'
 
 const BODY: Block[] = [
-  { type: 'p', text: '경배와 찬양 PPT 만드는 게 힘들어서 PO,RR을 만들었습니다. 곡과 순서를 넣으면 가사 PPT가 나오고, 그 주에 누가 섬겼고 무슨 곡을 불렀는지도 남겨 둘 수 있습니다.' },
+  { type: 'p', text: '경배와 찬양 PPT 만드는 게 힘들어서 PO,RR을 만들었습니다. 곡과 순서를 넣으면 가사 PPT가 나옵니다. 그 주에 누가 섬겼고 무슨 곡을 불렀는지도 남겨 둡니다.' },
   { type: 'p', text: '가입하지 않아도 PPT는 만들 수 있습니다. 로그인하면 같은 교회 사람끼리 일정과 악보를 같이 봅니다. 새로 가입하는 교회는 관리자가 확인한 뒤에 열어 드립니다.' },
   { type: 'p', text: '[가이드](/guide)에 나오는 곡과 가사, 사람 이름은 다 지어낸 것입니다. 틀린 내용이 있으면 알려 주세요.' },
   { type: 'h2', text: '문의' },
