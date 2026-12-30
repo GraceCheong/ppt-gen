@@ -67,7 +67,25 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 
 **셋리스트 패널**
 - dnd-kit 드래그 정렬 + 모바일 ▲▼ 버튼 (`SetlistPanel`, `SongCard`)
-- 가사 편집기, 진행 순서 입력 (텍스트 입력 + 파트 배지 — 클릭해 파트를 붙이던 프리셋/삭제 버튼은 제거)
+- 가사 편집기(입력이 0.4초 멈추면 저장, 화면이 닫히면 바로 저장), 진행 순서 입력 (텍스트 입력 + 파트 배지 — 클릭해 파트를 붙이던 프리셋/삭제 버튼은 제거)
+- 작업 중인 셋리스트(곡·고른 곡·템플릿·PPT 설정)는 계정마다 따로, 손님도 따로다 (`store/projectStore.ts`, 2026-12-30 사용자가 정함 — 그 전에는 한 브라우저의 모든 계정이 한 칸을 같이 써서, 로그아웃하고 다른 사람이 로그인하면 앞 사람의 셋리스트가 보였다)
+  - 이 브라우저에만 저장한다(기기 사이에 이어지지 않는다). 로그아웃해도 남아 있고 다시 로그인하면 그대로다. 새 계정은 빈 셋리스트·기본 설정으로 시작한다
+  - 손님으로 만들던 곡은 세 가지가 모두 맞을 때만 로그인·가입한 계정으로 옮긴다: 이 탭에서 손님으로 쓰다가 들어왔고(sessionStorage 표시), 손님에게 곡이 있고, 그 계정에 곡이 없을 때. 곡 목록과 고른 곡만 옮기고 손님 칸에서는 뺀다 — 교회 컴퓨터에서 앞 손님의 셋리스트를 받지 않게, 템플릿은 교회 기본이 골라지게
+  - 나누기 전에 있던 셋리스트(`porr-project`)는 그 뒤 처음 들어온 계정(또는 손님)이 통째로 이어 받는다
+- '목록 붙여넣기' (`PasteSongs`, 규칙은 `lib/setlistPaste.ts`, 2026-12-29): 카톡 등에서 받은 곡 목록을 한 번에 지금 셋리스트 뒤에 붙인다 (지우지 않는다). 버튼은 '노래 검색해 추가'가 위 한 줄, '직접 추가'·'목록 붙여넣기'가 아래 (데스크톱 셋리스트 칸이 272px라 셋이 한 줄에 안 들어간다). 설명 줄 없이 입력칸 placeholder만. 휴대폰의 셋리스트 칸은 화면 높이의 45%인데 입력칸이 열려 있는 동안은 내용만큼 늘린다(`AppShell`) — 주소창이 보이는 낮은 화면에서 '추가' 버튼이 가사 칸 밑에 가려 눌리지 않았다 (2026-12-30)
+  - 한 줄에 한 곡 — '제목 순서'·'순서 제목'·제목만, 캘린더 '셋리스트 기록'과 같은 파서(`lib/repertoire.ts`). 여기서만 더 읽는 것: 줄 앞 번호·글머리('1. ' '④' '- '), 괄호 안 순서('(v-c-b)'), 제목 줄 + 순서 줄(예전 레파토리 글, `porr_core/repertoire.py`), 영어 제목 앞뒤의 순서('Born again v c b'). 영어 제목의 끝 단어('Way Maker'의 'Maker')는 순서로 보지 않는다
+  - 조성·괄호 메모('(G)' · 'Bb' · 'G키' · '- G' · '(손경민)')는 찾기 전에 떼고, 모르는 곡도 뗀 제목으로 넣는다. 서버는 제목의 ', ' 뒤에 영문자가 둘 이상이면 앞부분만 곡 제목으로 보아서(`split_display_title`) '예배합니다, 기도합니다 (Am)'을 그대로 물으면 다른 곡 '예배합니다'가 온다. 홀로 쓴 한 글자('은혜 C')도 조성이다 — 기록된 진행 순서는 모두 두 파트 이상
+  - 곡은 `/api/lyrics/by-title`로 찾는다 (띄어쓰기만 다른 제목·합친 곡의 옛 이름·영어 제목) — 제목은 곡 마스터, 가사와 함께. 순서는 줄에 적힌 것이 먼저, 없으면 가사 DB의 것. 모르는 곡은 적힌 제목으로 (가사 없이). 하나라도 찾다가 실패하면(404가 아닌 오류) 아무것도 넣지 않고 글을 그대로 둔다 — 가사 있는 곡이 빈 가사로 들어가지 않게
+
+**열린 탭 자동 갱신** (`lib/autoUpdate.ts` 판단 + `components/layout/AutoUpdate.tsx` 화면, 2026-12-30 사용자 요청)
+- 배포 뒤 열려 있던 탭이 스스로 새 화면으로 바뀐다. 탭이 돌리는 묶음(진입 js·css 이름)과 `GET /index.html`이 가리키는 묶음이 다르면 `location.reload()` — '더 새것이면'이 아니라 '다르면'이라 되돌리는 배포도 따라간다. 서버에는 5분에 한 번까지만 묻고, 앱 화면에서만 돈다(공개 페이지·개발 서버는 아님). 안내 문구는 없다
+- 잃을 것이 없는 때에만 연다: 앱을 연 직후, 다른 페이지로 옮긴 뒤, 로그인·로그아웃 뒤, 30분 넘게 떠나 있다가 탭으로 돌아왔을 때. 저장·올리기 요청이나 파일 내려받기가 가는 중이거나, 창이 열려 있거나, 넣고 아직 보내지 않은 글이 있으면 다음 때까지 기다린다. 서버에 닿지 않을 때(물었는데 5초 안에 못 받음, 연결 끊김)도 열지 않는다 — 되던 화면이 브라우저의 오류 화면이 된다
+- 새로 만들 때 지킬 것
+  - 화면을 덮는 창(`fixed inset-0`)은 여는 상자에 `role="dialog" aria-modal="true"`를 단다 (`autoUpdate.test.ts`가 소스를 훑어 확인한다)
+  - 바뀔 때마다 저장하는 입력칸과 검색칸에는 `data-reload-safe`를 단다. 없으면 사용자가 넣은 글이 있는 동안 새로 열지 않는다
+  - 끊기면 안 되는 일 중 GET 요청은 `holdReload`로 감싼다 (GET이 아닌 요청은 `sessionFetch`가 알아서)
+- 손님은 손님 그대로 이어진다(한 번 쓰는 sessionStorage 표시 — 손으로 새로고침하면 로그인 화면). 같은 판 때문에 두 번 열지 않고, 5분 안에 잇따라 열지도 않는다. 옛 조각을 못 받으면(`vite:preloadError`) 그 페이지를 한 번 새로 연다
+- 배포할 때 묶음 파일(`assets`)을 먼저, `index.html`을 마지막에 올린다 — 열린 탭이 `index.html`을 보고 새로 연다
 
 **DeckPanel**
 - 슬라이드당 줄 수 / 글자 수 설정 (`type="text" inputMode="numeric"`, blur 시 검증)
@@ -157,16 +175,25 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 - `index.html` `<head>`에 AdSense 스크립트·`google-adsense-account` 메타(`ca-pub-4380367797710421`), `public/ads.txt`·`robots.txt` (루트 `.gitignore`의 `*.txt` 예외)
 - 주소: 루트 도메인 `sccatempo.app`이 AdSense 사이트 — 같은 빌드를 서빙하고, 앱 화면을 열면 `AppGate`가 `porr.sccatempo.app`으로 보낸다 (`constants/site.ts`). `www`는 Caddy가 루트로 301. 운영 Caddy 설정은 `deploy/Caddyfile` (`/`→home.html, `/privacy`→privacy/index.html, 있는 파일은 그대로, 나머지는 index.html. 루트 도메인에서 앱 화면도 파일도 아닌 주소는 404.html + 404 — 앱 화면 경로를 더하면 `site.ts`의 `APP_PATHS`와 Caddyfile `@unknown`을 함께 고친다)
 - `AdSenseBanner`(`components/ads/`): 광고 단위 한 칸, 경로가 바뀌면 다시 요청. 아직 어느 화면에도 두지 않았다 — 로그인·가입, 가사 편집기, 악보 드라이브(저작권 있는 내용)에는 두지 않는다
-- 개인정보 보호책임자 이메일은 `CONTACT_EMAIL`, 방침 시행일은 `PrivacyPage.tsx`의 `EFFECTIVE_DATE`. 회원 정보·쿠키·위탁 업체가 바뀌면 방침도 고친다
+- 개인정보 보호책임자 이메일은 `CONTACT_EMAIL`, 방침 시행일은 `PrivacyPage.tsx`의 `EFFECTIVE_DATE`. 회원 정보·쿠키·브라우저 저장소·위탁 업체가 바뀌면 방침도 고친다
 
 **카카오 로그인 · 내 정보 (`/me`)**
 - 로그인·회원가입 화면의 카카오 버튼 → 카카오 동의 → `/auth/kakao/callback`: 연동된 회원이면 로그인, 없으면 카카오 가입 화면(`/signup/kakao` — 교회·닉네임만 입력). 새 교회 가입 신청이 승인을 기다리는 카카오 계정이면 가입 화면 대신 로그인 화면에 승인 대기 안내(`/?kakao=pending`)
 - 가입 화면(회원가입·카카오 가입)에는 교회 목록이 없다 — '초대 코드'·'새 교회' 중 하나를 골라 코드나 새 교회 이름을 적는다, 처음은 초대 코드 (`useChurchChoice` + `ChurchPicker`, 2026-12-28 사용자가 정함 — 그 전에는 '교회를 고르세요' 목록 + 직접 입력, 2026-12-27까지는 첫 교회를 미리 골라 둬서 그대로 가입하면 남의 교회 이력을 봤다). 교회 이름 목록 `GET /auth/churches`는 410. '새 교회'에 이미 있는 교회 이름(띄어쓰기만 달라도)을 적고 가입을 누르면 서버의 400을 받아 그 칸 아래 '이미 있는 교회예요. 교회 멤버에게 초대 코드를 받아 가입해 주세요.'와 '초대 코드 입력' 버튼을 보여 준다 — 입력은 그대로, 이름 확인 주소는 따로 두지 않는다(교회 이름을 하나씩 맞혀 보는 길을 늘리지 않게. 2026-12-28 사용자가 정함). 코드 칸에 영문·숫자가 아닌 글자(한글 자판으로 친 'ㅏ7ㅡ2…' 등)가 있으면 누를 때 '영문과 숫자로 입력하세요.' (`inviteCodeProblem`, 2026-12-28 사용자가 정함 — 그 전에는 8자면 서버의 '초대 코드가 맞지 않습니다'만 나왔다)
 - **교회 초대 코드** (`church_service`, `churches.invite_code`): 가입할 교회는 `auth.signup_church`가 정한다 (회원가입·카카오 가입 공통). 교회 이름 없이 코드만 오면 그 코드의 교회 (`church_for_code`, 맞는 교회가 없으면 403). 교회 이름이 오면 예전처럼 — 이미 있는 교회면 그 교회 코드가 맞아야 하고(없으면 400, 틀리면 403, `require_invite_code`), 띄어쓰기만 다른 이름('우리 교회' ↔ '우리교회')도 이미 있는 교회로 보고 코드가 맞으면 그 교회 이름으로 가입한다(`churches_named`, 2026-12-28 — 그 전에는 빈 교회가 하나 더 생겼다). 보이지 않는 글자(zero-width space 같은 서식 문자, 한글 채움 문자 'ㅤ', 점자 빈칸 U+2800)만 다른 이름도 같고, 그런 글자뿐인 이름은 이름이 없는 것과 같다(`name_key`). 없는 교회는 바로 만들지 않고 관리자 승인 신청이 된다 — 승인할 때 교회와 코드가 생긴다 (아래 '새 교회 가입 승인'. 교회 이름과 같이 온 코드는 예전 화면 호환으로 보지 않는다). 둘 다 없으면 400
-- **새 교회 가입 승인** (`church_signup_service`, `church_signup_requests`, 2026-12-28 사용자가 정함 — "새로운 교회 가입은 관리자 승인을 통해서만 가입 가능하게 해줘"): 없는 교회 이름으로 가입하면(회원가입·카카오 가입) 회원 대신 신청을 남기고 403 '관리자 승인 후 로그인할 수 있어요.'(세션 없음) — 승인 전에는 계정도 교회도 없다. '새 교회'를 고르면 가입 버튼이 '가입 신청'이고, 신청에는 보이지 않는 글자를 뺀 교회 이름을 저장한다(`visible_name` — 관리자가 보는 이름이 실제 이름). 가입 화면은 폼 자리에 그 문구 하나와 '로그인으로 돌아가기'만(`PendingApprovalNotice`), 승인 전에 로그인하면 아이디·비밀번호가 맞을 때만 같은 문구(파란 안내 상자, 틀리면 예전처럼 401). 관리자는 회원 관리(`/admin`) '새 교회 신청'에서 승인(교회+초대 코드·회원·카카오 연동을 쓰기 잠금 안의 한 트랜잭션으로 — 두 번 눌러도 하나만 되고 나머지는 404, 그 사이 같은 이름 교회·같은 아이디·연동된 카카오가 생겼거나 다른 UNIQUE 충돌이면 409)·거절(신청을 지운다). 신청 중인 아이디·카카오 계정·교회 이름(띄어쓰기 무시 — 이미 있는 교회와 같은 400)은 다른 가입이 쓰지 못한다. 메일은 보내지 않는다 (SMTP 없음). 초대 코드로 이미 있는 교회에 가입하는 것은 그대로 바로 된다
+- **새 교회 가입 승인** (`church_signup_service`, `church_signup_requests`, 2026-12-28 사용자가 정함 — "새로운 교회 가입은 관리자 승인을 통해서만 가입 가능하게 해줘"): 없는 교회 이름으로 가입하면(회원가입·카카오 가입) 회원 대신 신청을 남기고 403 '관리자 승인 후 로그인할 수 있어요.'(세션 없음) — 승인 전에는 계정도 교회도 없다. '새 교회'를 고르면 가입 버튼이 '가입 신청'이고, 신청에는 보이지 않는 글자를 뺀 교회 이름을 저장한다(`visible_name` — 관리자가 보는 이름이 실제 이름). 가입 화면은 폼 자리에 그 문구 하나와 '로그인으로 돌아가기'만(`PendingApprovalNotice`), 승인 전에 로그인하면 아이디·비밀번호가 맞을 때만 같은 문구(파란 안내 상자, 틀리면 예전처럼 401). 관리자는 회원 관리(`/admin`) '새 교회 신청'에서 승인(교회+초대 코드·회원·카카오 연동을 쓰기 잠금 안의 한 트랜잭션으로 — 두 번 눌러도 하나만 되고 나머지는 404, 그 사이 같은 이름 교회·같은 아이디·연동된 카카오가 생겼거나 다른 UNIQUE 충돌이면 409)·거절(신청을 지운다). 신청 중인 아이디·카카오 계정·교회 이름(띄어쓰기 무시 — 이미 있는 교회와 같은 400)은 다른 가입이 쓰지 못한다. 메일은 보내지 않는다 — 관리자는 머리글에서 안다: 기다리는 신청이 있으면 프로필 버튼에 점, 메뉴의 '회원 관리' 옆에 신청 수 (`churchRequestsQuery` — 관리자만 요청하고, 회원 관리와 같은 캐시라 승인·거절하면 바로 바뀐다, 2026-12-29). 초대 코드로 이미 있는 교회에 가입하는 것은 그대로 바로 된다
 - 코드는 8자리(0·O·1·I 없음), 'ABCD-EFGH'로 보이고 입력은 대소문자·띄어쓰기·'-'를 가리지 않는다. 회원은 내 정보(`InviteCodeRow`)에서 보고 복사하거나 새로 만든다 — 새로 만들면 예전 코드로는 가입할 수 없고, 이미 가입한 회원은 그대로다
 - 카카오로 가입한 회원: 아이디 `kakao_<카카오 회원번호>`, 비밀번호 없음(`password_hash=''` — 아이디·비밀번호 로그인은 늘 실패), 이메일은 카카오가 확인한 주소만 받고 이메일 등록 안내 창은 띄우지 않음
 - 내 정보(프로필 메뉴 → `/me`): 교회·닉네임·아이디·이메일(등록/변경), 비밀번호 변경, 카카오 연동/해제. 연동은 카카오 계정 하나 ↔ 회원 하나(`user_kakao_links`), 비밀번호 없는 회원은 해제 불가. 연동한 회원은 아이디·비밀번호 로그인도 그대로 된다
+- **회원 삭제** (회원 관리 `/admin`, `auth_service.delete_user`, 2026-12-30 사용자 요청): 관리자만. 관리자·슈퍼 목록의 아이디(본인도 여기 든다)는 지울 수 없다 — 화면은 목록 응답의 `can_delete`로만 '삭제'를 보여 준다. 확인 창에 닉네임·아이디·교회, 그 교회의 마지막 회원이면 그것도 적는다
+  - 계정·세션·카카오 연동·비밀번호 초기화 요청·싫어요 표는 지운다(`MEMBER_ROWS`). 교회 자료(예배 기록, 악보·템플릿·태그, 싫어요 곡)는 남기고 적힌 아이디만 ''로 바꾼다(`MEMBER_MARKS`) — 화면에는 '알 수 없음'. 교회와 초대 코드는 마지막 회원을 지워도 남는다
+  - 새 표나 열에 회원 아이디를 적기 시작하면 그 목록에도 넣는다 (`test_delete_member.py`가 DB 구조를 훑어 빠진 열을 찾는다)
+  - 카카오 쪽 연결은 끊지 않는다 (카카오 앱 Admin 키가 있어야 한다)
+- **비밀번호 찾기 메일** (`auth.request_password_reset`, `email_service`, 2026-12-30): 아이디를 적으면 이메일이 등록된 관리자에게 승인 링크(48시간)가 가고, 승인하면 회원 이메일로 임시 비밀번호가 간다. 메일은 이 일에만 쓴다 (업체 Resend, 설정은 `.env`의 `PORR_SMTP_*`·`PORR_PUBLIC_BASE_URL`)
+  - 로그인 없이 누를 수 있어 메일 수를 막는다: 같은 회원은 1시간에 한 번(그 사이에 또 누르면 같은 안내만), 서버 전체는 하루 30번(넘으면 429). 관리자에게 알리지 못했으면 요청을 남기지 않고 503 '관리자에게 직접 문의해 주세요'
+  - 승인은 메일을 먼저 보내고, 보냈을 때만 비밀번호를 바꾼다. 못 보냈으면 비밀번호는 그대로고 같은 링크로 다시 승인할 수 있다. 하나를 승인·거절하면 그 회원의 다른 링크도 닫힌다
+  - 승인 화면은 서버가 그리는 HTML이고 앱과 같은 주소에서 열린다 (`_reset_page`) — 회원이 적은 글자는 `escape`를 거쳐 넣고, 응답 헤더(CSP)로도 스크립트를 막는다
+  - `send_email`은 다 보낼 때까지 기다린다. `async` 함수에서는 `run_in_threadpool`로 부른다 (바로 부르면 그동안 서버 전체가 멈춘다). 로그에 메일 주소·닉네임을 적지 않는다
 - 카카오로 로그인한 세션(`auth_sessions.login_method='kakao'`)은 웹이 열릴 때(`/auth/me`)마다 만료를 30일 뒤로 늘리고 쿠키도 다시 준다
 - 설정(`.env`): `PORR_KAKAO_REST_API_KEY`(비어 있으면 카카오 버튼이 안 보임), `PORR_KAKAO_REDIRECT_URI`(카카오 앱에 등록한 주소와 글자까지 같게), 카카오 앱에서 Client Secret을 켰으면 `PORR_KAKAO_CLIENT_SECRET`
 
@@ -222,9 +249,14 @@ DELETE /auth/kakao/link                      # 연동 해제 — 비밀번호 �
 GET    /auth/church/invite                   # 내 교회 초대 코드 {church, invite_code} — 로그인 필요
 POST   /auth/church/invite                   # 초대 코드 새로 만들기 (예전 코드 무효) — 로그인 필요, 시간당 10번
 POST   /auth/signup                          # 새 교회면 승인 신청만 — 403 '관리자 승인 후 로그인할 수 있어요.' (코드로 이미 있는 교회면 가입 + 로그인)
+POST   /auth/password-reset/request          # {id} → 관리자에게 승인 메일 — 한 사람 분당 5번, 같은 회원 1시간 1번, 서버 전체 하루 30번(429), 알리지 못하면 503
+GET    /auth/admin/password-reset/{token}    # 메일의 승인 링크 — 로그인 없이 여는 HTML 화면 (이하 동일)
+POST   /auth/admin/password-reset/{token}/approve  # 회원에게 임시 비밀번호 메일 → 보냈으면 비밀번호를 바꾼다
+POST   /auth/admin/password-reset/{token}/reject   # 거절 — 회원에게 안내 메일
 GET    /auth/admin/church-requests           # 승인을 기다리는 새 교회 가입 신청 (오래된 것부터) — 관리자 전용 (이하 동일)
 POST   /auth/admin/church-requests/{id}/approve  # 승인 — 교회·초대 코드·회원(카카오면 연동)을 만든다, 그 사이 겹치는 게 생겼으면 409
 DELETE /auth/admin/church-requests/{id}     # 거절 — 신청을 지운다
+DELETE /auth/admin/users/{id}                # 회원 삭제 — 관리자·슈퍼 목록의 아이디(본인 포함)는 403. 교회 자료는 남고 적힌 아이디만 지운다
 ```
 
 ### Legacy (예전 데스크톱 앱용 — 설치된 앱 호환을 위해 유지)
@@ -245,9 +277,9 @@ POST   /lyrics                               # 로그인 필요 (2026-12-27부�
 
 ```
 api/
-  client.ts        apiFetch 공통 함수, sessionFetch (모든 API 요청이 거치는 fetch — 401이면 로그인을 다시 확인)
+  client.ts        apiFetch 공통 함수, sessionFetch (모든 API 요청이 거치는 fetch — 401이면 로그인을 다시 확인), holdReload (끝날 때까지 탭을 스스로 새로 열지 않게)
   history.ts       fetchHistory, saveHistoryEntry, updateHistoryEntry, updateHistoryRoles
-  lyrics.ts        searchLyrics, fetchRecentLyrics, bulkSaveToLyricsDb, downloadLyrics
+  lyrics.ts        searchLyrics, fetchRecentLyrics, fetchLyricsByTitle (없는 곡만 null, 다른 오류는 던짐), bulkSaveToLyricsDb, downloadLyrics
   exports.ts       createPptxJob, createSonglistJob
   jobs.ts          pollJob
   templates.ts     fetchTemplates
@@ -263,9 +295,9 @@ components/
   editor/          LyricsEditor, SequenceInput
   history/         CalendarView (달 이동 + 토요일 상세패널 + RolesEditModal), MonthGrid (월별 달력), MonthRoster (목록 = 한 달 담당표), RoleLabel (리더·반주·지원 색 라벨), StaffCardDialog (일정표 이미지 공유)
   public/          ArticleBody (공개 글 본문), GuideCard (글 목록 한 칸)
-  layout/          RootLayout, Header, BottomNav, PublicLayout (공개 페이지 머리글·바닥글), LandingBackdrop (첫 화면 배경 효과)
+  layout/          RootLayout, Header, BottomNav, PublicLayout (공개 페이지 머리글·바닥글), LandingBackdrop (첫 화면 배경 효과), AutoUpdate (배포 뒤 열린 탭 새로 열기)
   lyrics/          LyricsSearchDialog
-  setlist/         SetlistPanel, SongCard (▲▼ + drag handle)
+  setlist/         SetlistPanel, SongCard (▲▼ + drag handle), PasteSongs (곡 목록 붙여넣기)
   share/           ShareImageDialog (공유 이미지 — 미리 그려 두고 공유 창 또는 PNG 저장. 일정표·연간 결산)
   stats/           StatsLayout (재미로 보는 통계 — 워십 그래프 / 열일 랭킹 / 연간 결산 탭), StatsNotice (손님·기록 없음 안내), RoleTopCard (역할별 1위)
   tags/            TagInput (칩 입력 + 자동완성), SongTagsField (/app 편집기 태그), TagChips (태그 표시 — 곡 검색·악보 목록)
@@ -287,7 +319,11 @@ lib/
   inviteCode.ts    가입 화면 초대 코드 확인 (서버와 같은 규칙 — 8자리, 대소문자·띄어쓰기·'-' 무시, 영문·숫자만)
   errorText.ts     화면에 보여 줄 오류 문구 — apiFetch 오류의 '[401] ' 같은 상태 번호를 뗀다 (오류를 보여 줄 때는 이 함수로)
   queryClient.ts   화면 캐시(react-query) 만들기 — 계정마다 하나
+  autoUpdate.ts    배포 뒤 열린 탭을 새로 열지 정하기 (묶음 비교, 5분·30분, 두 번 열지 않기, 손님 이어 가기)
   pendingApproval.ts  새 교회 가입 승인 대기 — 서버 403 문구 알아보기 (가입·로그인 화면)
+  churchRequests.ts  새 교회 신청 목록 쿼리 — 머리글 신청 수와 회원 관리가 같이 쓴다 (관리자만 요청)
+  repertoire.ts    레파토리 글 파서 — 한 줄에 한 곡 (캘린더 '셋리스트 기록' + 작업 화면 '목록 붙여넣기')
+  setlistPaste.ts  셋리스트 '목록 붙여넣기' — 줄 읽기(번호·조성·괄호 메모·순서 줄)와 곡 찾기
 
 constants/
   site.ts          앱 주소, 루트 도메인 → 앱 주소 보내기, AdSense 게시자 ID, 개인정보 보호책임자 이메일
@@ -302,15 +338,15 @@ pages/
   StaffStatsPage.tsx  열일 랭킹 /graph/staff (연도별 · 역할별 횟수)
   YearReviewPage.tsx  연간 결산 /graph/year (한 해 숫자 · 많이 부른 곡 · 역할별 1위 · 결산 공유)
   DrivePage.tsx    악보
-  AdminPage.tsx    관리자 (새 교회 신청 승인·거절, 사용자·비밀번호)
+  AdminPage.tsx    관리자 (새 교회 신청 승인·거절, 회원 비밀번호 초기화·삭제 — 휴대폰은 표 대신 목록)
   DislikePage.tsx  이 노래 싫어요 (랭킹 + 임베드 + 링크 추가, 카드/목록 보기)
   MyPage.tsx       내 정보 (계정, 비밀번호, 카카오 연동)
 
 prerender.tsx      공개 페이지를 HTML로 미리 그리는 SSR 진입점 (scripts/prerender.mjs가 부름)
 
 store/
-  projectStore.ts  Zustand (songs, selectedSongId, templateId, settings)
-  authStore.ts     Zustand (로그인 상태, kakaoEnabled, refreshUser, 계정마다 새로 만드는 화면 캐시 queryClient)
+  projectStore.ts  Zustand (songs, selectedSongId, templateId, settings) — 계정마다 따로 만들고 저장한다, 화면에서는 useProjectStore()
+  authStore.ts     Zustand (로그인 상태, kakaoEnabled, refreshUser, 계정마다 새로 만드는 화면 캐시 queryClient, 그 계정의 셋리스트 projectStore)
 
 types/
   lyrics.ts, jobs.ts, project.ts
@@ -348,23 +384,27 @@ types/
 | 인덱스 | PK와 같은 열의 인덱스는 만들지 않고, 행 단위 조회 열에는 인덱스 (`_migrate_tune_indexes`, `test_db_migration.py`가 검사) | 중복 인덱스는 쓰기만 느리게 하고, 인덱스 없는 조회는 매번 전체 스캔 |
 | DB 파일 내려받기 | `/api/history/db`는 관리자만, 예전 데스크톱 앱용 `/history/db`는 410 (`test_history_db_download.py`) | DB 파일에 회원 이메일·비밀번호 해시·카카오 연동이 들어 있다. 2026-12-27까지 레거시 경로로 누구나 받을 수 있었다 |
 | 손님이 바꿀 수 없는 것 | 가사 저장(`/lyrics`, `/api/lyrics`, `/api/lyrics/bulk`)과 템플릿 업로드·삭제·기본값은 로그인. FLO 찾기는 손님도 되지만 저장은 로그인 사용자 요청만 (`test_write_routes_guard.py`) | 가사 DB는 모든 교회가 같이 쓰고 'manual'이 가장 앞선다. 손님 템플릿 공간(`guest`)은 모든 손님이 같이 써서, 한 손님이 올리거나 기본값을 바꾸면 모든 손님에게 보였다 (2026-12-27까지) |
-| 횟수 제한 기준 IP | `rate_limit.client_ip`: Cloudflare 주소에서 온 요청은 `CF-Connecting-IP`, 아니면 접속 주소. 서버 전체 제한은 `key_func=everyone` | 운영에서 서버가 보는 접속 주소는 모두 Cloudflare 주소라 그대로 세면 여러 사람이 한 칸을 나눠 쓴다. 헤더는 누구나 넣을 수 있어 Cloudflare에서 온 요청일 때만 믿는다. Cloudflare 주소 목록이 바뀌면 `CLOUDFLARE_NETWORKS`도 고친다 |
+| 횟수 제한 기준 IP | `rate_limit.client_ip`: Cloudflare 주소에서 온 요청은 `CF-Connecting-IP`, 아니면 접속 주소. 서버 전체 제한은 `key_func=everyone`. 주소가 아니라 기능(함수)마다 센다(`key_style="endpoint"`) | 운영에서 서버가 보는 접속 주소는 모두 Cloudflare 주소라 그대로 세면 여러 사람이 한 칸을 나눠 쓴다. 헤더는 누구나 넣을 수 있어 Cloudflare에서 온 요청일 때만 믿는다. Cloudflare 주소 목록이 바뀌면 `CLOUDFLARE_NETWORKS`도 고친다. slowapi 기본값은 주소마다 세어, `/auth/admin/users/{id}`처럼 주소에 변수가 있으면 회원마다 따로 세졌다 (2026-12-30까지) |
 | FLO 찾기 스레드 | `state.lyrics_executor`(1개) — PPT·송리스트 카드의 `state.executor`와 따로 | 같은 스레드를 쓰면 FLO 찾기가 몰릴 때 모든 사람의 PPT 생성이 멈춘다. 한 번에 하나씩이라 FLO에도 요청이 겹치지 않는다 |
 | 템플릿 크기 한도 | 다른 업로드와 같은 50MB(`PORR_MAX_UPLOAD_MB`) + 디스크 여유 1GB(`MIN_FREE_DISK_BYTES`) | 쓰는 템플릿 하나가 110MB(움직이는 GIF 배경 + 내장 글꼴 19MB)라 10MB 같은 작은 한도는 정상 템플릿을 막는다. 디스크가 작아(여유 약 2GB) 업로드가 디스크를 채우지 않게 |
 | 템플릿 이름 → 파일 | `template_service._template_file_in`: 폴더 목록에서 같은 이름만 찾는다 (삭제, PPT·송리스트 카드의 템플릿 조회) — `test_template_service.py` | 입력으로 경로를 만들면 '../'로 다른 교회 폴더의 템플릿이나 서버의 다른 .pptx를 가리킬 수 있었고, 삭제만 이름을 따로 다듬어 띄어쓰기·괄호 있는 템플릿을 못 지웠다 (2026-12-27까지) |
 | 교회 초대 코드 | 가입할 때만 확인. 교회마다 코드 하나(`churches.invite_code`, UNIQUE, NULL=아직 없음 — 서버 시작 때 채움), 그 교회 회원 누구나 보고 새로 만든다. 코드는 그대로 저장 (`test_church_invite.py`) | 2026-12-27까지는 교회를 고르기만 하면 그 교회 이력을 보고 고치고 지울 수 있었다. 회원이 코드를 언제든 다시 보여 줘야 해서 해시가 아니라 그대로 둔다(DB 파일은 관리자만 받는다). 32⁸(약 1조) 가지라 가입 횟수 제한(분당 5번)으로는 맞힐 수 없다. 이미 있는 교회는 교회 관리자 역할이 없어 승인 대신 코드(교회 회원이 나눠 준다), 새 교회는 서비스 관리자가 승인한다(아래 '새 교회 가입 승인', 2026-12-28). 가입 화면은 목록 없이 코드로 교회를 찾고 교회 이름 목록(`/auth/churches`)은 닫았다 — 목록이 있으면 누구나 교회 이름을 본다 (2026-12-28) |
 | 새 교회 가입 승인 | 신청은 회원과 다른 표(`church_signup_requests`)에 두고, 승인할 때 교회·회원·카카오 연동을 한 트랜잭션으로 만든다. 신청을 받으면 2xx가 아니라 403 + 문구 (`test_church_signup_approval.py`) | 신청을 회원 표에 '대기' 상태로 두면 로그인·세션·관리자 목록·서버 시작 때 회원에서 교회를 채우는 마이그레이션까지 모두 상태를 봐야 하고, 하나라도 빠지면 승인 전에 로그인되거나 교회가 생긴다. 403인 까닭: 배포 전에 열린 예전 화면은 가입이 2xx면 회원 정보 없이 로그인된 것처럼 바뀌는데, 403이면 그 문구를 오류 칸에 보여 준다. 이미 있는 교회는 초대 코드(교회 회원이 정함), 새 교회는 서비스 관리자 승인 |
+| 비밀번호 찾기의 하루 한도 | slowapi로 요청을 세지 않고 `password_reset_requests`에서 하루 안에 만든 줄을 센다 — 관리자에게 알린 요청만 줄로 남는다 (`test_password_reset.py`) | 요청을 세면 없는 아이디로 30번만 눌러도 그날 아무도 비밀번호를 찾지 못한다. 줄은 서버를 다시 켜도 남아 있고, 새로 저장하는 정보가 없다 |
+| 관리자·슈퍼 목록의 아이디 | `.env`의 `PORR_ADMIN_USERS`·`PORR_SUPER_USERS`에 있는 아이디로는 가입할 수 없고('이미 사용 중') 삭제할 수도 없다 (`auth_service.is_reserved`). 신청한 뒤에 목록에 넣은 아이디는 승인도 409. 도구가 자료에 남기는 이름(`TOOL_NAMES` — 'auto-monthly' 등)으로도 가입할 수 없다. 관리자로 쓸 아이디는 먼저 가입한 뒤에 목록에 넣는다 | 권한을 아이디로만 정하므로, 목록에 있고 계정이 없는 아이디로 누가 가입하면 그 사람이 관리자가 된다 (2026-12-30까지 막지 않았다) |
+| 회원을 지울 때 남는 아이디 | NULL이 아니라 ''로 바꾼다 — 열이 모두 NOT NULL이라 구조를 바꾸지 않아도 되고, 아이디는 2자부터라 ''는 누구의 것도 아니다. 세션은 있는 회원에게만 만든다(`create_session`) | 아이디를 그대로 두면 같은 아이디로 새로 가입한 사람이 지운 회원이 등록한 싫어요 곡의 주인이 된다 |
 | 웹앱 catch-all | 서버의 `serve_spa`(`main.mount_web_app`)는 없는 `/api/*`·`/auth/*`와 예전 앱용 `/history/…`·`/lyrics/…` 주소에 404 JSON(`/history` 자체는 캘린더 페이지), 파일은 dist 안의 것만 준다(realpath로 확인) — `test_spa_fallback.py` | 주소를 잘못 쓴 API 요청이 200과 index.html을 받아 오류가 헷갈렸다. 예전 코드는 주소를 그대로 이어 붙여 '..'·절대 경로로 dist 밖 파일도 줄 수 있었다 (운영은 Caddy가 api·auth 같은 주소만 넘기고 dist에 그런 폴더가 없어 새지 않았다, 2026-12-28 수정) |
-| 화면 캐시와 계정 | 계정(또는 손님)이 바뀔 때마다 `QueryClient`를 새로 만든다 (`authStore`의 `enter` → `AccountQueryProvider`). 작업 중인 셋리스트(`projectStore`)는 그대로 둔다 (`authStore.test.ts`) | 쿼리 키에 계정이 없어 앞 계정의 이력·악보·템플릿이 잠깐 남았다. 한 캐시를 비우기만 하면 앞 계정의 늦은 저장 요청(`setQueryData`)이 새 계정 캐시에 쓸 수 있다 |
+| 화면 캐시와 계정 | 계정(또는 손님)이 바뀔 때마다 `QueryClient`를 새로 만든다 (`authStore`의 `enter` → `AccountProvider`) (`authStore.test.ts`) | 쿼리 키에 계정이 없어 앞 계정의 이력·악보·템플릿이 잠깐 남았다. 한 캐시를 비우기만 하면 앞 계정의 늦은 저장 요청(`setQueryData`)이 새 계정 캐시에 쓸 수 있다 |
+| 작업 중인 셋리스트와 계정 | 셋리스트 store를 계정마다 따로 만들고, `authStore`가 계정과 한 번에 바꾼다(`withProject`). 화면은 `AccountProvider`의 context로 받는다. localStorage 칸도 계정마다 하나(`porr-project:user:<아이디 해시>`, 손님은 `porr-project:guest`), 누구인지 모를 때(세션 확인 중·로그인 화면)는 저장하지 않는 빈 것 (`projectStore.test.ts`) | 한 store의 저장 칸만 바꾸면, 계정이 바뀐 뒤 늦게 끝난 요청(가사 찾기·템플릿 올리기)이 새 계정 칸에 쓴다. 칸 이름이 해시인 까닭은 카카오 아이디에 회원번호가 들어 있어서다. 예전 칸은 새 칸에 옮겨진 것을 확인한 뒤에만 지우고, 누가 들어온 뒤에 다시 생긴 것(배포 전에 연 탭이 쓴 것)은 읽지 않는다 — 다음 계정이 받지 않게 |
 | 401을 받았을 때 | API 요청은 모두 `client.ts`의 `sessionFetch`를 거친다 (올리기·내려받기도 `fetch`를 바로 부르지 않는다). 로그인 상태에서 401이 오면 `authStore`가 `/auth/me`로 다시 확인해 정말 끊겼을 때만 로그인 화면으로, 확인하지 못하면 그대로 둔다 (`authStore.test.ts`) | 세션이 만료되거나 다른 탭에서 로그아웃해도 화면은 로그인 상태로 남았다. 로그인 실패와 현재 비밀번호 틀림도 401이라 401만 보고 내보내면 안 된다 |
-| 웹 단위 테스트 | `npm test` = `node --experimental-strip-types` + resolve 훅(`scripts/ts-hooks.mjs` — 확장자 없는 상대 import를 `.ts`로), 테스트는 `apps/web/tests/*.test.ts` | 새 의존성 없이 lib의 셈(열일 랭킹·연간 결산)을 확인한다. 서버 디스크·메모리가 작아 vitest 같은 도구를 들이지 않는다 |
+| 열린 탭이 새 배포를 아는 법 | 빌드에 판 번호를 넣지 않고, `index.html`이 가리키는 진입 js·css 이름을 지금 문서의 것과 견준다. 판단과 화면을 나눠 서버·시계를 가짜로 두고 시험한다 (`autoUpdate.test.ts`) | 배포한 뒤에도 열려 있던 탭이 며칠씩 옛 화면으로 돌아, 고친 것이 안 보인다는 문의가 왔다. 빌드에 시각 같은 값을 넣으면 같은 코드의 빌드 해시가 달라져, 배포 전에 해시를 맞춰 보는 확인이 깨진다 |
+| 웹 단위 테스트 | `npm test` = `node --experimental-strip-types` + resolve 훅(`scripts/ts-hooks.mjs` — 확장자 없는 상대 import를 `.ts`로), 테스트는 `apps/web/tests/*.test.ts`. import 주소에 `?tab=2`를 붙이면 그 파일이 부르는 파일까지 새로 불러온다 — 탭을 새로 열거나 새로고침한 것처럼 (`projectStore.test.ts`) | 새 의존성 없이 lib의 셈(열일 랭킹·연간 결산)을 확인한다. 서버 디스크·메모리가 작아 vitest 같은 도구를 들이지 않는다 |
 | 서버 주소 | uvicorn은 `127.0.0.1:8010` (`deploy/ppt-gen-server.service`) | 바깥 요청은 Cloudflare → Caddy로만 들어오게. 0.0.0.0이면 Caddy를 건너뛰고 포트로 바로 붙을 수 있었다. 2026-09-15 이후 포트로 바로 온 바깥 요청은 없었다(예전 데스크톱 앱도 도메인으로 붙는다) |
 
 ---
 
 ## 향후 작업 아이디어 (우선순위 없음)
 
-- **레파토리 붙여넣기** — `V1 한나의노래\nV2 사랑해요` 형식 → setlist 자동 구성 (웹)
 - **가사 자동 다운로드** (웹) — 곡 선택 시 FLO 가사 찾기 자동 실행
 - **템플릿 미리보기** — 썸네일 이미지 생성 API + 웹 UI
 - **그래프 클러스터 필터** — 특정 곡군만 표시

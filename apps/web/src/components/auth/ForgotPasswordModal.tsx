@@ -31,7 +31,7 @@ export function ForgotPasswordModal({ onClose }: ForgotPasswordModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 backdrop-blur-xs px-4" onClick={onClose}>
-      <div className="bg-white border border-neutral-200/80 rounded-2xl shadow-2xl w-full max-w-sm" onClick={e => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="비밀번호 찾기" className="bg-white border border-neutral-200/80 rounded-2xl shadow-2xl w-full max-w-sm" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between px-6 pt-5 pb-3 border-b border-neutral-100">
           <div className="flex items-center gap-2">
             <KeyRound className="w-4 h-4 text-neutral-400" />

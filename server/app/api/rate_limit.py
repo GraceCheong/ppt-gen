@@ -52,4 +52,6 @@ def everyone(request: Request) -> str:
     return "everyone"
 
 
-limiter = Limiter(key_func=client_ip)
+# key_style="endpoint" — 주소가 아니라 기능(함수)마다 센다. 기본값은 주소마다라서 /auth/admin/users/{user_id}처럼
+# 주소에 변수가 있으면 회원마다 따로 세고, 여러 회원을 잇달아 지우는 것을 막지 못한다
+limiter = Limiter(key_func=client_ip, key_style="endpoint")

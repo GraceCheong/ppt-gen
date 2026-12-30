@@ -34,11 +34,11 @@ SQLite는 `ALTER TABLE ... DROP PRIMARY KEY`를 지원하지 않는다. `weekly_
 
 1. 회원가입 시 이메일을 필수로 받고(`users.email`), 기존 회원은 로그인 시 이메일이 없으면 등록을 유도하는 팝업을 띄운다(`EmailPromptModal`, 세션당 1회, 스킵 가능).
 2. 비밀번호를 잊은 사용자는 아이디만 입력해 초기화를 "요청"한다(`POST /auth/password-reset/request`). 이메일이 없으면 정확히 이 문구를 반환한다: "이메일 미등록으로 비밀번호 변경이 불가합니다. 이메일을 입력해주시거나, 관리자에게 문의하세요."
-3. 이메일이 있으면 `password_reset_requests`에 pending 레코드를 만들고, `ADMIN_USERS`(환경변수 `PORR_ADMIN_USERS`)에 해당하며 이메일이 등록된 관리자 전원에게 승인 링크 메일을 보낸다.
+3. 이메일이 있으면 `password_reset_requests`에 pending 레코드를 만들고, `ADMIN_USERS`(환경변수 `PORR_ADMIN_USERS`)에 해당하며 이메일이 등록된 관리자 전원에게 승인 링크 메일을 보낸다. 로그인 없이 부를 수 있어 같은 회원은 1시간에 한 번, 서버 전체는 하루 30번까지만 알린다 (2026-12-30).
 4. 관리자는 이메일의 승인 링크(`GET /auth/admin/password-reset/{token}`)를 열어 승인/거절 버튼이 있는 HTML 확인 화면을 보고, 실제 처리는 별도 POST(`/approve`, `/reject`)에서 수행한다. **GET에서 상태를 바꾸지 않는 이유**: 이메일 클라이언트/보안 스캐너가 링크를 미리 열어보는(prefetch) 경우가 흔해서, GET이 부작용을 가지면 사용자 모르게 승인/거절이 발생할 수 있다.
-5. 승인 시 `auth_service.set_password()`를 재사용해 임시 비밀번호를 발급하고 기존 세션을 모두 삭제한 뒤, 사용자 이메일로 임시 비밀번호를 발송한다. 거절 시에도 사용자에게 안내 메일을 보낸다.
+5. 승인 시 사용자 이메일로 임시 비밀번호를 보내고, 보냈을 때만 `auth_service.set_password()`를 재사용해 비밀번호를 바꾸고 기존 세션을 모두 삭제한다 (2026-12-30까지는 먼저 바꿔서, 메일이 실패하면 사용자가 들어올 수 없었다). 거절 시에도 사용자에게 안내 메일을 보낸다. 하나를 처리하면 그 사용자의 다른 요청도 같이 닫는다.
 6. 토큰은 capability-URL 패턴이다 — `secrets.token_urlsafe(32)`를 해시로 저장하고(`password_reset_requests.token_hash`), 1회성·`PORR_PASSWORD_RESET_TTL_HOURS`(기본 48시간) 만료다. 관리자가 별도로 로그인하지 않아도 링크 자체가 인증 수단이 되므로, 이메일 계정 보안이 곧 승인 권한의 보안 경계가 된다.
-7. SMTP 미설정 환경(로컬 개발 등)에서도 서버가 죽지 않도록 `email_service.send_email()`은 `PORR_SMTP_HOST`가 없으면 발송을 건너뛰고 경고 로그만 남긴다.
+7. SMTP 미설정 환경(로컬 개발 등)에서도 서버가 죽지 않도록 `email_service.send_email()`은 `PORR_SMTP_HOST`가 없으면 발송을 건너뛰고 경고 로그만 남긴다. 이때 비밀번호를 찾는 사용자에게는 관리자에게 직접 문의하라고 알린다.
 
 관련 환경변수: `PORR_SMTP_HOST/PORT/USER/PASSWORD/FROM/USE_TLS`, `PORR_PUBLIC_BASE_URL`(승인 링크의 base URL), `PORR_PASSWORD_RESET_TTL_HOURS`.
 

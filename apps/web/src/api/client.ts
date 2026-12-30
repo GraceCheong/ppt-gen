@@ -7,11 +7,29 @@ export function setUnauthorizedHandler(handler: () => void): void {
   onUnauthorized = handler
 }
 
+let held = 0
+
+/** 이 일이 끝날 때까지 탭을 스스로 새로 열지 않는다 (AutoUpdate) — 새로 열면 끊긴다.
+ *  저장·올리기 요청(GET이 아닌 것)은 sessionFetch가 붙잡고, 파일 내려받기는 부르는 쪽에서 감싼다 */
+export async function holdReload<T>(work: Promise<T>): Promise<T> {
+  held++
+  try {
+    return await work
+  } finally {
+    held--
+  }
+}
+
+export function isReloadHeld(): boolean {
+  return held > 0
+}
+
 /** 세션 쿠키를 보내는 fetch — API 요청은 모두 이 함수를 거친다 (apiFetch를 못 쓰는 파일 올리기·내려받기도).
  *  401은 만료만이 아니다(로그인 실패, 현재 비밀번호 틀림) — 응답은 그대로 돌려주어 부르는 쪽이 오류를 보여 준다. */
 export async function sessionFetch(path: string, init?: RequestInit): Promise<Response> {
   const base = await getServerUrl()
-  const res = await fetch(base + path, { credentials: 'include', ...init })
+  const request = fetch(base + path, { credentials: 'include', ...init })
+  const res = await ((init?.method ?? 'GET') === 'GET' ? request : holdReload(request))
   // /auth/me는 다시 확인할 때 쓰는 주소 — 자기 자신을 다시 부르지 않게
   if (res.status === 401 && path !== '/auth/me') onUnauthorized?.()
   return res

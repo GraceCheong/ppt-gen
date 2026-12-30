@@ -52,7 +52,7 @@ export function JobProgressDialog({ jobId, label = 'PPT', onClose, onSaveReperto
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 backdrop-blur-xs px-4">
-      <div className="bg-white border border-neutral-200/80 rounded-2xl shadow-2xl w-full max-w-xs p-6 space-y-4">
+      <div role="dialog" aria-modal="true" aria-label={`${label} 생성`} className="bg-white border border-neutral-200/80 rounded-2xl shadow-2xl w-full max-w-xs p-6 space-y-4">
         <div className="flex items-center gap-2">
           {!isDone && <Loader2 className="w-4 h-4 text-primary-500 animate-spin" />}
           {status === 'succeeded' && <CheckCircle2 className="w-4 h-4 text-success-500" />}

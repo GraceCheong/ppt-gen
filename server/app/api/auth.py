@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import re
+from html import escape
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from server.app.api.deps import require_admin, require_user
@@ -291,7 +293,11 @@ async def update_email(request: Request, ctx: AuthContext = Depends(require_user
 @router.post("/auth/password-reset/request")
 @limiter.limit("5/minute")
 async def request_password_reset(request: Request):
-    """비밀번호 찾기 요청 — 이메일이 등록되어 있으면 관리자 승인 메일을 발송한다."""
+    """비밀번호 찾기 요청 — 이메일이 등록되어 있으면 관리자 승인 메일을 발송한다.
+
+    로그인 없이 누를 수 있어 메일 수를 막는다 (auth_service.create_password_reset_request): 같은 회원은 1시간에 한 번
+    (다시 눌러도 같은 안내), 서버 전체는 하루 30번(429). 관리자에게 알리지 못했으면 접수했다고 하지 않는다(503).
+    """
     data = await request.json()
     user_id = str(data.get("id") or "").strip()
 
@@ -304,16 +310,14 @@ async def request_password_reset(request: Request):
             detail="이메일 미등록으로 비밀번호 변경이 불가합니다. 이메일을 입력해주시거나, 관리자에게 문의하세요.",
         )
 
-    token = auth_service.create_password_reset_request(user_id)
-    approve_url = f"{PUBLIC_BASE_URL}/auth/admin/password-reset/{token}"
-    subject = f"[PO,RR] 비밀번호 초기화 승인 요청 — {user['nickname']} ({user_id})"
-    body = (
-        f"{user['church']} {user['nickname']}님({user_id})이 비밀번호 초기화를 요청했습니다.\n\n"
-        f"아래 링크를 열어 승인 또는 거절을 선택해주세요 (발급 후 {PASSWORD_RESET_TTL_HOURS}시간 동안만 유효합니다):\n"
-        f"{approve_url}\n"
-    )
-    for admin_email in auth_service.list_admin_emails():
-        email_service.send_email(admin_email, subject, body)
+    try:
+        token = auth_service.create_password_reset_request(user_id)
+    except auth_service.ResetLimitReached:
+        raise HTTPException(429, detail="요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.")
+    # 메일은 이벤트 루프 밖에서 — 여기서 바로 보내면 다 보낼 때까지 서버의 모든 요청이 멈춘다
+    if token and not await run_in_threadpool(_ask_admins, user, token):
+        auth_service.discard_password_reset_request(token)
+        raise HTTPException(503, detail="관리자에게 알리지 못했습니다. 관리자에게 직접 문의해 주세요.")
 
     return {
         "ok": True,
@@ -321,74 +325,119 @@ async def request_password_reset(request: Request):
     }
 
 
+def _ask_admins(user: dict, token: str) -> bool:
+    """관리자에게 승인 링크를 보낸다. 한 명에게라도 보냈으면 True."""
+    church, nickname = email_service.one_line(user["church"]), email_service.one_line(user["nickname"])
+    subject = f"[PO,RR] 비밀번호 초기화 승인 요청 — {nickname} ({user['id']})"
+    body = (
+        f"{church} {nickname}님({user['id']})이 비밀번호 초기화를 요청했습니다.\n\n"
+        f"아래 링크를 열어 승인 또는 거절을 선택해주세요 (발급 후 {PASSWORD_RESET_TTL_HOURS}시간 동안만 유효합니다):\n"
+        f"{PUBLIC_BASE_URL}/auth/admin/password-reset/{token}\n"
+    )
+    return any([email_service.send_email(to, subject, body) for to in auth_service.list_admin_emails()])
+
+
 @router.get("/auth/admin/password-reset/{token}", response_class=HTMLResponse)
 def admin_password_reset_confirm_page(token: str):
     """관리자가 이메일 링크를 클릭했을 때 보여주는 승인/거절 확인 화면."""
     req = auth_service.get_password_reset_request(token)
-    if req is None:
-        return _reset_html("존재하지 않거나 만료된 요청입니다.")
-    if req["status"] != "pending":
-        return _reset_html(f"이미 처리된 요청입니다 (상태: {req['status']}).")
+    if req is None or req["status"] != "pending":
+        return _reset_closed_page(req)
 
-    return HTMLResponse(f"""
-    <html><head><meta charset="utf-8"><title>비밀번호 초기화 승인</title></head>
-    <body style="font-family:sans-serif;max-width:480px;margin:60px auto;line-height:1.6;">
+    path = f"/auth/admin/password-reset/{escape(token)}"
+    return _reset_page(f"""
       <h2>비밀번호 초기화 요청</h2>
-      <p><b>{req['church']} {req['nickname']}</b>님 ({req['user_id']})의 비밀번호 초기화 요청입니다.</p>
-      <form method="post" action="/auth/admin/password-reset/{token}/approve" style="display:inline">
+      <p><b>{escape(req['church'])} {escape(req['nickname'])}</b>님 ({escape(req['user_id'])})의 비밀번호 초기화 요청입니다.</p>
+      <form method="post" action="{path}/approve" style="display:inline">
         <button type="submit" style="padding:10px 20px;background:#2563eb;color:#fff;border:none;border-radius:6px;cursor:pointer;">승인</button>
       </form>
-      <form method="post" action="/auth/admin/password-reset/{token}/reject" style="display:inline;margin-left:8px">
+      <form method="post" action="{path}/reject" style="display:inline;margin-left:8px">
         <button type="submit" style="padding:10px 20px;background:#fff;color:#dc2626;border:1px solid #dc2626;border-radius:6px;cursor:pointer;">거절</button>
-      </form>
-    </body></html>
-    """)
+      </form>""")
 
 
 @router.post("/auth/admin/password-reset/{token}/approve", response_class=HTMLResponse)
 def admin_password_reset_approve(token: str):
-    """관리자 승인 — 비밀번호를 초기화하고 임시 비밀번호를 사용자 이메일로 발송한다."""
-    result = auth_service.decide_password_reset_request(token, approve=True)
-    if result is None:
-        return _reset_html("존재하지 않는 요청입니다.")
-    if result["status"] != "approved":
-        return _reset_html(f"처리할 수 없는 요청입니다 (상태: {result['status']}).")
+    """관리자 승인 — 임시 비밀번호를 사용자 이메일로 보내고, 보냈으면 비밀번호를 그것으로 바꾼다.
 
+    보내지 못하면 아무것도 바꾸지 않는다 — 먼저 바꾸면 회원은 모르는 비밀번호로 로그아웃된 채 남는다.
+    """
+    req = auth_service.decide_password_reset_request(token, approve=True)
+    if req is None:
+        return _reset_closed_page(auth_service.get_password_reset_request(token))
+
+    temp_password = auth_service.generate_temp_password()
     subject = "[PO,RR] 비밀번호가 초기화되었습니다"
     body = (
-        f"{result['nickname']}님, 요청하신 비밀번호 초기화가 승인되었습니다.\n\n"
-        f"임시 비밀번호: {result['temp_password']}\n\n"
+        f"{email_service.one_line(req['nickname'])}님, 요청하신 비밀번호 초기화가 승인되었습니다.\n\n"
+        f"임시 비밀번호: {temp_password}\n\n"
         f"로그인 후 반드시 비밀번호를 변경해주세요."
     )
-    email_service.send_email(result["email"], subject, body)
-    return _reset_html("승인되었습니다. 임시 비밀번호를 회원 이메일로 발송했습니다.")
+    if not email_service.send_email(req["email"], subject, body):
+        auth_service.reopen_password_reset_request(req)
+        return _reset_message(
+            "메일을 보내지 못해 비밀번호를 바꾸지 않았습니다. "
+            "잠시 뒤 다시 승인하거나, 회원 관리에서 비밀번호를 초기화해 직접 알려 주세요."
+        )
+    auth_service.set_password(req["user_id"], temp_password)
+    return _reset_message("승인되었습니다. 임시 비밀번호를 회원 이메일로 발송했습니다.")
 
 
 @router.post("/auth/admin/password-reset/{token}/reject", response_class=HTMLResponse)
 def admin_password_reset_reject(token: str):
     """관리자 거절 — 사용자에게 거절 사실을 안내 메일로 발송한다."""
-    result = auth_service.decide_password_reset_request(token, approve=False)
-    if result is None:
-        return _reset_html("존재하지 않는 요청입니다.")
-    if result["status"] != "rejected":
-        return _reset_html(f"처리할 수 없는 요청입니다 (상태: {result['status']}).")
+    req = auth_service.decide_password_reset_request(token, approve=False)
+    if req is None:
+        return _reset_closed_page(auth_service.get_password_reset_request(token))
 
     subject = "[PO,RR] 비밀번호 초기화 요청이 거절되었습니다"
     body = (
-        f"{result['nickname']}님, 요청하신 비밀번호 초기화가 거절되었습니다.\n\n"
+        f"{email_service.one_line(req['nickname'])}님, 요청하신 비밀번호 초기화가 거절되었습니다.\n\n"
         f"자세한 사항은 관리자에게 문의해주세요."
     )
-    email_service.send_email(result["email"], subject, body)
-    return _reset_html("요청을 거절했습니다. 회원에게 안내 메일을 발송했습니다.")
+    if not email_service.send_email(req["email"], subject, body):
+        return _reset_message("요청을 거절했습니다. 회원에게 안내 메일은 보내지 못했습니다.")
+    return _reset_message("요청을 거절했습니다. 회원에게 안내 메일을 발송했습니다.")
 
 
-def _reset_html(message: str) -> HTMLResponse:
-    return HTMLResponse(f"""
-    <html><head><meta charset="utf-8"><title>비밀번호 초기화</title></head>
-    <body style="font-family:sans-serif;max-width:480px;margin:60px auto;line-height:1.6;">
-      <p>{message}</p>
-    </body></html>
-    """)
+_RESET_CLOSED = {
+    "approved": "이미 승인한 요청입니다.",
+    "rejected": "이미 거절한 요청입니다.",
+    "expired": "기한이 지난 요청입니다.",
+}
+
+
+def _reset_closed_page(req: dict | None) -> HTMLResponse:
+    """더 처리할 수 없는 요청 — 없거나, 이미 처리했거나, 기한이 지났다."""
+    return _reset_message(_RESET_CLOSED.get(req["status"], "처리하지 못했습니다. 링크를 다시 열어 주세요.")
+                          if req else "없는 요청입니다.")
+
+
+def _reset_message(message: str) -> HTMLResponse:
+    return _reset_page(f"<p>{escape(message)}</p>")
+
+
+def _reset_page(content: str) -> HTMLResponse:
+    """관리자가 메일 링크로 여는 화면 — 앱과 같은 주소라, 여기서 스크립트가 돌면 관리자로 할 수 있는 일을 다 한다.
+
+    content는 HTML 그대로 들어간다: 회원이 적은 글자(닉네임·교회 이름)는 escape를 거쳐 넣는다. 응답 헤더로도 스크립트를 막고,
+    주소에 든 토큰이 다른 곳(Referer·캐시)에 남지 않게 한다.
+    """
+    return HTMLResponse(
+        f"""<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>비밀번호 초기화</title></head>
+<body style="font-family:sans-serif;max-width:480px;margin:60px auto;padding:0 16px;line-height:1.6;">
+{content}
+</body></html>
+""",
+        headers={
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
+                                       "base-uri 'none'; frame-ancestors 'none'",
+            "Referrer-Policy": "no-referrer",
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get("/auth/admin/users")
@@ -420,6 +469,17 @@ def admin_reject_church_request(request_id: str, ctx: AuthContext = Depends(requ
     """관리자 전용 — 거절: 신청을 지운다. 교회도 회원도 만들지 않는다."""
     if not church_signup_service.reject(request_id):
         raise HTTPException(404, detail="없거나 이미 처리한 신청입니다.")
+    return {"ok": True}
+
+
+@router.delete("/auth/admin/users/{user_id}")
+@limiter.limit("10/minute")
+def admin_delete_user(user_id: str, request: Request, ctx: AuthContext = Depends(require_admin)):
+    """관리자 전용 — 회원 삭제. 관리자·슈퍼 목록의 아이디(본인도 여기 든다)는 403. 교회와 교회 자료는 남는다."""
+    if auth_service.is_reserved(user_id):
+        raise HTTPException(403, detail="관리자 계정은 삭제할 수 없습니다.")
+    if not auth_service.delete_user(user_id):
+        raise HTTPException(404, detail="존재하지 않는 회원입니다.")
     return {"ok": True}
 
 

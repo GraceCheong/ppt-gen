@@ -1,8 +1,10 @@
 import { NavLink, useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { useAuthStore } from '../../store/authStore'
 import { Presentation, Calendar, ChartColumn, LogOut, UserCircle, Building2, User, Music, KeyRound, ShieldCheck, ThumbsDown, UserCog } from 'lucide-react'
 import { useState, useRef, useEffect } from 'react'
 import { ChangePasswordModal } from '../auth/ChangePasswordModal'
+import { churchRequestsQuery } from '../../lib/churchRequests'
 
 const tabClass = ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all duration-200 select-none ${
@@ -17,6 +19,10 @@ export function Header() {
   const [profileOpen, setProfileOpen] = useState(false)
   const profileRef = useRef<HTMLDivElement>(null)
   const [showChangePassword, setShowChangePassword] = useState(false)
+  const isAdmin = mode === 'user' && user?.is_admin === true
+  /** 승인을 기다리는 새 교회 신청 수 — 메일 알림이 없어 관리자는 여기서 안다 */
+  const { data: churchRequests } = useQuery(churchRequestsQuery(isAdmin))
+  const pendingRequests = isAdmin ? churchRequests?.length ?? 0 : 0
 
   async function handleLogout() {
     await logout()
@@ -92,12 +98,15 @@ export function Header() {
           <div className="relative" ref={profileRef}>
             <button
               onClick={() => setProfileOpen(o => !o)}
-              className={`w-8 h-8 flex items-center justify-center rounded-full border transition-all cursor-pointer
+              aria-label={pendingRequests > 0 ? `계정 메뉴 — 새 교회 신청 ${pendingRequests}건` : '계정 메뉴'}
+              aria-expanded={profileOpen}
+              className={`relative w-8 h-8 flex items-center justify-center rounded-full border transition-all cursor-pointer
                 ${profileOpen
                   ? 'bg-primary-50 border-primary-300 text-primary-600'
                   : 'bg-neutral-100 border-neutral-200 text-neutral-500 hover:bg-neutral-200 hover:text-neutral-700'}`}
             >
               <UserCircle className="w-5 h-5" />
+              {pendingRequests > 0 && <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-primary-600 ring-2 ring-white" />}
             </button>
 
             {profileOpen && (
@@ -137,6 +146,11 @@ export function Header() {
                     >
                       <ShieldCheck className="w-3.5 h-3.5" />
                       <span>회원 관리</span>
+                      {pendingRequests > 0 && (
+                        <span className="ml-auto min-w-[18px] rounded-full bg-primary-600 px-1.5 py-1 text-center text-[10px] font-bold leading-none text-white" title={`새 교회 신청 ${pendingRequests}건`}>
+                          {pendingRequests}
+                        </span>
+                      )}
                     </button>
                   )}
                   <button

@@ -91,7 +91,7 @@ function RolesEditModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 backdrop-blur-xs px-4" onClick={onClose}>
-      <div className="bg-white border border-neutral-200/80 rounded-2xl shadow-2xl w-full max-w-sm" onClick={e => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="예배 담당자" className="bg-white border border-neutral-200/80 rounded-2xl shadow-2xl w-full max-w-sm" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between px-6 pt-5 pb-3 border-b border-neutral-100">
           <div>
             <h2 className="text-sm font-bold text-neutral-900">{m}월 {d}일 예배 담당자</h2>

@@ -13,7 +13,7 @@ import {
   searchSheets, listFolders, listTrash, deleteSheet,
   restoreSheet, permanentDeleteSheet, deleteFolder,
   createFolder, downloadSheetFile,
-  fetchSheetMe, fetchSyncStatus, triggerSync,
+  fetchSheetMe, fetchSyncStatus, triggerSync, personName,
 } from '../api/sheets'
 import { sessionFetch } from '../api/client'
 import { getServerUrl } from '../api/serverConfig'
@@ -115,7 +115,7 @@ function EditSheetModal({ file, onClose, onSuccess }: EditSheetModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 backdrop-blur-xs px-4" onClick={onClose}>
-      <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl w-full max-w-md flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="악보 정보 수정" className="bg-white border border-neutral-200 rounded-2xl shadow-2xl w-full max-w-md flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-neutral-100 flex items-center justify-between">
           <h3 className="text-sm font-bold text-neutral-800">악보 정보 수정</h3>
           <button onClick={onClose} className="text-neutral-400 hover:text-neutral-600 cursor-pointer"><X className="w-4 h-4" /></button>
@@ -192,7 +192,7 @@ function EditSheetModal({ file, onClose, onSuccess }: EditSheetModalProps) {
 
           <div className="bg-neutral-50 rounded-lg px-3 py-2 text-[10px] text-neutral-400 space-y-0.5">
             <p>파일: {file.original_filename}</p>
-            <p>업로더: {file.uploaded_by} · {formatDate(file.uploaded_at)}</p>
+            <p>업로더: {personName(file.uploaded_by)} · {formatDate(file.uploaded_at)}</p>
           </div>
           {error && <p className="text-xs text-red-500">{error}</p>}
         </div>
@@ -235,7 +235,7 @@ function NewFolderModal({ parentId, onClose, onSuccess }: NewFolderModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 backdrop-blur-xs px-4" onClick={onClose}>
-      <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl w-full max-w-sm p-5 flex flex-col gap-3" onClick={e => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="새 폴더" className="bg-white border border-neutral-200 rounded-2xl shadow-2xl w-full max-w-sm p-5 flex flex-col gap-3" onClick={e => e.stopPropagation()}>
         <h3 className="text-sm font-bold text-neutral-800">새 폴더</h3>
         <input
           autoFocus
@@ -504,6 +504,7 @@ export function DrivePage() {
             <Search className="w-4 h-4 text-neutral-400 shrink-0" />
             <input
               type="text"
+              data-reload-safe
               placeholder="악보 제목 또는 태그를 입력해주세요"
               value={q}
               onChange={e => setQ(e.target.value)}
@@ -771,7 +772,7 @@ export function DrivePage() {
                   <td className="px-3 py-3 hidden md:table-cell text-neutral-400">—</td>
                   <td className="px-3 py-3 hidden lg:table-cell text-neutral-400">폴더</td>
                   <td className="px-3 py-3 hidden lg:table-cell text-neutral-400">{formatDate(folder.created_at)}</td>
-                  <td className="px-3 py-3 hidden lg:table-cell text-neutral-400">{folder.created_by}</td>
+                  <td className="px-3 py-3 hidden lg:table-cell text-neutral-400">{personName(folder.created_by)}</td>
                   <td className="px-3 py-3 text-right">
                     <button
                       onClick={() => deleteFolderMutation.mutate(folder.id)}
@@ -863,7 +864,7 @@ export function DrivePage() {
                     {!hasMultiple ? formatDate(rep.uploaded_at) : ''}
                   </td>
                   <td className="px-3 py-3 hidden lg:table-cell text-neutral-400 truncate max-w-[80px]">
-                    {!hasMultiple ? rep.uploaded_by : ''}
+                    {!hasMultiple ? personName(rep.uploaded_by) : ''}
                   </td>
                   <td className="px-3 py-3 text-right">
                     {!hasMultiple && (
@@ -907,7 +908,7 @@ export function DrivePage() {
                     </td>
                     <td className="px-3 py-2 hidden lg:table-cell text-neutral-400 uppercase text-[10px]">{sg.latest.extension}</td>
                     <td className="px-3 py-2 hidden lg:table-cell text-neutral-400">{formatDate(sg.latest.uploaded_at)}</td>
-                    <td className="px-3 py-2 hidden lg:table-cell text-neutral-400 truncate max-w-[80px]">{sg.latest.uploaded_by}</td>
+                    <td className="px-3 py-2 hidden lg:table-cell text-neutral-400 truncate max-w-[80px]">{personName(sg.latest.uploaded_by)}</td>
                     <td className="px-3 py-2 text-right">
                       <div className="flex items-center justify-end gap-1">
                         <button onClick={() => openPreview(sg.latest, groupAllFiles)} className="text-neutral-400 hover:text-neutral-600 cursor-pointer p-1" title="미리보기"><Eye className="w-3 h-3" /></button>
@@ -1066,7 +1067,7 @@ export function DrivePage() {
                   <td className="px-3 py-3 hidden lg:table-cell text-neutral-400">
                     {file.deleted_at ? formatDate(file.deleted_at) : ''}
                   </td>
-                  <td className="px-3 py-3 hidden lg:table-cell text-neutral-400">{file.deleted_by}</td>
+                  <td className="px-3 py-3 hidden lg:table-cell text-neutral-400">{personName(file.deleted_by)}</td>
                   <td className="px-3 py-3 text-right">
                     <div className="flex items-center justify-end gap-1">
                       <button

@@ -1,4 +1,7 @@
-import { apiFetch, sessionFetch } from './client'
+import { apiFetch, holdReload, sessionFetch } from './client'
+
+/** 악보·폴더에 적힌 사람 — 삭제된 회원이면 비어 있다 */
+export const personName = (id: string | null) => id || '알 수 없음'
 
 export interface SheetFile {
   id: string
@@ -136,19 +139,26 @@ export async function getSheet(fileId: string): Promise<SheetFile> {
   return apiFetch<SheetFile>(`/api/sheets/${fileId}`)
 }
 
-export async function downloadSheetFile(fileId: string): Promise<void> {
-  const res = await sessionFetch(`/api/sheets/${fileId}/download`)
-  if (!res.ok) throw new Error(`[${res.status}] 다운로드 실패`)
-  const disposition = res.headers.get('Content-Disposition') ?? ''
-  const match = disposition.match(/filename="(.+?)"/)
-  const filename = match ? match[1] : 'download'
-  const blob = await res.blob()
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
-  URL.revokeObjectURL(url)
+/** 파일을 받아 저장한다. 다 받을 때까지 탭을 스스로 새로 열지 않는다 */
+function saveFile(path: string, fallbackName: string): Promise<void> {
+  return holdReload((async () => {
+    const res = await sessionFetch(path)
+    if (!res.ok) throw new Error(`[${res.status}] 다운로드 실패`)
+    const disposition = res.headers.get('Content-Disposition') ?? ''
+    const match = disposition.match(/filename="(.+?)"/)
+    const filename = match ? match[1] : fallbackName
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    a.click()
+    URL.revokeObjectURL(url)
+  })())
+}
+
+export function downloadSheetFile(fileId: string): Promise<void> {
+  return saveFile(`/api/sheets/${fileId}/download`, 'download')
 }
 
 export async function deleteSheet(fileId: string): Promise<void> {
@@ -220,22 +230,11 @@ export async function getSheetsByTitles(
   })
 }
 
-export async function downloadSheetsBySongKey(
+export function downloadSheetsBySongKey(
   titleKey: string,
   keyRoot: string,
   keyMode: string
 ): Promise<void> {
   const qs = new URLSearchParams({ key_root: keyRoot, key_mode: keyMode })
-  const res = await sessionFetch(`/api/sheets/by-song/${encodeURIComponent(titleKey)}/download?${qs}`)
-  if (!res.ok) throw new Error(`[${res.status}] 다운로드 실패`)
-  const disposition = res.headers.get('Content-Disposition') ?? ''
-  const match = disposition.match(/filename="(.+?)"/)
-  const filename = match ? match[1] : 'sheets.zip'
-  const blob = await res.blob()
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
-  URL.revokeObjectURL(url)
+  return saveFile(`/api/sheets/by-song/${encodeURIComponent(titleKey)}/download?${qs}`, 'sheets.zip')
 }

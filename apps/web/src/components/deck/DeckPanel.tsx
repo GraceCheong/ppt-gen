@@ -110,6 +110,7 @@ export function DeckPanel() {
             <span>슬라이드당 최대 줄 수</span>
             <input
               type="text"
+              data-reload-safe
               inputMode="numeric"
               className="w-14 border border-neutral-200 bg-white rounded-lg px-2 py-1 text-xs outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all text-center font-bold text-neutral-800"
               value={linesStr}

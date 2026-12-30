@@ -169,7 +169,7 @@ export function UploadModal({
   if (conflict) {
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 backdrop-blur-xs px-4" onClick={onClose}>
-        <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl w-full max-w-sm p-6 flex flex-col gap-4" onClick={e => e.stopPropagation()}>
+        <div role="dialog" aria-modal="true" aria-label="이미 같은 악보가 있습니다" className="bg-white border border-neutral-200 rounded-2xl shadow-2xl w-full max-w-sm p-6 flex flex-col gap-4" onClick={e => e.stopPropagation()}>
           <h3 className="text-sm font-bold text-neutral-800">이미 같은 악보가 있습니다</h3>
           <p className="text-xs text-neutral-500">
             {conflict.title_key} / {formatKey(conflict.key_root, conflict.key_mode)} / {conflict.page_number}p
@@ -201,7 +201,7 @@ export function UploadModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 backdrop-blur-xs px-4" onClick={onClose}>
-      <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl w-full max-w-md flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="악보 업로드" className="bg-white border border-neutral-200 rounded-2xl shadow-2xl w-full max-w-md flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
 
         {/* 헤더 */}
         <div className="p-4 border-b border-neutral-100 flex items-center justify-between shrink-0">

@@ -23,11 +23,20 @@ export function LyricsEditorPanel() {
 
   const [localLyrics, setLocalLyrics] = useState(song?.lyrics ?? '')
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** 입력이 잠깐 멈추면 저장할 가사 */
+  const unsaved = useRef<{ songId: string; lyrics: string } | null>(null)
 
   useEffect(() => {
     setLocalLyrics(song?.lyrics ?? '')
-    return () => { if (saveTimer.current) clearTimeout(saveTimer.current) }
+    return saveLyrics // 입력하던 중에 화면이 닫혀도(로그인이 끊김) 끝까지 저장한다
   }, [song?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  function saveLyrics() {
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    if (!unsaved.current) return
+    updateSong(unsaved.current.songId, { lyrics: unsaved.current.lyrics })
+    unsaved.current = null
+  }
 
   const [downloading, setDownloading] = useState(false)
   const [downloadMsg, setDownloadMsg] = useState<string | null>(null)
@@ -51,13 +60,14 @@ export function LyricsEditorPanel() {
   function handleLyricsChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
     const val = e.target.value
     setLocalLyrics(val)
+    unsaved.current = { songId, lyrics: val }
     if (saveTimer.current) clearTimeout(saveTimer.current)
-    saveTimer.current = setTimeout(() => updateSong(songId, { lyrics: val }), 400)
+    saveTimer.current = setTimeout(saveLyrics, 400)
   }
 
   function handleLyricsBlur(e: React.FocusEvent<HTMLTextAreaElement>) {
-    if (saveTimer.current) clearTimeout(saveTimer.current)
-    updateSong(songId, { lyrics: e.target.value })
+    unsaved.current = { songId, lyrics: e.target.value }
+    saveLyrics()
   }
 
   async function handleDownload() {
@@ -91,6 +101,7 @@ export function LyricsEditorPanel() {
         </label>
         <input
           type="text"
+          data-reload-safe
           className="w-full border border-neutral-200 rounded-lg px-3 py-2 text-xs font-semibold outline-none bg-neutral-50/50 hover:bg-neutral-50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all placeholder:text-neutral-400 text-neutral-800"
           value={song.title}
           onChange={e => updateSong(songId, { title: e.target.value })}
@@ -133,6 +144,7 @@ export function LyricsEditorPanel() {
           </div>
         </div>
         <textarea
+          data-reload-safe
           className="flex-1 border border-neutral-200 rounded-xl px-4 py-3.5 text-xs font-mono resize-none outline-none bg-neutral-50/30 hover:bg-neutral-50/50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all min-h-0 leading-relaxed text-neutral-700"
           value={localLyrics}
           onChange={handleLyricsChange}
