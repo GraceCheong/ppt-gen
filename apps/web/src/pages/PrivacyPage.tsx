@@ -50,6 +50,14 @@ const TRANSFERS: [string, string, string, string, string, string][] = [
     '서비스에 접속할 때마다 네트워크로 전송',
     'Cloudflare 개인정보처리방침에 따름',
   ],
+  [
+    'Plus Five Five, Inc. (Resend)',
+    '안내 메일 발송 (비밀번호 초기화)',
+    '미국 (보관), 일본 (메일 발송)',
+    '이메일 주소와 메일 내용 (교회 이름, 닉네임, 아이디, 임시 비밀번호)',
+    '메일을 보낼 때 네트워크로 전송',
+    '메일을 보낸 날부터 30일',
+  ],
 ]
 
 /** 개인정보처리방침 (/privacy) — 로그인 없이 보는 공개 페이지. AdSense 쿠키 고지를 포함한다 */
@@ -140,7 +148,8 @@ export function PrivacyPage() {
           <p>
             각 회사의 개인정보 처리는 해당 회사의 방침을 따릅니다:{' '}
             <ExternalLink href="https://aws.amazon.com/privacy/">AWS 개인정보 처리방침</ExternalLink>,{' '}
-            <ExternalLink href="https://www.cloudflare.com/privacypolicy/">Cloudflare 개인정보처리방침</ExternalLink>.
+            <ExternalLink href="https://www.cloudflare.com/privacypolicy/">Cloudflare 개인정보처리방침</ExternalLink>,{' '}
+            <ExternalLink href="https://resend.com/legal/privacy-policy">Resend 개인정보처리방침</ExternalLink>.
             국외 이전을 원하지 않으면 회원 탈퇴를 요청할 수 있으며, 이 경우 서비스를 이용할 수 없습니다.
           </p>
           <p>

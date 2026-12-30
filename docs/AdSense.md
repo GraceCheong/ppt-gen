@@ -74,7 +74,8 @@ DNS가 들어가 있으면 Caddy가 1분 안에 `sccatempo.app`과 `www` 인증�
 ## 개인정보처리방침 고치기
 
 - 연락처는 `CONTACT_EMAIL`(`apps/web/src/constants/site.ts`), 시행일은 `PrivacyPage.tsx`의 `EFFECTIVE_DATE`.
-- 다음이 바뀌면 방침도 고친다: 받는 회원 정보, 쿠키, 서버 위치(AWS 시드니), Cloudflare, 이메일 발송(SMTP를 켜면 메일 업체를 위탁에 추가), 광고.
+- 다음이 바뀌면 방침도 고친다: 받는 회원 정보, 쿠키, 서버 위치(AWS 시드니), Cloudflare, 이메일 발송(Resend — 업체·도메인의 발송 지역·메일에 담는 항목), 광고.
+  - 메일은 비밀번호 초기화 안내에만 쓴다. Resend는 발송 지역과 상관없이 메일 기록을 미국에 30일 둔다. 지역(Region)은 메일을 내보내는 곳이라, 바꾸면 5번 표의 나라도 고친다.
 - '서버 기록 최대 1년'은 journald 설정 `/etc/systemd/journald.conf.d/porr-retention.conf`(`MaxRetentionSec=1year`)으로 지킨다.
 
 ## 배포 뒤 확인
