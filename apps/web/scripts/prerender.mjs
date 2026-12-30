@@ -20,7 +20,7 @@ function fill(html, pattern, value, what) {
 
 for (const page of PUBLIC_PAGES) {
   let html = template
-  if (page.noAds) html = fill(html, /[ \t]*<script[^>]*adsbygoogle\.js[^>]*><\/script>\n?/, '', '광고 스크립트')
+  if (page.noAds) html = html.replace(/[ \t]*<script[^>]*adsbygoogle\.js[^>]*><\/script>\n?/, '')
   html = fill(html, /<title>[^<]*<\/title>/, `<title>${escapeHtml(page.title)}</title>`, '<title>')
   html = fill(html, /<meta name="description" content="[^"]*"\s*\/?>/,
     `<meta name="description" content="${escapeHtml(page.description)}" />`, 'description')

@@ -174,6 +174,7 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 - 빌드(`npm run build`) 마지막에 공개 페이지를 모두 HTML로 미리 그린다: `src/prerender.tsx`(SSR 번들) → `scripts/prerender.mjs` → `dist/home.html`, `dist/privacy/index.html`, `dist/guide/…`, `dist/404.html`, `dist/sitemap.xml`. 브라우저에서는 `createRoot`가 다시 그린다. 공개 페이지 컴포넌트는 브라우저 전용 API·서버 요청 없이 그려져야 한다
 - `index.html` `<head>`에 AdSense 스크립트·`google-adsense-account` 메타(`ca-pub-4380367797710421`), `public/ads.txt`·`robots.txt` (루트 `.gitignore`의 `*.txt` 예외)
 - 주소: 루트 도메인 `sccatempo.app`이 AdSense 사이트 — 같은 빌드를 서빙하고, 앱 화면을 열면 `AppGate`가 `porr.sccatempo.app`으로 보낸다 (`constants/site.ts`). `www`는 Caddy가 루트로 301. 운영 Caddy 설정은 `deploy/Caddyfile` (`/`→home.html, `/privacy`→privacy/index.html, 있는 파일은 그대로, 나머지는 index.html. 루트 도메인에서 앱 화면도 파일도 아닌 주소는 404.html + 404 — 앱 화면 경로를 더하면 `site.ts`의 `APP_PATHS`와 Caddyfile `@unknown`을 함께 고친다)
+- 이용약관 `/terms`(`TermsPage`, 시행일은 그 파일의 `EFFECTIVE_DATE`): 광고 스크립트를 넣지 않고, 공개 페이지 바닥글과 가입 화면에서 연결한다. 가입·탈퇴·올린 자료를 함께 쓰는 범위가 바뀌면 약관도 고친다
 - `AdSenseBanner`(`components/ads/`): 광고 단위 한 칸, 경로가 바뀌면 다시 요청. 아직 어느 화면에도 두지 않았다 — 로그인·가입, 가사 편집기, 악보 드라이브(저작권 있는 내용)에는 두지 않는다
 - 개인정보 보호책임자 이메일은 `CONTACT_EMAIL`, 방침 시행일은 `PrivacyPage.tsx`의 `EFFECTIVE_DATE`. 회원 정보·쿠키·브라우저 저장소·위탁 업체가 바뀌면 방침도 고친다
 
