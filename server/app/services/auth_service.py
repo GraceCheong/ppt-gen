@@ -10,7 +10,7 @@ from typing import Optional
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, VerificationError, InvalidHash
 
-from server.app.config import ADMIN_USERS, PASSWORD_RESET_TTL_HOURS
+from server.app.config import ADMIN_USERS, PASSWORD_RESET_TTL_HOURS, SUPER_USERS
 from server.app.services import church_service
 from server.app.services.db import history_db_path
 
@@ -41,6 +41,7 @@ def create_session(user_id: str, login_method: str = "password") -> str:
     """새 세션 토큰을 발급하고 DB에 hash를 저장한다. raw token 반환.
 
     login_method: 'password' / 'kakao' — 카카오 로그인 세션은 쓸 때마다 만료를 늘린다 (renew_session).
+    있는 회원에게만 만든다 — 비밀번호를 확인하는 사이에 지워진 회원의 세션이 남으면, 같은 아이디로 새로 가입한 사람의 것이 된다.
     """
     token = secrets.token_urlsafe(32)
     token_hash = _hash_token(token)
@@ -49,8 +50,8 @@ def create_session(user_id: str, login_method: str = "password") -> str:
     with sqlite3.connect(history_db_path()) as conn:
         conn.execute(
             "INSERT INTO auth_sessions (token_hash, user_id, created_at, expires_at, login_method) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (token_hash, user_id, now.isoformat(), expires.isoformat(), login_method),
+            "SELECT ?, id, ?, ?, ? FROM users WHERE id = ?",
+            (token_hash, now.isoformat(), expires.isoformat(), login_method, user_id),
         )
         conn.commit()
     return token
@@ -177,9 +178,56 @@ def list_users() -> list[dict]:
             "SELECT id, church, nickname, email, created_at FROM users ORDER BY church, nickname"
         ).fetchall()
     return [
-        {**dict(row), "is_admin": is_admin(row["id"])}
+        {**dict(row), "is_admin": is_admin(row["id"]), "can_delete": not is_reserved(row["id"])}
         for row in rows
     ]
+
+
+# 회원 아이디가 적힌 (표, 열). 새 표나 열에 아이디를 적기 시작하면 여기에도 넣는다 (tests/test_delete_member.py가 확인한다)
+# 회원과 함께 지우는 줄
+MEMBER_ROWS = (
+    ("auth_sessions", "user_id"),
+    ("password_reset_requests", "user_id"),
+    ("user_kakao_links", "user_id"),
+    ("disliked_song_votes", "user_id"),
+)
+# 교회가 함께 쓰는 자료 — 줄은 남기고 적힌 아이디만 지운다
+MEMBER_MARKS = (
+    ("disliked_songs", "created_by"),
+    ("sheet_files", "uploaded_by"),
+    ("sheet_files", "deleted_by"),
+    ("sheet_folders", "created_by"),
+    ("sheet_folders", "deleted_by"),
+    ("sheet_file_deletions", "deleted_by"),
+    ("song_tags", "created_by"),
+    ("song_aliases", "created_by"),
+)
+
+
+def erase_member(conn: sqlite3.Connection, user_id: str) -> None:
+    """회원과, 다른 표에 적힌 그 아이디를 지운다 — 트랜잭션은 부르는 쪽(delete_user)에서.
+
+    남는 자료의 아이디는 ''로 바꾼다 — 아이디는 2자부터라 ''는 누구의 것도 아니다. 그대로 두면 같은 아이디로 새로 가입한
+    사람이 그 곡을 등록한 사람이 되어 지울 수 있다. 회원을 가리키는 줄을 먼저 지워, 외래키를 켠 연결에서도 된다.
+    """
+    for table, column in MEMBER_ROWS:
+        conn.execute(f"DELETE FROM {table} WHERE {column} = ?", (user_id,))
+    for table, column in MEMBER_MARKS:
+        conn.execute(f"UPDATE {table} SET {column} = '' WHERE {column} = ?", (user_id,))
+    conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+
+
+def delete_user(user_id: str) -> bool:
+    """회원을 지운다 (관리자). 없는 회원이면 False. 하나라도 실패하면 아무것도 바뀌지 않는다.
+
+    교회·초대 코드·예배 기록과 올린 악보·태그·싫어요 곡은 남는다 — 그 교회의 마지막 회원이어도.
+    """
+    with sqlite3.connect(history_db_path()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() is None:
+            return False
+        erase_member(conn, user_id)
+    return True
 
 
 def list_admin_emails() -> list[str]:
@@ -193,6 +241,14 @@ def list_admin_emails() -> list[str]:
 
 def is_admin(user_id: str) -> bool:
     return user_id in ADMIN_USERS
+
+
+def is_reserved(user_id: str) -> bool:
+    """서버 설정의 관리자·슈퍼 목록에 있는 아이디 — 삭제할 수 없고, 계정이 없어도 새로 가입할 수 없다.
+
+    권한을 아이디로만 정하므로, 목록에 있고 계정이 없는 아이디로 누가 가입하면 그 사람이 관리자가 된다.
+    """
+    return user_id in ADMIN_USERS or user_id in SUPER_USERS
 
 
 def set_password(user_id: str, new_password: str) -> None:

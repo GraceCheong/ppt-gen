@@ -49,6 +49,7 @@ CORS_ORIGINS: list[str] = [o.strip() for o in _cors_env.split(",") if o.strip()]
 # 파일 업로드 최대 크기 (bytes)
 MAX_UPLOAD_BYTES: int = int(os.environ.get("PORR_MAX_UPLOAD_MB", "50")) * 1024 * 1024
 
+# 아래 두 목록의 아이디로는 새로 가입할 수 없고 회원 관리에서 삭제할 수도 없다 — 먼저 가입한 뒤에 목록에 넣는다
 # 악보 드라이브 super 계정 목록 (쉼표 구분)
 _super_env = os.environ.get("PORR_SUPER_USERS", "")
 SUPER_USERS: frozenset[str] = frozenset(

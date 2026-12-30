@@ -423,6 +423,17 @@ def admin_reject_church_request(request_id: str, ctx: AuthContext = Depends(requ
     return {"ok": True}
 
 
+@router.delete("/auth/admin/users/{user_id}")
+@limiter.limit("10/minute")
+def admin_delete_user(user_id: str, request: Request, ctx: AuthContext = Depends(require_admin)):
+    """관리자 전용 — 회원 삭제. 관리자·슈퍼 목록의 아이디(본인도 여기 든다)는 403. 교회와 교회 자료는 남는다."""
+    if auth_service.is_reserved(user_id):
+        raise HTTPException(403, detail="관리자 계정은 삭제할 수 없습니다.")
+    if not auth_service.delete_user(user_id):
+        raise HTTPException(404, detail="존재하지 않는 회원입니다.")
+    return {"ok": True}
+
+
 @router.post("/auth/admin/users/{user_id}/reset-password")
 @limiter.limit("10/minute")
 async def admin_reset_password(

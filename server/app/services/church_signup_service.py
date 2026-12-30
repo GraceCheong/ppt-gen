@@ -53,7 +53,7 @@ def _church_taken(conn: sqlite3.Connection, name: str) -> bool:
 
 
 def _user_id_taken(conn: sqlite3.Connection, user_id: str) -> bool:
-    return conn.execute(
+    return auth_service.is_reserved(user_id) or conn.execute(
         "SELECT 1 FROM users WHERE id = ? UNION ALL SELECT 1 FROM church_signup_requests WHERE user_id = ? LIMIT 1",
         (user_id, user_id),
     ).fetchone() is not None
@@ -68,7 +68,7 @@ def pending_church_named(name: str) -> bool:
 
 
 def user_id_taken(user_id: str) -> bool:
-    """회원이 쓰는 아이디이거나 승인을 기다리는 신청의 아이디 (아이디 중복 확인 · 가입 · 카카오 아이디 만들기)."""
+    """회원이 쓰거나, 승인을 기다리는 신청이 쓰거나, 관리자·슈퍼 목록에 있는 아이디 (아이디 중복 확인 · 가입 · 카카오 아이디 만들기)."""
     with _connect() as conn:
         return _user_id_taken(conn, user_id)
 
