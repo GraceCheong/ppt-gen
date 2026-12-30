@@ -25,8 +25,8 @@ const indexHtml = (name: string) => `<!doctype html>
 </html>
 `
 
-/** 서버의 index.html. null이면 받지 못한다 */
-let served: string | null
+/** 서버의 index.html. null이면 받지 못한다. 아직 오지 않은 답이면 Promise */
+let served: string | null | Promise<string>
 /** 서버에 물은 횟수 */
 let asked: number
 
@@ -49,7 +49,7 @@ function openTab(name: string | null, { guest = false, session = newStorage() as
   }
   const update = createAutoUpdate({
     bundle: name === null ? null : bundleOf(indexHtml(name)),
-    fetchIndex: async () => { asked++; if (served === null) throw new Error('network'); return served },
+    fetchIndex: async () => { asked++; const html = await served; if (html === null) throw new Error('network'); return html },
     holding: cameBack => tab.holding(cameBack),
     isGuest: () => tab.guest,
     reload: () => { tab.reloads++ },
@@ -160,20 +160,44 @@ test('서버에는 5분에 한 번만 묻고, 그 사이에는 앞서 들은 답
   assert.deepEqual([asked, waiting.reloads], [1, 1])
 })
 
-test('받지 못했거나 묶음 이름이 없으면 아무것도 하지 않는다. 앞서 들은 답은 남는다', async () => {
-  for (const reply of [null, '', '<html>점검 중</html>', indexHtml('B').slice(0, 300)]) {
+test('이번에 받지 못했으면 앞서 다른 것을 들었어도 열지 않는다 — 서버에 닿지 않는데 새로 열면 오류 화면이 된다. 다시 받으면 연다', async () => {
+  const failures = [null, '', '<html>점검 중</html>', indexHtml('B').slice(0, 300)] // 못 받음 · 빈 답 · 오류 페이지 · 잘린 파일
+  for (const reply of failures) {
     served = reply
     const tab = openTab('A')
     await tab.screenChanged()
     assert.equal(tab.reloads, 0)
   }
+
+  served = indexHtml('B')
+  const tab = openTab('A')
+  await tab.cameBack(0) // 다른 것을 알지만 아직 때가 아니다
+  for (const reply of failures) {
+    served = reply
+    after(6 * MINUTE)
+    await tab.screenChanged()
+    await tab.cameBack(60 * MINUTE)
+    assert.equal(tab.reloads, 0)
+  }
+  served = indexHtml('B') // 다시 닿는다 — 다음에 물을 때 연다
+  after(5 * MINUTE)
+  await tab.screenChanged()
+  assert.equal(tab.reloads, 1)
+})
+
+test('묻는 동안에는 앞서 들은 답으로 열지 않는다 — 연결이 나쁘면 답이 늦는다', async () => {
   served = indexHtml('B')
   const tab = openTab('A')
   await tab.cameBack(0)
-  served = null
-  after(10 * MINUTE)
-  await tab.screenChanged()
-  assert.equal(tab.reloads, 1)
+  after(6 * MINUTE)
+  let giveUp!: (e: Error) => void
+  served = new Promise<string>((_, reject) => { giveUp = reject })
+  const asking = tab.screenChanged()
+  await tab.screenChanged() // 답을 기다리는 사이에 또 옮겼다
+  assert.equal(tab.reloads, 0)
+  giveUp(new Error('timeout'))
+  await asking
+  assert.equal(tab.reloads, 0)
 })
 
 test('돌리는 묶음을 모르면(개발 서버) 묻지도 않는다', async () => {

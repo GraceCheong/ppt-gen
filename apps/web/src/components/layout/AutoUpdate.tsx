@@ -14,14 +14,15 @@ const markTyped = (e: Event) => { if (e.target) typed.add(e.target) }
 const hasText = (field: HTMLInputElement | HTMLTextAreaElement) => field.value !== '' && !field.matches(':autofill')
 
 /**
- * 새로 열면 잃는 것이 있나 — 있으면 기다린다.
+ * 새로 열면 안 되는 까닭이 있나 — 있으면 기다린다.
+ * - 연결이 끊겨 있음 — 새로 열면 되던 화면까지 못 쓴다
  * - 가는 중인 저장·올리기 요청, 받는 중인 파일
  * - 열려 있는 창 (화면을 덮는 창은 모두 role="dialog"를 단다 — tests/autoUpdate.test.ts가 확인한다)
  * - 넣고 아직 보내지 않은 글. 바뀔 때마다 저장하는 칸과 검색칸은 data-reload-safe를 단다
  * - 초점이 있는 칸. 빈 칸이면 떠나 있다가 돌아온 때만 (로그인 화면은 열리면서 스스로 초점을 둔다)
  */
 function holding(cameBack: boolean): boolean {
-  if (isReloadHeld() || document.querySelector('[role="dialog"]')) return true
+  if (!navigator.onLine || isReloadHeld() || document.querySelector('[role="dialog"]')) return true
   const fields = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(TEXT_FIELD)]
   if (fields.some(f => typed.has(f) && hasText(f) && !f.matches('[data-reload-safe]'))) return true
   const focused = document.activeElement
@@ -31,8 +32,9 @@ function holding(cameBack: boolean): boolean {
 
 const update = createAutoUpdate({
   bundle: bundleOf(document.documentElement.outerHTML),
+  // 5초 안에 못 받으면 못 받은 것으로 친다 — 연결이 나쁠 때 새로 열면 빈 화면이 오래간다
   fetchIndex: async () => {
-    const res = await fetch('/index.html', { cache: 'no-store' })
+    const res = await fetch('/index.html', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
     return res.ok ? res.text() : ''
   },
   holding,

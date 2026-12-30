@@ -39,14 +39,14 @@ export interface Tab {
   bundle: string | null
   /** 서버가 지금 주는 index.html */
   fetchIndex: () => Promise<string>
-  /** 새로 열면 잃는 것이 있나. cameBack — 떠나 있다가 돌아온 때인가 */
+  /** 새로 열면 안 되는 까닭이 있나 (잃는 것, 연결 끊김). cameBack — 떠나 있다가 돌아온 때인가 */
   holding: (cameBack: boolean) => boolean
   isGuest: () => boolean
   reload: () => void
 }
 
 export function createAutoUpdate(tab: Tab) {
-  /** 서버가 주는 묶음 — 마지막으로 들은 것 */
+  /** 서버가 주는 묶음 — 마지막으로 물었을 때 들은 것. 듣지 못했으면 null */
   let served: string | null = null
   let checkedAt = -Infinity
 
@@ -54,7 +54,9 @@ export function createAutoUpdate(tab: Tab) {
     if (!tab.bundle) return false
     if (Date.now() - checkedAt >= CHECK_EVERY_MS) {
       checkedAt = Date.now()
-      served = bundleOf(await tab.fetchIndex().catch(() => '')) ?? served
+      // 앞서 들은 답은 버리고 묻는다 — 서버에 닿지 않는데 새로 열면, 되던 화면이 브라우저의 오류 화면이 된다
+      served = null
+      served = bundleOf(await tab.fetchIndex().catch(() => ''))
     }
     return served !== null && served !== tab.bundle
   }
