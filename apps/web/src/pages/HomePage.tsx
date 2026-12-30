@@ -33,16 +33,16 @@ const HIGHLIGHTS: { icon: ReactNode; label: string }[] = [
 ]
 
 const STEPS = [
-  { title: '곡을 넣고', text: '제목으로 찾아 넣습니다. 없는 곡은 직접 적습니다.' },
-  { title: '순서를 적으면', text: 'V1-C-V2-C처럼 부를 차례만 씁니다. 후렴 가사는 한 번만 넣으면 됩니다.' },
-  { title: 'PPT가 나옵니다', text: 'PowerPoint 파일이라 받아서 더 고쳐도 됩니다.' },
+  { title: '곡을 넣고', text: '제목으로 찾아 넣어요. 없는 곡은 직접 적어요.' },
+  { title: '순서를 적으면', text: 'V1-C-V2-C처럼 부를 차례만 써요. 후렴 가사는 한 번만 넣어요.' },
+  { title: 'PPT가 나와요', text: 'PowerPoint 파일이라 받아서 더 고쳐도 돼요.' },
 ]
 
 const FEATURES = [
-  { title: '담당자 일정', text: '이번 달 리더, 반주, 지원을 적어 두고 이미지로 뽑아 단톡방에 올립니다.' },
-  { title: '지난 셋리스트', text: '언제 무슨 곡을 불렀는지 남습니다. 불러와서 다시 써도 됩니다.' },
-  { title: '악보', text: '올려 둔 악보를 제목이나 조로 찾습니다. 가사 고치는 화면에서도 바로 열립니다.' },
-  { title: '우리 교회 템플릿', text: '쓰던 디자인을 템플릿으로 올리면 가사가 그 모양대로 들어갑니다.' },
+  { title: '담당자 일정', text: '이번 달 리더, 반주, 지원을 적어 두고 이미지로 뽑아 단톡방에 올려요.' },
+  { title: '지난 셋리스트', text: '언제 무슨 곡을 불렀는지 남아요. 불러와서 다시 써도 돼요.' },
+  { title: '악보', text: '올려 둔 악보를 제목이나 조로 찾아요. 가사 고치는 화면에서도 바로 열려요.' },
+  { title: '우리 교회 템플릿', text: '쓰던 디자인을 템플릿으로 올리면 가사가 그 모양대로 들어가요.' },
 ]
 
 /** 첫 화면에 보여 줄 글 */
@@ -85,14 +85,14 @@ export function LandingPage() {
           예배 PPT와 송리스트 카드를<br />몇 분 만에 만드세요
         </h1>
         <p className="mt-4 max-w-md text-[15px] leading-relaxed text-balance text-neutral-600 break-keep sm:text-base">
-          부를 곡과 순서만 정하면 가사 슬라이드와 찬양 목록 카드가 완성됩니다.
+          부를 곡과 순서만 정하면 가사 슬라이드와 찬양 목록 카드가 완성돼요.
         </p>
         <Link to="/app" className={`${startButton} mt-8`}>
           시작하기
           <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
         </Link>
         <p className="mt-3 text-xs text-neutral-500 [@media(max-height:480px)]:hidden">
-          가입하지 않아도 Guest Mode로 써 볼 수 있습니다
+          가입하지 않아도 Guest Mode로 써 볼 수 있어요
         </p>
         <ul className="mt-8 flex max-w-xs flex-wrap justify-center gap-2 sm:max-w-none [@media(max-height:620px)]:hidden">
           {HIGHLIGHTS.map(item => (
@@ -109,7 +109,7 @@ export function LandingPage() {
 
       <div className="mx-auto max-w-4xl space-y-20 px-4 py-16 break-keep">
         <section>
-          <SectionTitle>이렇게 씁니다</SectionTitle>
+          <SectionTitle>이렇게 써요</SectionTitle>
           <ol className="mt-6 grid gap-8 sm:grid-cols-3">
             {STEPS.map((step) => (
               <li key={step.title}>
@@ -121,13 +121,13 @@ export function LandingPage() {
         </section>
 
         <section>
-          <SectionTitle sub="V1-C라고 적으면 이렇게 세 장이 나옵니다. 배경과 글꼴은 템플릿마다 다릅니다.">받아 보면 이런 모양</SectionTitle>
+          <SectionTitle sub="V1-C라고 적으면 이렇게 세 장이 나와요. 배경과 글꼴은 템플릿마다 달라요.">받아 보면 이런 모양</SectionTitle>
           <div className="mt-6 grid gap-3 sm:grid-cols-3">
             <SampleSlide>아침의 노래</SampleSlide>
             <SampleSlide title="아침의 노래">아침 햇살이 창에 들 때<br />고요히 두 손을 모읍니다</SampleSlide>
             <SampleSlide title="아침의 노래">오늘도 감사의 노래로<br />하루의 문을 엽니다</SampleSlide>
           </div>
-          <p className="mt-3 text-sm text-neutral-500">예시로 지은 곡입니다.</p>
+          <p className="mt-3 text-sm text-neutral-500">예시로 지은 곡이에요.</p>
         </section>
 
         <section>

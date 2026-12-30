@@ -37,7 +37,7 @@ export const PUBLIC_PAGES: PublicPage[] = [
     file: 'home.html',
     title: 'PO,RR — 예배 PPT와 송리스트 카드 만들기',
     description: '교회 찬양팀을 위한 예배 준비 도구. 셋리스트를 정하면 가사 슬라이드 예배 PPT와 송리스트 카드를 만들고, '
-      + '곡 가사·악보·예배 기록을 함께 관리합니다.',
+      + '곡 가사·악보·예배 기록을 함께 관리해요.',
     element: <LandingPage />,
   },
   {
@@ -80,8 +80,8 @@ export const PUBLIC_PAGES: PublicPage[] = [
   {
     path: '/404',
     file: '404.html',
-    title: '페이지를 찾을 수 없습니다 — PO,RR',
-    description: '페이지를 찾을 수 없습니다',
+    title: '페이지를 찾을 수 없어요 — PO,RR',
+    description: '페이지를 찾을 수 없어요',
     element: <NotFoundPage />,
     notFound: true,
   },

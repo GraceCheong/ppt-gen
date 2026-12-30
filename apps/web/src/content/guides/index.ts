@@ -6,8 +6,8 @@ import { WORSHIP_GUIDES } from './worship'
 export const GUIDES: Guide[] = [...HOWTO_GUIDES, ...WORSHIP_GUIDES]
 
 export const GUIDE_CATEGORIES: { id: GuideCategory; title: string; description: string }[] = [
-  { id: 'howto', title: 'PO,RR 사용법', description: 'PPT 만들기부터 캘린더까지, 화면 쓰는 법입니다.' },
-  { id: 'worship', title: '예배 준비 글', description: 'PO,RR을 안 써도 읽을 만한 글입니다.' },
+  { id: 'howto', title: 'PO,RR 사용법', description: 'PPT 만들기부터 캘린더까지, 화면 쓰는 법이에요.' },
+  { id: 'worship', title: '예배 준비 글', description: 'PO,RR을 안 써도 읽을 만한 글이에요.' },
 ]
 
 export function findGuide(slug: string | undefined): Guide | undefined {
