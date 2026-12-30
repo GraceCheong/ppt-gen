@@ -8,13 +8,13 @@
 
 export const APP_ORIGIN = 'https://porr.sccatempo.app'
 
-/** 공개 페이지의 대표 주소 — canonical 태그와 사이트맵에 쓴다 (porr에서도 같은 페이지가 열린다) */
+/** 공개 페이지의 대표 주소 — canonical 태그와 사이트맵에 쓴다 (porr에서 공개 글을 열면 웹 서버가 여기로 보낸다) */
 export const SITE_ORIGIN = 'https://sccatempo.app'
 
 /** 공개 페이지만 보여 주는 주소 (www는 웹 서버가 루트로 보낸다) */
 const PUBLIC_ONLY_HOSTS = new Set(['sccatempo.app', 'www.sccatempo.app'])
 
-/** AdSense 게시자 ID — index.html의 광고 스크립트, public/ads.txt와 같은 값 */
+/** AdSense 게시자 ID — index.html의 메타 태그, public/ads.txt와 같은 값 */
 export const ADSENSE_CLIENT = 'ca-pub-4380367797710421'
 
 export const ADSENSE_SCRIPT_URL = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`
@@ -36,6 +36,11 @@ const APP_PATHS = new Set(['app', 'history', 'graph', 'drive', 'dislikes', 'me',
 /** 루트 도메인에서 앱도 공개 페이지도 아닌 주소를 열었는지 (공개 페이지는 라우터가 먼저 받는다) */
 export function isUnknownPublicPath(location: Pick<Location, 'hostname' | 'pathname'>): boolean {
   return PUBLIC_ONLY_HOSTS.has(location.hostname) && !APP_PATHS.has(location.pathname.split('/')[1])
+}
+
+/** 앱 주소에서 열었는지 — 공개 글로 가는 링크는 새로 열어야 웹 서버가 sccatempo.app으로 보낸다 */
+export function isAppHost(): boolean {
+  return typeof location !== 'undefined' && location.hostname === new URL(APP_ORIGIN).hostname
 }
 
 /** 루트 도메인에서 앱 화면을 열었으면 보낼 앱 주소, 아니면 null */

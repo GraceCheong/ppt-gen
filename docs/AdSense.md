@@ -6,13 +6,14 @@
 
 | 주소 | 하는 일 |
 |---|---|
-| `porr.sccatempo.app` | 웹앱과 API (지금 그대로) |
+| `porr.sccatempo.app` | 웹앱과 API. HTML에 광고 코드가 없다. `/`는 로그인 쿠키(`session`)나 `?kakao=`가 있으면 `/app`, 아니면 `sccatempo.app` 첫 화면으로 302(`no-store`). `/guide`·글·`/faq`·`/about`은 `sccatempo.app`의 같은 주소로 301. `/privacy`와 앱 화면은 그대로 |
 | `sccatempo.app` | **AdSense에 등록하는 사이트.** 같은 웹앱 파일을 쓰되 공개 페이지(소개 `/`, 가이드 `/guide`, `/faq`, `/about`, 개인정보처리방침 `/privacy`)와 `ads.txt`만 보여 준다. 없는 주소는 404. 앱 화면(`/app` 등)을 열면 웹앱이 `porr.sccatempo.app`으로 보낸다 |
 | `www.sccatempo.app` | `sccatempo.app`으로 301 |
 
 - AdSense는 하위 도메인을 사이트로 받지 않는다 — 루트 도메인을 등록하면 하위 도메인에도 광고가 나간다.
 - ads.txt는 루트 도메인(`sccatempo.app/ads.txt`)에서 읽는다. 루트에서 같은 도메인 안으로 리디렉션하는 것도 되지만, 여기서는 루트가 파일을 직접 준다.
 - 심사는 등록한 주소의 내용을 본다. 그래서 루트 도메인에 공개 페이지를 둔다.
+- 공개 글은 `sccatempo.app`에서만 연다(같은 글이 두 주소에 뜨지 않고, 광고 코드가 앱 주소로 따라오지 않게).
 - 로그인과 앱 화면은 porr 한 곳에만 둔다 — 로그인 쿠키와 카카오 Redirect URI가 주소마다 갈리지 않게.
 
 ## 코드
@@ -124,6 +125,13 @@ www는 루트로 (`301 https://sccatempo.app/`):
 
 ```bash
 curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://www.sccatempo.app/
+```
+
+porr은 공개 글을 루트로 보낸다 (`302 https://sccatempo.app/`, `301 https://sccatempo.app/guide`, 쿠키가 있으면 `302 https://porr.sccatempo.app/app`):
+
+```bash
+for p in / /guide; do curl -sS -o /dev/null -w "$p %{http_code} %{redirect_url}\n" https://porr.sccatempo.app$p; done
+curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' -H 'Cookie: session=x' https://porr.sccatempo.app/
 ```
 
 porr도 같은 ads.txt를 준다:

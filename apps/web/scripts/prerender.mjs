@@ -18,6 +18,13 @@ function fill(html, pattern, value, what) {
   return html.replace(pattern, () => value)
 }
 
+// 광고 코드는 첫 화면·가이드·자주 묻는 질문·소개의 HTML에만 있어야 한다 (constants/site.ts의 hasAds와 따로 적어 둔다)
+const AD_PAGE = /^\/($|faq$|about$|guide($|\/))/
+function checkAds(html, path) {
+  if (html.includes('adsbygoogle.js') !== AD_PAGE.test(path)) throw new Error(`광고 코드가 잘못 들어갔거나 빠졌습니다: ${path}`)
+}
+
+checkAds(template, '/app')
 for (const page of PUBLIC_PAGES) {
   let html = template
   html = fill(html, /<title>[^<]*<\/title>/, `<title>${escapeHtml(page.title)}</title>`, '<title>')
@@ -25,6 +32,7 @@ for (const page of PUBLIC_PAGES) {
     `<meta name="description" content="${escapeHtml(page.description)}" />`, 'description')
   html = fill(html, /<\/head>/, `  ${headTags(page)}\n  </head>`, '</head>')
   html = fill(html, /<div id="root"><\/div>/, `<div id="root">${render(page)}</div>`, '<div id="root">')
+  checkAds(html, page.path)
   const target = join(dist, page.file)
   await mkdir(dirname(target), { recursive: true })
   await writeFile(target, html)

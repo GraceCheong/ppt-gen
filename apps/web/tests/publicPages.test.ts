@@ -73,3 +73,15 @@ test('작업 화면: 광고 단위 ID가 비어 있고, 스크립트는 한 번�
   assert.equal(added.length, 1)
   assert.match(added[0].src!, /adsbygoogle\.js\?client=ca-pub-/)
 })
+
+test('Caddyfile: 앱 주소는 광고가 있는 공개 글을 모두 sccatempo.app으로 보낸다', () => {
+  const caddy = readFileSync(new URL('../../../deploy/Caddyfile', import.meta.url), 'utf8')
+  const porr = caddy.slice(caddy.indexOf('\nporr.sccatempo.app {'), caddy.indexOf('\nsccatempo.app {'))
+  const moved = /@articles path (.+)/.exec(porr)![1].split(' ')
+  for (const page of [...PAGES].filter(p => p !== '/' && hasAds(p))) {
+    assert.ok(moved.some(m => m.endsWith('/*') ? page.startsWith(m.slice(0, -1)) : page === m), page)
+  }
+  // 첫 주소와 미리 그린 첫 화면 파일도 앱 주소에서는 내주지 않는다
+  assert.match(porr, /redir @home_visitor https:\/\/sccatempo\.app\/ 302/)
+  assert.match(porr, /redir \/home\.html https:\/\/sccatempo\.app\/ 301/)
+})
