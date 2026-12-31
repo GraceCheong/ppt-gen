@@ -14,7 +14,7 @@ import { FaqPage } from './pages/FaqPage'
 import { GuideListPage } from './pages/GuideListPage'
 import { GuidePage } from './pages/GuidePage'
 import { NotFoundPage } from './pages/NotFoundPage'
-import { SITE_ORIGIN } from './constants/site'
+import { ADSENSE_SCRIPT_URL, SITE_ORIGIN, hasAds } from './constants/site'
 import { GUIDES } from './content/guides'
 
 export interface PublicPage {
@@ -89,9 +89,10 @@ export const PUBLIC_PAGES: PublicPage[] = [
 
 /** 페이지마다 <head>에 넣을 태그 — porr에서도 같은 페이지가 열리므로 대표 주소를 루트 도메인으로 알린다 */
 export function headTags(page: PublicPage): string {
-  return page.notFound
-    ? '<meta name="robots" content="noindex" />'
-    : `<link rel="canonical" href="${SITE_ORIGIN}${page.path}" />`
+  if (page.notFound) return '<meta name="robots" content="noindex" />'
+  const canonical = `<link rel="canonical" href="${SITE_ORIGIN}${page.path}" />`
+  if (!hasAds(page.path)) return canonical
+  return `${canonical}\n    <script async src="${ADSENSE_SCRIPT_URL}" crossorigin="anonymous"></script>`
 }
 
 /** dist/sitemap.xml — public/robots.txt가 가리킨다 */

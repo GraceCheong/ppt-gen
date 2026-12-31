@@ -1,6 +1,6 @@
 # 운영 웹 서버 설정 — 서버의 /etc/caddy/Caddyfile과 같게 둔다 (적용 방법: docs/AdSense.md)
 #
-# porr.sccatempo.app  웹앱과 API
+# porr.sccatempo.app  웹앱과 API. 공개 글 주소는 sccatempo.app으로 보낸다 (개인정보처리방침은 그대로)
 # sccatempo.app       같은 웹앱 파일. AdSense에 등록하는 사이트로, 공개 페이지(소개·가이드·개인정보처리방침 등)와
 #                     ads.txt를 보여 준다. 없는 주소에는 404를 준다. 앱 화면을 열면 웹앱이 porr.sccatempo.app으로 보낸다 (apps/web/src/constants/site.ts)
 # www.sccatempo.app   sccatempo.app으로 보낸다
@@ -35,6 +35,31 @@
 }
 
 porr.sccatempo.app {
+	# 앱 주소의 HTML에는 광고 코드가 없어야 한다. 광고가 있는 공개 글은 sccatempo.app에서만 연다.
+	# 첫 주소(/)는 로그인 쿠키(session)가 있거나 카카오에서 돌아온 것(?kakao=)이면 앱으로, 아니면 소개 화면으로.
+	@home_kakao {
+		path /
+		query kakao=*
+	}
+	@home_member {
+		path /
+		not query kakao=*
+		header_regexp Cookie (^|;\s*)session=[^;]
+	}
+	@home_visitor {
+		path /
+		not query kakao=*
+		not header_regexp Cookie (^|;\s*)session=[^;]
+	}
+	header / Cache-Control no-store
+	redir @home_kakao /app?{query} 302
+	redir @home_member /app 302
+	redir @home_visitor https://sccatempo.app/ 302
+
+	redir /home.html https://sccatempo.app/ 301
+	@articles path /guide /guide/* /faq /faq/* /about /about/*
+	redir @articles https://sccatempo.app{uri} 301
+
 	import porr_site
 }
 

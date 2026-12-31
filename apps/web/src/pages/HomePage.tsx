@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
+import { leavesAdPage } from '../lib/adScript'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { ArrowRight, CalendarDays, FileText, Image, Search } from 'lucide-react'
 import { useAuthStore } from '../store/authStore'
@@ -81,13 +82,15 @@ export function LandingPage() {
         <p className="text-sm font-semibold text-primary-600 [@media(max-height:480px)]:hidden">
           교회 찬양팀을 위한 예배 준비 도구
         </p>
-        <h1 className="mt-3 text-2xl font-extrabold leading-tight tracking-tight text-neutral-900 sm:text-4xl md:text-5xl">
-          예배 PPT와 송리스트 카드를<br />몇 분 만에 만드세요
+        {/* 두 줄 그대로 — 글자 크기를 화면 너비에 맞춰 휴대폰에서도 줄이 중간에 끊기지 않게 */}
+        <h1 className="mt-3 text-[clamp(1.05rem,5.6vw,3rem)] font-extrabold leading-tight tracking-tight text-neutral-900">
+          <span className="block whitespace-nowrap">더 이상 날 괴롭히는 PPT 작업은 그만!</span>
+          <span className="block whitespace-nowrap">송리더 지옥에서 해방돼~</span>
         </h1>
         <p className="mt-4 max-w-md text-[15px] leading-relaxed text-balance text-neutral-600 break-keep sm:text-base">
           부를 곡과 순서만 정하면 가사 슬라이드와 찬양 목록 카드가 완성돼요.
         </p>
-        <Link to="/app" className={`${startButton} mt-8`}>
+        <Link to="/app" reloadDocument={leavesAdPage()} className={`${startButton} mt-8`}>
           시작하기
           <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
         </Link>
@@ -154,7 +157,7 @@ export function LandingPage() {
 
         <section className="text-center">
           <SectionTitle >이번 주 곡으로 한번 만들어 보세요</SectionTitle>
-          <Link to="/app" className={`${startButton} mt-6`}>
+          <Link to="/app" reloadDocument={leavesAdPage()} className={`${startButton} mt-6`}>
             시작하기
             <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
           </Link>
