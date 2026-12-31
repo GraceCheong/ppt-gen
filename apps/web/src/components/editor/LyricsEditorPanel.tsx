@@ -15,6 +15,7 @@ import {
   getLyricsSectionStatus,
 } from '../../types/project'
 import { TIPS } from '../../constants/tooltips'
+import { createLyricsDraft } from '../../lib/lyricsDraft'
 import { Download, Eye, FileText, Music, Upload } from 'lucide-react'
 
 export function LyricsEditorPanel() {
@@ -22,21 +23,18 @@ export function LyricsEditorPanel() {
   const song = songs.find(s => s.id === selectedSongId)
 
   const [localLyrics, setLocalLyrics] = useState(song?.lyrics ?? '')
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  /** 입력이 잠깐 멈추면 저장할 가사 */
-  const unsaved = useRef<{ songId: string; lyrics: string } | null>(null)
+  const [draft] = useState(() => createLyricsDraft((id, lyrics) => updateSong(id, { lyrics })))
+  /** 지금 보는 곡 — 늦게 끝난 가사 찾기가 다른 곡의 칸을 바꾸지 않게 */
+  const shownSongId = useRef(song?.id)
+  useEffect(() => { shownSongId.current = song?.id }, [song?.id])
 
+  // 입력하던 중에 곡이 바뀌거나 화면이 닫혀도(로그인이 끊김) 끝까지 저장한다
+  useEffect(() => draft.flush, [draft, song?.id])
+
+  // 다른 곳(PC·휴대폰의 다른 가사 칸, 가사 찾기)에서 바뀐 가사를 받는다. 이 칸에 입력하는 중이면 두지 않는다
   useEffect(() => {
-    setLocalLyrics(song?.lyrics ?? '')
-    return saveLyrics // 입력하던 중에 화면이 닫혀도(로그인이 끊김) 끝까지 저장한다
-  }, [song?.id]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  function saveLyrics() {
-    if (saveTimer.current) clearTimeout(saveTimer.current)
-    if (!unsaved.current) return
-    updateSong(unsaved.current.songId, { lyrics: unsaved.current.lyrics })
-    unsaved.current = null
-  }
+    if (!song || !draft.has(song.id)) setLocalLyrics(song?.lyrics ?? '')
+  }, [draft, song?.id, song?.lyrics]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [downloading, setDownloading] = useState(false)
   const [downloadMsg, setDownloadMsg] = useState<string | null>(null)
@@ -58,16 +56,8 @@ export function LyricsEditorPanel() {
   const songId = song.id
 
   function handleLyricsChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
-    const val = e.target.value
-    setLocalLyrics(val)
-    unsaved.current = { songId, lyrics: val }
-    if (saveTimer.current) clearTimeout(saveTimer.current)
-    saveTimer.current = setTimeout(saveLyrics, 400)
-  }
-
-  function handleLyricsBlur(e: React.FocusEvent<HTMLTextAreaElement>) {
-    unsaved.current = { songId, lyrics: e.target.value }
-    saveLyrics()
+    setLocalLyrics(e.target.value)
+    draft.type(songId, e.target.value)
   }
 
   async function handleDownload() {
@@ -76,7 +66,8 @@ export function LyricsEditorPanel() {
     try {
       const result = await downloadLyrics(song?.title ?? '', song?.sequence)
       if (result.found) {
-        setLocalLyrics(result.lyrics)
+        draft.drop(songId)
+        if (shownSongId.current === songId) setLocalLyrics(result.lyrics)
         updateSong(songId, { lyrics: result.lyrics })
         setDownloadMsg('FLO에서 가사를 가져왔습니다.')
       } else {
@@ -148,7 +139,7 @@ export function LyricsEditorPanel() {
           className="flex-1 border border-neutral-200 rounded-xl px-4 py-3.5 text-xs font-mono resize-none outline-none bg-neutral-50/30 hover:bg-neutral-50/50 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all min-h-[55svh] md:min-h-0 leading-relaxed text-neutral-700"
           value={localLyrics}
           onChange={handleLyricsChange}
-          onBlur={handleLyricsBlur}
+          onBlur={draft.flush}
           placeholder={`I\n인트로 가사\n\nV1\n1절 가사\n\nC\n코러스 가사`}
           spellCheck={false}
           title={TIPS.editor.lyricsTextarea}

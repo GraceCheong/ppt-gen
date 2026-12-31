@@ -7,7 +7,7 @@ import { ChangePasswordModal } from '../auth/ChangePasswordModal'
 import { churchRequestsQuery } from '../../lib/churchRequests'
 
 const tabClass = ({ isActive }: { isActive: boolean }) =>
-  `flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all duration-200 select-none ${
+  `flex items-center gap-1.5 px-2 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all duration-200 select-none ${
     isActive
       ? 'text-neutral-900 bg-neutral-100'
       : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50'
@@ -41,12 +41,12 @@ export function Header() {
   }, [profileOpen])
 
   return (
-    <header className="h-14 flex items-center px-5 bg-white border-b border-neutral-200 shrink-0 gap-4 justify-between">
-      <div className="flex items-center gap-6">
+    <header className="h-14 flex items-center px-3 sm:px-5 bg-white border-b border-neutral-200 shrink-0 gap-2 sm:gap-4 justify-between">
+      <div className="flex items-center gap-2 sm:gap-6">
         {/* 브랜드 로고 */}
         <div className="flex items-center gap-2 cursor-pointer select-none" onClick={() => navigate('/app')}>
           <img src="/atempo.ico" className="w-8 h-8 object-contain rounded-lg shadow-sm" alt="Logo" />
-          <span className="font-bold text-neutral-900 tracking-tight text-sm">PO,RR</span>
+          <span className="hidden min-[360px]:inline font-bold text-neutral-900 tracking-tight text-sm">PO,RR</span>
         </div>
 
         {/* 메인 네비게이션 */}
