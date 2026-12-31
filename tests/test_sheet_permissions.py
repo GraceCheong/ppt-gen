@@ -112,3 +112,31 @@ def test_migration_fills_church_from_uploader_once(env):
     assert sheet_service.get_sheet(synced["id"])["church"] == ""
     assert client("ann").delete(f"/api/sheets/{synced['id']}").status_code == 403
     assert client("admin").delete(f"/api/sheets/{synced['id']}").status_code == 200
+
+
+def test_responses_do_not_carry_church_name(env):
+    client, _ = env
+    ann, bob = client("ann"), client("bob")
+    folder = ann.post("/api/sheets/folders", json={"name": "예배"}).json()
+    uploaded = _upload(ann).json()
+    sid, key = uploaded["id"], uploaded["song_title_key"]
+    responses = [
+        folder,
+        uploaded,
+        ann.patch(f"/api/sheets/folders/{folder['id']}", json={"name": "새 이름"}).json(),
+        ann.patch(f"/api/sheets/{sid}", json={"subtitle": "s"}).json(),
+        bob.get("/api/sheets/search").json(),
+        bob.get("/api/sheets/folders").json(),
+        bob.get(f"/api/sheets/{sid}").json(),
+        bob.get("/api/sheets/by-title", params={"title": "주의 은혜라"}).json(),
+        bob.get(f"/api/sheets/by-song/{key}").json(),
+        bob.post("/api/sheets/by-titles", json={"title_keys": [key]}).json(),
+        _upload(bob).json(),
+    ]
+    ann.delete(f"/api/sheets/{sid}")
+    responses.append(bob.get("/api/sheets/trash").json())
+    responses.append(ann.post(f"/api/sheets/{sid}/restore").json())
+
+    for body in responses:
+        text = str(body)
+        assert "'church'" not in text and "가교회" not in text

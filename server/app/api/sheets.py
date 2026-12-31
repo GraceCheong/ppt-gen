@@ -37,12 +37,15 @@ def _is_manager(ctx: AuthContext) -> bool:
     return auth_service.is_admin(ctx.user_id) or sheet_service.is_super(ctx.user_id)
 
 
+def _public(item: dict) -> dict:
+    """응답에서 올린 교회 이름을 뺀다 — 다른 교회에 교회 이름을 보이지 않는다 (2026-12-28 결정)."""
+    return {k: v for k, v in item.items() if k != "church"}
+
+
 def _mark(items: list[dict], ctx: AuthContext) -> list[dict]:
-    """화면이 수정·휴지통 버튼을 가릴 수 있게 can_edit를 붙인다."""
+    """화면이 수정·휴지통 버튼을 가릴 수 있게 can_edit를 붙이고 교회 이름은 뺀다."""
     manager = _is_manager(ctx)
-    for item in items:
-        item["can_edit"] = sheet_service.can_edit(item, ctx.church, manager)
-    return items
+    return [{**_public(item), "can_edit": sheet_service.can_edit(item, ctx.church, manager)} for item in items]
 
 
 def _guard(check, target_id: str, ctx: AuthContext, **kwargs) -> None:
@@ -152,7 +155,7 @@ async def upload_sheet(
             )
     except PermissionError as e:
         raise HTTPException(403, detail=str(e))
-    return result
+    return _public(result)
 
 
 # ── 휴지통 (경로 충돌 방지를 위해 {file_id} 앞에 배치) ───────────────────────────
@@ -179,7 +182,7 @@ async def create_folder(request: Request, ctx: AuthContext = Depends(require_use
     if not name:
         raise HTTPException(400, detail="폴더 이름을 입력하세요.")
     folder = sheet_service.create_folder(name, parent_id, created_by=ctx.user_id, church=ctx.church or "")
-    return folder
+    return _public(folder)
 
 
 @router.patch("/folders/{folder_id}")
@@ -193,7 +196,7 @@ async def rename_folder(folder_id: str, request: Request, ctx: AuthContext = Dep
         folder = sheet_service.rename_folder(folder_id, name)
     except FileNotFoundError as e:
         raise HTTPException(404, detail=str(e))
-    return folder
+    return _public(folder)
 
 
 @router.delete("/folders/{folder_id}")
@@ -230,13 +233,13 @@ def permanent_delete_folder(folder_id: str, ctx: AuthContext = Depends(require_u
 def get_sheets_by_title(title: str, ctx: AuthContext = Depends(require_user)):
     """곡 제목의 악보 — 같은 곡에 연결된 악보(띄어쓰기만 다른 이름, 합친 곡의 옛 이름)도 함께."""
     items = sheet_service.get_sheets_for_title(title)
-    return {"items": items}
+    return {"items": [_public(i) for i in items]}
 
 
 @router.get("/by-song/{title_key}")
 def get_sheets_by_song(title_key: str, ctx: AuthContext = Depends(require_user)):
     items = sheet_service.get_sheets_by_song(title_key)
-    return {"items": items}
+    return {"items": [_public(i) for i in items]}
 
 
 @router.post("/by-titles")
@@ -244,7 +247,7 @@ async def get_sheets_by_titles(request: Request, ctx: AuthContext = Depends(requ
     data = await request.json()
     title_keys = data.get("title_keys") or []
     result = sheet_service.get_sheets_by_titles(title_keys)
-    return result
+    return {key: [_public(i) for i in items] for key, items in result.items()}
 
 
 @router.get("/by-song/{title_key}/download")
@@ -294,7 +297,7 @@ def get_sheet(file_id: str, ctx: AuthContext = Depends(require_user)):
     sheet = sheet_service.get_sheet(file_id)
     if not sheet:
         raise HTTPException(404, detail="악보를 찾을 수 없습니다.")
-    return sheet
+    return _public(sheet)
 
 
 def _content_disposition(disposition: str, filename: str) -> str:
@@ -360,7 +363,7 @@ async def update_sheet(file_id: str, request: Request, ctx: AuthContext = Depend
         )
     except FileNotFoundError as e:
         raise HTTPException(404, detail=str(e))
-    return updated
+    return _public(updated)
 
 
 @router.delete("/{file_id}")
@@ -380,7 +383,7 @@ def restore_sheet(file_id: str, ctx: AuthContext = Depends(require_user)):
         result = sheet_service.restore_sheet(file_id)
     except FileNotFoundError as e:
         raise HTTPException(404, detail=str(e))
-    return result
+    return _public(result)
 
 
 @router.delete("/{file_id}/permanent")
