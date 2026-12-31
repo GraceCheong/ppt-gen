@@ -166,6 +166,7 @@ def test_sync_keeps_churches_apart(env, monkeypatch):
             {"id": "b1", "name": "곡 (C).pdf", "mimeType": "application/pdf", "md5Checksum": "m"},
             {"id": "b2", "name": "x.svg", "mimeType": "image/svg+xml"},
             {"id": "b3", "name": "x.html", "mimeType": "text/html"},
+            {"id": "b4", "name": "y.svg", "mimeType": "image/SVG+XML"},
         ],
     }
     monkeypatch.setattr(gdrive_sync, "history_db_path", lambda: db)

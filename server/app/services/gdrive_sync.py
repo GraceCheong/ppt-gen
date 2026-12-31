@@ -413,7 +413,7 @@ def folder_for_church(church: str | None) -> str | None:
 
 def _syncable(item: dict) -> bool:
     """다른 교회 폴더에서는 PDF와 그림만, 올리기와 같은 크기까지만 받는다 (SVG는 스크립트를 담을 수 있어 뺀다)."""
-    mime = item.get("mimeType", "")
+    mime = item.get("mimeType", "").lower()
     allowed = mime in ALLOWED_SHEET_MIME_EXACT or (
         mime.startswith(ALLOWED_SHEET_MIME_PREFIXES) and mime != "image/svg+xml"
     )
