@@ -79,6 +79,7 @@ export function PublicLayout({ children, title, landing = false, backdrop }: Pub
           <span>© PO,RR</span>
           <Link to="/" reloadDocument={isAppHost()} className="hover:text-neutral-800">첫 화면</Link>
           {NAV.map(item => <Link key={item.to} to={item.to} reloadDocument={isAppHost()} className="hover:text-neutral-800">{item.label}</Link>)}
+          <Link to="/terms" className="hover:text-neutral-800">이용약관</Link>
           <Link to="/privacy" className="font-semibold text-neutral-700 hover:text-neutral-900">개인정보처리방침</Link>
           {CONTACT_EMAIL && (
             <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-neutral-800">문의 {CONTACT_EMAIL}</a>

@@ -7,7 +7,7 @@ import { FAQ } from '../src/content/faq.ts'
 import { APP_AD_SLOT, appRedirectUrl, hasAds, isUnknownPublicPath } from '../src/constants/site.ts'
 import { loadAdScript } from '../src/lib/adScript.ts'
 
-const PAGES = new Set(['/', '/guide', '/faq', '/about', '/privacy', ...GUIDES.map(g => `/guide/${g.slug}`)])
+const PAGES = new Set(['/', '/guide', '/faq', '/about', '/privacy', '/terms', ...GUIDES.map(g => `/guide/${g.slug}`)])
 
 test('글 주소는 겹치지 않고 주소에 쓸 수 있는 글자만 쓴다', () => {
   assert.equal(new Set(GUIDES.map(g => g.slug)).size, GUIDES.length)
@@ -56,7 +56,7 @@ test('Caddyfile의 앱 화면 경로가 site.ts의 APP_PATHS와 같다', () => {
 
 test('광고 코드는 공개 글 페이지에만 — index.html(앱 화면)에는 없다', () => {
   for (const path of ['/', '/guide', '/faq', '/about', ...GUIDES.map(g => `/guide/${g.slug}`)]) assert.ok(hasAds(path), path)
-  for (const path of ['/privacy', '/404', '/app', '/signup/kakao']) assert.ok(!hasAds(path), path)
+  for (const path of ['/privacy', '/terms', '/404', '/app', '/signup/kakao']) assert.ok(!hasAds(path), path)
   assert.doesNotMatch(readFileSync(new URL('../index.html', import.meta.url), 'utf8'), /adsbygoogle\.js/)
 })
 

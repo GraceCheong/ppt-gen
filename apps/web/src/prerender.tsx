@@ -9,6 +9,7 @@ import { renderToString } from 'react-dom/server'
 import { Route, Routes, StaticRouter } from 'react-router-dom'
 import { LandingPage } from './pages/HomePage'
 import { PrivacyPage } from './pages/PrivacyPage'
+import { TermsPage } from './pages/TermsPage'
 import { AboutPage } from './pages/AboutPage'
 import { FaqPage } from './pages/FaqPage'
 import { GuideListPage } from './pages/GuideListPage'
@@ -46,6 +47,13 @@ export const PUBLIC_PAGES: PublicPage[] = [
     title: '개인정보처리방침 — PO,RR',
     description: 'PO,RR이 처리하는 개인정보 항목, 목적, 보유 기간, 쿠키와 Google AdSense 광고에 대한 안내',
     element: <PrivacyPage />,
+  },
+  {
+    path: '/terms',
+    file: 'terms/index.html',
+    title: '이용약관 — PO,RR',
+    description: 'PO,RR 가입, 계정, 올린 자료의 저작권, 금지하는 일, 탈퇴에 관한 약속',
+    element: <TermsPage />,
   },
   {
     path: '/guide',

@@ -218,6 +218,8 @@ export function SignupForm({ onSwitchToLogin }: SignupFormProps) {
         )}
 
         <p className="text-center text-[10px] mt-4">
+          <Link to="/terms" className="text-neutral-400 hover:text-neutral-600 underline">이용약관</Link>
+          <span className="mx-1.5 text-neutral-300" aria-hidden="true">·</span>
           <Link to="/privacy" className="text-neutral-400 hover:text-neutral-600 underline">개인정보처리방침</Link>
         </p>
       </div>
