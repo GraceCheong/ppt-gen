@@ -11,6 +11,7 @@ export function useChurchChoice() {
   const [switched, setSwitched] = useState(false)
   const [inviteCode, setInviteCode] = useState('')
   const [newChurch, setNewChurch] = useState('')
+  const [driveUrl, setDriveUrl] = useState('')
   const [existingName, setExistingName] = useState<string | null>(null)
   const name = newChurch.trim()
 
@@ -18,6 +19,8 @@ export function useChurchChoice() {
     mode,
     inviteCode,
     newChurch,
+    driveUrl,
+    setDriveUrl,
     setMode: (m: ChurchMode) => { setModeState(m); setSwitched(true) },
     setInviteCode,
     setNewChurch,
@@ -31,7 +34,9 @@ export function useChurchChoice() {
     problem: (): string | null =>
       mode === 'code' ? inviteCodeProblem(inviteCode) : name ? null : '교회 이름을 입력하세요.',
     /** 서버에 보내는 값 — 코드로 가입하면 교회 이름은 비운다 (서버가 코드로 교회를 찾는다) */
-    payload: mode === 'code' ? { church: '', invite_code: inviteCode } : { church: name, invite_code: '' },
+    payload: mode === 'code'
+      ? { church: '', invite_code: inviteCode }
+      : { church: name, invite_code: '', drive_url: driveUrl.trim() },
     /** 가입 요청이 실패했을 때 — 이미 있는 교회 이름이라는 오류면 안내를 띄우고 true (폼은 아래 오류 칸을 비운다) */
     handleError: (err: unknown): boolean => {
       if (mode !== 'new' || !(err instanceof Error) || !isExistingChurchError(err.message)) return false

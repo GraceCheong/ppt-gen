@@ -2,11 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Church, Clipboard, KeyRound, RefreshCw, Search, ShieldCheck, Trash2, Users } from 'lucide-react'
 import {
-  adminDeleteUser, adminResetPassword, approveChurchRequest, fetchAdminUsers, rejectChurchRequest,
-  type AdminUserInfo, type ChurchRequestInfo,
+  adminDeleteUser, adminResetPassword, approveChurchRequest, decideDriveRequest, fetchAdminUsers, rejectChurchRequest,
+  type AdminUserInfo, type ChurchRequestInfo, type DriveRequestInfo,
 } from '../api/auth'
 import { errorText } from '../lib/errorText'
-import { churchRequestsQuery } from '../lib/churchRequests'
+import { churchRequestsQuery, driveRequestsQuery } from '../lib/churchRequests'
 
 /** 신청 시각 — '12. 28. 오후 10:15' (이 기기 시간대) */
 function requestTime(iso: string): string {
@@ -23,6 +23,7 @@ export function AdminPage() {
   const [users, setUsers] = useState<AdminUserInfo[]>([])
   /** 승인을 기다리는 새 교회 가입 신청 (2026-12-28 — 새 교회는 관리자가 승인해야 생긴다) */
   const [requests, setRequests] = useState<ChurchRequestInfo[]>([])
+  const [driveRequests, setDriveRequests] = useState<DriveRequestInfo[]>([])
   const [decidingId, setDecidingId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)
@@ -36,13 +37,15 @@ export function AdminPage() {
     setLoading(true)
     setError(null)
     try {
-      const [userList, requestList] = await Promise.all([
+      const [userList, requestList, driveList] = await Promise.all([
         fetchAdminUsers(),
         // 머리글의 신청 수와 같은 캐시에 새로 받는다 — 승인·거절 뒤 그 숫자도 바로 바뀐다
         queryClient.fetchQuery({ ...churchRequestsQuery(true), staleTime: 0 }),
+        queryClient.fetchQuery({ ...driveRequestsQuery(true), staleTime: 0 }),
       ])
       setUsers(userList)
       setRequests(requestList)
+      setDriveRequests(driveList)
     } catch (err) {
       setError(errorText(err, '회원 목록을 불러오지 못했습니다.'))
     } finally {
@@ -101,6 +104,20 @@ export function AdminPage() {
     try {
       if (approve) await approveChurchRequest(req.id)
       else await rejectChurchRequest(req.id)
+      await loadUsers()
+    } catch (err) {
+      setError(errorText(err, '신청을 처리하지 못했습니다.'))
+    } finally {
+      setDecidingId(null)
+    }
+  }
+
+  async function handleDrive(req: DriveRequestInfo, approve: boolean) {
+    if (!window.confirm(`'${req.church}' 교회의 악보 드라이브 신청을 ${approve ? '승인' : '거절'}할까요?`)) return
+    setDecidingId(req.church)
+    setError(null)
+    try {
+      await decideDriveRequest(req, approve)
       await loadUsers()
     } catch (err) {
       setError(errorText(err, '신청을 처리하지 못했습니다.'))
@@ -189,6 +206,9 @@ export function AdminPage() {
                       {req.method === 'kakao' && <span className="ml-1.5 rounded bg-[#FEE500] px-1.5 py-0.5 text-[10px] font-semibold text-black/85">카카오</span>}
                       {req.email && <> · {req.email}</>}
                     </p>
+                    {req.drive_url && (
+                      <a href={req.drive_url} target="_blank" rel="noreferrer" className="mt-0.5 block text-xs text-primary-600 underline break-all">악보 드라이브 폴더 (승인하면 함께 연결)</a>
+                    )}
                     <p className="mt-0.5 text-[11px] text-neutral-400">{requestTime(req.created_at)}</p>
                   </div>
                   <div className="flex shrink-0 gap-2">
@@ -204,6 +224,29 @@ export function AdminPage() {
             </ul>
           )}
         </section>
+
+        {driveRequests.length > 0 && (
+          <section className="mb-5 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm">
+            <div className="border-b border-neutral-100 px-4 py-3 text-sm font-bold text-neutral-800">
+              악보 드라이브 신청 <span className="text-neutral-400">{driveRequests.length}건</span>
+            </div>
+            <ul className="divide-y divide-neutral-100">
+              {driveRequests.map(req => (
+                <li key={req.church} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-neutral-800 break-words">{req.church}</p>
+                    <a href={req.folder_url} target="_blank" rel="noreferrer" className="mt-0.5 block text-xs text-primary-600 underline break-all">{req.folder_url}</a>
+                    <p className="mt-0.5 text-[11px] text-neutral-400">{req.requested_by || '알 수 없음'} · {requestTime(req.requested_at)}</p>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <button type="button" onClick={() => void handleDrive(req, true)} disabled={decidingId !== null} className="rounded-md bg-primary-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-700 disabled:opacity-50">승인</button>
+                    <button type="button" onClick={() => void handleDrive(req, false)} disabled={decidingId !== null} className="rounded-md border border-neutral-200 px-3 py-1.5 text-xs font-semibold text-neutral-600 hover:border-danger-200 hover:bg-danger-50 hover:text-danger-600 disabled:opacity-50">거절</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <section className="overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-100 px-4 py-3">

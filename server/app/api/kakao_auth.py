@@ -26,7 +26,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from server.app import config
 from server.app.api.auth import (
     _CHURCH_REQUIRED, _MAX_CHURCH_LEN, _MAX_NICKNAME_LEN, _set_session_cookie, pending_response, signup_church,
-    store_church_request,
+    store_church_request, signup_drive_url,
 )
 from server.app.api.deps import require_user
 from server.app.api.rate_limit import limiter
@@ -222,7 +222,8 @@ async def kakao_signup(request: Request, kakao_signup: str | None = Cookie(defau
     user_id = kakao.new_user_id(profile.kakao_id)
     if is_new:  # 새 교회 — 관리자 승인 신청만 받는다 (승인되면 교회·회원·연동이 생긴다)
         store_church_request(church=church, user_id=user_id, nickname=nickname, email=profile.email,
-                             kakao_id=profile.kakao_id, kakao_nickname=profile.nickname)
+                             kakao_id=profile.kakao_id, kakao_nickname=profile.nickname,
+                             drive_url=signup_drive_url(data))
         return _pending(kakao_signup)
     try:
         kakao.create_user(user_id, church, nickname, profile)

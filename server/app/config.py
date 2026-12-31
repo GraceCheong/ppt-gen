@@ -68,6 +68,9 @@ DATA_DIR: str = os.environ.get("PORR_DATA_DIR", os.path.join(ROOT_DIR, "out"))
 SHEET_DRIVE_DIR = os.path.join(DATA_DIR, "sheet_drive", "files")
 SHEET_THUMB_DIR = os.path.join(DATA_DIR, "sheet_drive", "thumbs")
 
+# 지금까지의 악보와 GDRIVE_FOLDER_ID 폴더의 주인 교회. 작업 화면(레파토리 입력)의 악보는 모든 교회에 이 교회 것을 보여 준다
+HOME_CHURCH: str = os.environ.get("PORR_HOME_CHURCH", "서울중앙").strip()
+
 ALLOWED_SHEET_MIME_PREFIXES = ("image/",)
 ALLOWED_SHEET_MIME_EXACT = ("application/pdf",)
 

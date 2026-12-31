@@ -4,7 +4,7 @@ import { useAuthStore } from '../../store/authStore'
 import { Presentation, Calendar, ChartColumn, LogOut, UserCircle, Building2, User, Music, KeyRound, ShieldCheck, ThumbsDown, UserCog } from 'lucide-react'
 import { useState, useRef, useEffect } from 'react'
 import { ChangePasswordModal } from '../auth/ChangePasswordModal'
-import { churchRequestsQuery } from '../../lib/churchRequests'
+import { churchRequestsQuery, driveRequestsQuery } from '../../lib/churchRequests'
 
 const tabClass = ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all duration-200 select-none ${
@@ -22,7 +22,8 @@ export function Header() {
   const isAdmin = mode === 'user' && user?.is_admin === true
   /** 승인을 기다리는 새 교회 신청 수 — 메일 알림이 없어 관리자는 여기서 안다 */
   const { data: churchRequests } = useQuery(churchRequestsQuery(isAdmin))
-  const pendingRequests = isAdmin ? churchRequests?.length ?? 0 : 0
+  const { data: driveRequests } = useQuery(driveRequestsQuery(isAdmin))
+  const pendingRequests = isAdmin ? (churchRequests?.length ?? 0) + (driveRequests?.length ?? 0) : 0
 
   async function handleLogout() {
     await logout()
@@ -98,7 +99,7 @@ export function Header() {
           <div className="relative" ref={profileRef}>
             <button
               onClick={() => setProfileOpen(o => !o)}
-              aria-label={pendingRequests > 0 ? `계정 메뉴 — 새 교회 신청 ${pendingRequests}건` : '계정 메뉴'}
+              aria-label={pendingRequests > 0 ? `계정 메뉴 — 승인 대기 신청 ${pendingRequests}건` : '계정 메뉴'}
               aria-expanded={profileOpen}
               className={`relative w-8 h-8 flex items-center justify-center rounded-full border transition-all cursor-pointer
                 ${profileOpen
@@ -147,7 +148,7 @@ export function Header() {
                       <ShieldCheck className="w-3.5 h-3.5" />
                       <span>회원 관리</span>
                       {pendingRequests > 0 && (
-                        <span className="ml-auto min-w-[18px] rounded-full bg-primary-600 px-1.5 py-1 text-center text-[10px] font-bold leading-none text-white" title={`새 교회 신청 ${pendingRequests}건`}>
+                        <span className="ml-auto min-w-[18px] rounded-full bg-primary-600 px-1.5 py-1 text-center text-[10px] font-bold leading-none text-white" title={`승인 대기 신청 ${pendingRequests}건`}>
                           {pendingRequests}
                         </span>
                       )}

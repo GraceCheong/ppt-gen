@@ -199,6 +199,7 @@ MEMBER_MARKS = (
     ("sheet_folders", "created_by"),
     ("sheet_folders", "deleted_by"),
     ("sheet_file_deletions", "deleted_by"),
+    ("church_drives", "requested_by"),
     ("song_tags", "created_by"),
     ("song_aliases", "created_by"),
 )

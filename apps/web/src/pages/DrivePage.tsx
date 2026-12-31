@@ -13,7 +13,7 @@ import {
   searchSheets, listFolders, listTrash, deleteSheet,
   restoreSheet, permanentDeleteSheet, deleteFolder,
   createFolder, downloadSheetFile,
-  fetchSheetMe, fetchSyncStatus, triggerSync, personName,
+  fetchSheetMe, fetchSyncStatus, triggerSync, personName, fetchChurchDrive,
 } from '../api/sheets'
 import { sessionFetch } from '../api/client'
 import { getServerUrl } from '../api/serverConfig'
@@ -21,6 +21,7 @@ import type { SheetFile, SheetFolder, SyncStatus } from '../api/sheets'
 import { sheetSongKey } from '../api/sheets'
 import { UploadModal, BASE_NOTES, uiToKeyFields, formatKey } from '../components/sheets/UploadModal'
 import { PreviewModal } from '../components/sheets/PreviewModal'
+import { DriveRequest } from '../components/sheets/DriveRequest'
 import { errorText } from '../lib/errorText'
 
 const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp'])
@@ -380,10 +381,17 @@ export function DrivePage() {
   })
   const isSuper = meData?.is_super ?? false
 
+  const { data: drive, error: driveError } = useQuery({
+    queryKey: ['church-drive'],
+    queryFn: fetchChurchDrive,
+    enabled: isUser,
+  })
+  const approved = drive?.status === 'approved'
+
   const { data: syncStatus } = useQuery<SyncStatus>({
     queryKey: ['sheet-sync-status'],
     queryFn: fetchSyncStatus,
-    enabled: isUser,
+    enabled: approved,
     staleTime: 60_000,
   })
 
@@ -406,7 +414,7 @@ export function DrivePage() {
   const { data: folders = [] } = useQuery({
     queryKey: ['sheets-folders', currentFolderId],
     queryFn: () => listFolders(currentFolderId),
-    enabled: isUser && !showTrash,
+    enabled: approved && !showTrash,
   })
 
   const { data: files = [] } = useQuery({
@@ -420,13 +428,13 @@ export function DrivePage() {
       is_event_only: filterEventOnly ? true : undefined,
       has_key: filterHasKey === 'yes' ? true : filterHasKey === 'no' ? false : undefined,
     }),
-    enabled: isUser && !showTrash,
+    enabled: approved && !showTrash,
   })
 
   const { data: trashItems = [] } = useQuery({
     queryKey: ['sheets-trash', q],
     queryFn: () => listTrash(q),
-    enabled: isUser && showTrash,
+    enabled: approved && showTrash,
   })
 
   const sortedFiles = useMemo(() => sortFiles(files, sortKey, sortDir), [files, sortKey, sortDir])
@@ -485,6 +493,10 @@ export function DrivePage() {
 
   if (mode === 'loading') return null
   if (!isUser) return <Navigate to="/app" replace />
+  if (!drive) {
+    return <p className="py-12 text-center text-xs text-neutral-400">{driveError ? errorText(driveError, '악보 드라이브를 불러오지 못했습니다.') : '불러오는 중...'}</p>
+  }
+  if (!approved) return <DriveRequest drive={drive} />
 
   function navigateToFolder(folder: SheetFolder) {
     setCurrentFolderId(folder.id)
