@@ -126,6 +126,7 @@ def search_sheets(
     sort_by: str = "uploaded_at",
     sort_dir: str = "desc",
     status: str = "active",
+    church: str | None = None,
 ) -> list[dict]:
     """악보 검색. q는 악보 제목·파일 이름과 곡 태그에서 찾는다 (태그는 띄어쓰기·앞의 '#' 무시).
 
@@ -141,6 +142,10 @@ def search_sheets(
         params: list = []
         clauses: list[str] = ["sf.status = ?"]
         params.append(status)
+
+        if church is not None:
+            clauses.append("sf.church = ?")
+            params.append(church)
 
         if q:
             norm_q = normalize_title(q)
@@ -205,11 +210,11 @@ def search_sheets(
     return items
 
 
-def _renumber_versions(conn: sqlite3.Connection, normalized_title: str, key_root: str, key_mode: str, page_number: int) -> None:
-    """같은 normalized_title+key+page의 active 파일 버전을 1부터 연속 재번호."""
+def _renumber_versions(conn: sqlite3.Connection, sheet: dict) -> None:
+    """같은 교회의 같은 normalized_title+key+page active 파일 버전을 1부터 연속 재번호."""
     rows = conn.execute(
-        "SELECT id FROM sheet_files WHERE normalized_title=? AND key_root=? AND key_mode=? AND page_number=? AND status='active' ORDER BY version",
-        (normalized_title, key_root, key_mode, page_number),
+        "SELECT id FROM sheet_files WHERE church=? AND normalized_title=? AND key_root=? AND key_mode=? AND page_number=? AND status='active' ORDER BY version",
+        (sheet["church"], sheet["normalized_title"], sheet["key_root"], sheet["key_mode"], sheet["page_number"]),
     ).fetchall()
     for new_ver, row in enumerate(rows, 1):
         conn.execute("UPDATE sheet_files SET version=? WHERE id=?", (new_ver, row[0]))
@@ -260,10 +265,10 @@ def upload_sheet(
             """
             SELECT *
             FROM sheet_files
-            WHERE song_title_key=? AND key_root=? AND key_mode=? AND page_number=? AND status='active'
+            WHERE song_title_key=? AND key_root=? AND key_mode=? AND page_number=? AND status='active' AND church=?
             ORDER BY version DESC LIMIT 1
             """,
-            (title_key, key_root, key_mode, page_number),
+            (title_key, key_root, key_mode, page_number, church or ""),
         ).fetchone()
 
         if existing:
@@ -510,7 +515,7 @@ def delete_sheet(file_id: str, deleted_by: str) -> None:
             raise FileNotFoundError(f"악보를 찾을 수 없습니다: {file_id}")
         sheet = dict(row)
         _soft_delete_file(conn, sheet, deleted_by=deleted_by, deletion_type="trash")
-        _renumber_versions(conn, sheet["normalized_title"], sheet["key_root"], sheet["key_mode"], sheet["page_number"])
+        _renumber_versions(conn, sheet)
         conn.commit()
 
 
@@ -530,10 +535,10 @@ def restore_sheet(file_id: str) -> dict:
             """
             SELECT id FROM sheet_files
             WHERE song_title_key=? AND key_root=? AND key_mode=? AND page_number=?
-              AND status='active' AND id != ?
+              AND status='active' AND id != ? AND church=?
             """,
             (sheet["song_title_key"], sheet["key_root"], sheet["key_mode"],
-             sheet["page_number"], file_id),
+             sheet["page_number"], file_id, sheet["church"]),
         ).fetchone()
 
         if conflict:
@@ -596,13 +601,16 @@ def permanent_delete_sheet(file_id: str, by_user: str) -> None:
 
         # DB 행 삭제
         conn.execute("DELETE FROM sheet_files WHERE id=?", (file_id,))
-        _renumber_versions(conn, sheet["normalized_title"], sheet["key_root"], sheet["key_mode"], sheet["page_number"])
+        _renumber_versions(conn, sheet)
         conn.commit()
 
 
-def list_trash(q: str = "") -> list[dict]:
+def list_trash(q: str = "", church: str | None = None) -> list[dict]:
     params: list = ["deleted"]
     clauses: list[str] = ["status = ?"]
+    if church is not None:
+        clauses.append("church = ?")
+        params.append(church)
     if q:
         norm_q = normalize_title(q)
         clauses.append(
@@ -620,19 +628,29 @@ def list_trash(q: str = "") -> list[dict]:
     return [dict(r) for r in rows]
 
 
-def list_folders(parent_id: str | None) -> list[dict]:
+def list_folders(parent_id: str | None, church: str | None = None) -> list[dict]:
+    clauses = ["status='active'"]
+    params: list = []
+    if parent_id is None:
+        clauses.append("parent_id IS NULL")
+    else:
+        clauses.append("parent_id=?")
+        params.append(parent_id)
+    if church is not None:
+        clauses.append("church=?")
+        params.append(church)
     with sqlite3.connect(history_db_path()) as conn:
         conn.row_factory = sqlite3.Row
-        if parent_id is None:
-            rows = conn.execute(
-                "SELECT * FROM sheet_folders WHERE parent_id IS NULL AND status='active' ORDER BY name"
-            ).fetchall()
-        else:
-            rows = conn.execute(
-                "SELECT * FROM sheet_folders WHERE parent_id=? AND status='active' ORDER BY name",
-                (parent_id,),
-            ).fetchall()
+        rows = conn.execute(
+            f"SELECT * FROM sheet_folders WHERE {' AND '.join(clauses)} ORDER BY name", params
+        ).fetchall()
     return [dict(r) for r in rows]
+
+
+def folder_church(folder_id: str) -> str | None:
+    with sqlite3.connect(history_db_path()) as conn:
+        row = conn.execute("SELECT church FROM sheet_folders WHERE id=?", (folder_id,)).fetchone()
+    return row[0] if row else None
 
 
 def create_folder(name: str, parent_id: str | None, created_by: str, church: str = "") -> dict:
@@ -807,17 +825,17 @@ def _permanent_delete_folder_recursive(
     conn.execute("DELETE FROM sheet_folders WHERE id=?", (folder_id,))
 
 
-def get_sheets_by_song(title_key: str) -> list[dict]:
+def get_sheets_by_song(title_key: str, church: str | None = None) -> list[dict]:
     with sqlite3.connect(history_db_path()) as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
-            "SELECT * FROM sheet_files WHERE song_title_key=? AND status='active' ORDER BY page_number, version",
-            (title_key,),
+            "SELECT * FROM sheet_files WHERE song_title_key=? AND status='active' AND (? IS NULL OR church=?) ORDER BY page_number, version",
+            (title_key, church, church),
         ).fetchall()
     return [dict(r) for r in rows]
 
 
-def get_sheets_for_title(title: str) -> list[dict]:
+def get_sheets_for_title(title: str, church: str | None = None) -> list[dict]:
     """곡 제목의 악보 — 악보 이름이 같은 악보와, 같은 곡(songs)에 연결된 악보를 함께 준다.
 
     띄어쓰기만 다른 이름('거룩영원히'), 합친 곡의 옛 이름('말씀하시면' → '주님 말씀하시면')의 악보도 나온다.
@@ -828,14 +846,14 @@ def get_sheets_for_title(title: str) -> list[dict]:
         conn.row_factory = sqlite3.Row
         song_key = song_key_for_title(conn, title) or None
         rows = conn.execute(
-            "SELECT * FROM sheet_files WHERE status = 'active' AND (song_title_key = ? OR song_key = ?) "
+            "SELECT * FROM sheet_files WHERE status = 'active' AND (? IS NULL OR church = ?) AND (song_title_key = ? OR song_key = ?) "
             "ORDER BY song_title_key != ?, page_number, version",
-            (title_key, song_key, title_key),
+            (church, church, title_key, song_key, title_key),
         ).fetchall()
     return [dict(r) for r in rows]
 
 
-def get_sheets_by_titles(title_keys: list[str]) -> dict[str, list[dict]]:
+def get_sheets_by_titles(title_keys: list[str], church: str | None = None) -> dict[str, list[dict]]:
     """{title_key: [{key_root, key_mode, key_display, page_number, ...}]}"""
     if not title_keys:
         return {}
@@ -844,8 +862,8 @@ def get_sheets_by_titles(title_keys: list[str]) -> dict[str, list[dict]]:
     with sqlite3.connect(history_db_path()) as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
-            f"SELECT * FROM sheet_files WHERE song_title_key IN ({placeholders}) AND status='active' ORDER BY page_number, version",
-            title_keys,
+            f"SELECT * FROM sheet_files WHERE song_title_key IN ({placeholders}) AND status='active' AND (? IS NULL OR church=?) ORDER BY page_number, version",
+            [*title_keys, church, church],
         ).fetchall()
 
     result: dict[str, list[dict]] = {k: [] for k in title_keys}
@@ -857,7 +875,7 @@ def get_sheets_by_titles(title_keys: list[str]) -> dict[str, list[dict]]:
 
 
 def download_sheets_by_song_key(
-    title_key: str, key_root: str, key_mode: str
+    title_key: str, key_root: str, key_mode: str, church: str | None = None
 ) -> list[tuple[bytes, str, str]]:
     """해당 곡/key의 active 악보를 page_number 순으로 (bytes, filename, mime) 목록 반환."""
     with sqlite3.connect(history_db_path()) as conn:
@@ -865,10 +883,10 @@ def download_sheets_by_song_key(
         rows = conn.execute(
             """
             SELECT * FROM sheet_files
-            WHERE song_title_key=? AND key_root=? AND key_mode=? AND status='active'
+            WHERE song_title_key=? AND key_root=? AND key_mode=? AND status='active' AND (? IS NULL OR church=?)
             ORDER BY page_number, version
             """,
-            (title_key, key_root, key_mode),
+            (title_key, key_root, key_mode, church, church),
         ).fetchall()
 
     result: list[tuple[bytes, str, str]] = []

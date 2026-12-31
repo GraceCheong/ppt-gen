@@ -81,6 +81,7 @@ def init_history_db() -> None:
         _migrate_create_kakao_tables(conn)
         _migrate_create_church_signup_requests(conn)
         _migrate_add_sheet_church(conn)
+        _migrate_create_church_drives(conn)
         _migrate_create_song_aliases(conn)
         _migrate_create_songs(conn)
         _migrate_create_song_tags(conn)
@@ -640,6 +641,40 @@ def _migrate_add_sheet_church(conn: sqlite3.Connection) -> None:
         conn.execute(
             f"UPDATE {table} SET church = COALESCE((SELECT church FROM users WHERE users.id = {table}.{user_column}), '')"
         )
+
+
+def _migrate_create_church_drives(conn: sqlite3.Connection) -> None:
+    """교회별 악보 드라이브 — 신청(pending)을 관리자가 승인(approved)해야 그 교회가 드라이브를 쓴다 (church_drive_service).
+
+    표를 처음 만들 때 한 번만: 그때까지의 악보·폴더는 모두 HOME_CHURCH 것이 되고, 그 교회는 승인된 드라이브를 갖는다
+    (2026-12-31 사용자가 정함). folder_id ''는 서버 설정(GDRIVE_FOLDER_ID)의 폴더.
+    """
+    from server.app.config import HOME_CHURCH
+
+    if not any(r[1] == "drive_url" for r in conn.execute("PRAGMA table_info(church_signup_requests)")):
+        conn.execute("ALTER TABLE church_signup_requests ADD COLUMN drive_url TEXT NOT NULL DEFAULT ''")
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='church_drives'").fetchone():
+        return
+    conn.execute(
+        """
+        CREATE TABLE church_drives (
+            church TEXT PRIMARY KEY,
+            folder_url TEXT NOT NULL DEFAULT '',
+            folder_id TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'pending',
+            requested_by TEXT NOT NULL DEFAULT '',
+            requested_at TEXT NOT NULL,
+            decided_at TEXT
+        )
+        """
+    )
+    for table in ("sheet_files", "sheet_folders"):
+        conn.execute(f"UPDATE {table} SET church = ?", (HOME_CHURCH,))
+    conn.execute(
+        "INSERT INTO church_drives (church, status, requested_at, decided_at) "
+        "VALUES (?, 'approved', datetime('now'), datetime('now'))",
+        (HOME_CHURCH,),
+    )
 
 
 def _migrate_tune_indexes(conn: sqlite3.Connection) -> None:
