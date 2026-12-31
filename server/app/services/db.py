@@ -80,6 +80,7 @@ def init_history_db() -> None:
         _migrate_create_password_reset_requests(conn)
         _migrate_create_kakao_tables(conn)
         _migrate_create_church_signup_requests(conn)
+        _migrate_add_sheet_church(conn)
         _migrate_create_song_aliases(conn)
         _migrate_create_songs(conn)
         _migrate_create_song_tags(conn)
@@ -625,6 +626,20 @@ def _migrate_link_songs(conn: sqlite3.Connection) -> None:
     link_sheets_and_lyrics(conn)
     resync_usage_events(conn)
     refresh_song_titles(conn)
+
+
+def _migrate_add_sheet_church(conn: sqlite3.Connection) -> None:
+    """악보·폴더를 올린 교회(church)를 남긴다 — 고치기·휴지통·복구는 그 교회만 (sheet_service.can_edit).
+
+    열을 새로 만들 때 한 번만, 올린 회원의 교회로 채운다. 올린 사람을 알 수 없는 줄(드라이브 동기화, 삭제된 회원)은 ''.
+    """
+    for table, user_column in (("sheet_files", "uploaded_by"), ("sheet_folders", "created_by")):
+        if any(r[1] == "church" for r in conn.execute(f"PRAGMA table_info({table})")):
+            continue
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN church TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            f"UPDATE {table} SET church = COALESCE((SELECT church FROM users WHERE users.id = {table}.{user_column}), '')"
+        )
 
 
 def _migrate_tune_indexes(conn: sqlite3.Connection) -> None:

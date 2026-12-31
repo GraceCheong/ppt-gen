@@ -145,6 +145,7 @@ def test_upload_on_conflict_replace():
         original_filename="v1.pdf",
         mime_type="application/pdf",
         uploaded_by="user1",
+        church="가교회",
         on_conflict="error",
     )
     second = upload_sheet(
@@ -158,6 +159,7 @@ def test_upload_on_conflict_replace():
         original_filename="v2.pdf",
         mime_type="application/pdf",
         uploaded_by="user1",
+        church="가교회",
         on_conflict="replace",
     )
     old = get_sheet(first["id"])

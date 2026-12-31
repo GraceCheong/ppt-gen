@@ -23,6 +23,54 @@ def is_super(user_id: str) -> bool:
     return user_id in SUPER_USERS
 
 
+def can_edit(item: dict, church: str | None, is_manager: bool) -> bool:
+    """악보·폴더를 고치거나 휴지통에 넣고 되살릴 수 있는지 — 올린 교회의 회원과 관리자만.
+
+    어느 교회 것인지 모르는 것(church '')은 관리자만. 보기와 내려받기는 모든 교회가 함께 한다.
+    """
+    return is_manager or bool(church) and item.get("church") == church
+
+
+def _require_edit(item: dict, church: str | None, is_manager: bool) -> None:
+    if not can_edit(item, church, is_manager):
+        raise PermissionError("우리 교회에서 올린 악보만 고칠 수 있습니다.")
+
+
+def ensure_can_edit_sheet(file_id: str, church: str | None, is_manager: bool) -> None:
+    sheet = get_sheet(file_id)
+    if not sheet:
+        raise FileNotFoundError(f"악보를 찾을 수 없습니다: {file_id}")
+    _require_edit(sheet, church, is_manager)
+
+
+def ensure_can_edit_folder(
+    folder_id: str, church: str | None, is_manager: bool, with_contents: bool = False
+) -> None:
+    """with_contents: 휴지통에 넣을 때 — 안에 든 것도 함께 지워지므로 하위 폴더·악보까지 모두 확인한다."""
+    with sqlite3.connect(history_db_path()) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute("SELECT * FROM sheet_folders WHERE id=?", (folder_id,)).fetchone()
+        if not row:
+            raise FileNotFoundError(f"폴더를 찾을 수 없습니다: {folder_id}")
+        _require_edit(dict(row), church, is_manager)
+        pending = [folder_id] if with_contents else []
+        seen: set[str] = set()
+        while pending:
+            current = pending.pop()
+            if current in seen:
+                continue
+            seen.add(current)
+            for f in conn.execute(
+                "SELECT * FROM sheet_files WHERE folder_id=? AND status='active'", (current,)
+            ):
+                _require_edit(dict(f), church, is_manager)
+            for sub in conn.execute(
+                "SELECT * FROM sheet_folders WHERE parent_id=? AND status='active'", (current,)
+            ):
+                _require_edit(dict(sub), church, is_manager)
+                pending.append(sub["id"])
+
+
 def _generate_pdf_thumb(file_id: str, storage_path: str) -> None:
     try:
         import fitz  # pymupdf
@@ -186,6 +234,8 @@ def upload_sheet(
     uploaded_by: str,
     on_conflict: str = "error",
     subtitle: str = "",
+    church: str = "",
+    is_manager: bool = False,
 ) -> dict:
     """
     저장 경로: SHEET_DRIVE_DIR / {uuid}.{ext}
@@ -225,8 +275,10 @@ def upload_sheet(
                     "key_root": key_root,
                     "key_mode": key_mode,
                     "page_number": page_number,
+                    "can_replace": can_edit(dict(existing), church, is_manager),
                 }
             elif on_conflict == "replace":
+                _require_edit(dict(existing), church, is_manager)
                 _soft_delete_file(conn, dict(existing), deleted_by=uploaded_by, deletion_type="replace")
                 version = 1
                 replaced_file_id = existing["id"]
@@ -255,8 +307,8 @@ def upload_sheet(
                  mime_type, extension, size_bytes, sha256,
                  status, uploaded_by, uploaded_at, updated_at,
                  deleted_by, deleted_at, replaced_file_id,
-                 drive_file_id, drive_web_view_link, subtitle, song_key)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, NULL, NULL, ?, NULL, NULL, ?, ?)
+                 drive_file_id, drive_web_view_link, subtitle, song_key, church)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, NULL, NULL, ?, NULL, NULL, ?, ?, ?)
             """,
             (
                 file_id, folder_id, title_key, display_title, normalized,
@@ -267,6 +319,7 @@ def upload_sheet(
                 replaced_file_id,
                 subtitle.strip(),
                 song_key,
+                church or "",
             ),
         )
         conn.commit()
@@ -582,7 +635,7 @@ def list_folders(parent_id: str | None) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-def create_folder(name: str, parent_id: str | None, created_by: str) -> dict:
+def create_folder(name: str, parent_id: str | None, created_by: str, church: str = "") -> dict:
     folder_id = str(uuid4())
     now = _now_iso()
 
@@ -603,10 +656,10 @@ def create_folder(name: str, parent_id: str | None, created_by: str) -> dict:
         conn.execute(
             """
             INSERT INTO sheet_folders
-                (id, parent_id, name, path, status, created_by, created_at, updated_at)
-            VALUES (?, ?, ?, ?, 'active', ?, ?, ?)
+                (id, parent_id, name, path, status, created_by, created_at, updated_at, church)
+            VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?)
             """,
-            (folder_id, parent_id, name, path, created_by, now, now),
+            (folder_id, parent_id, name, path, created_by, now, now, church or ""),
         )
         conn.commit()
         conn.row_factory = sqlite3.Row

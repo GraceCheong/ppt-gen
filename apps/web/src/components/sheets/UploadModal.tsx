@@ -175,12 +175,14 @@ export function UploadModal({
             {conflict.title_key} / {formatKey(conflict.key_root, conflict.key_mode)} / {conflict.page_number}p
           </p>
           <div className="flex gap-2">
-            <button
-              onClick={() => { setConflict(null); uploadAll('replace') }}
-              className="flex-1 px-3 py-2 text-xs font-semibold bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors cursor-pointer"
-            >
-              업데이트
-            </button>
+            {conflict.can_replace !== false && (
+              <button
+                onClick={() => { setConflict(null); uploadAll('replace') }}
+                className="flex-1 px-3 py-2 text-xs font-semibold bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors cursor-pointer"
+              >
+                업데이트
+              </button>
+            )}
             <button
               onClick={() => { setConflict(null); uploadAll('version') }}
               className="flex-1 px-3 py-2 text-xs font-semibold bg-neutral-100 text-neutral-700 rounded-lg hover:bg-neutral-200 transition-colors cursor-pointer"
