@@ -221,9 +221,26 @@ export async function getSheetsBySong(titleKey: string): Promise<SheetFile[]> {
   return data.items
 }
 
-export async function fetchSheetsByTitle(title: string): Promise<SheetFile[]> {
-  const data = await apiFetch<{ items: SheetFile[] }>(`/api/sheets/by-title?title=${encodeURIComponent(title)}`)
-  return data.items
+/** 작업 화면의 악보 — 어느 교회에서나 기준 교회(서울중앙) 것. canUpload는 기준 교회 회원만 */
+export async function fetchSheetsByTitle(title: string): Promise<{ items: SheetFile[]; canUpload: boolean }> {
+  const data = await apiFetch<{ items: SheetFile[]; can_upload: boolean }>(`/api/sheets/by-title?title=${encodeURIComponent(title)}`)
+  return { items: data.items, canUpload: data.can_upload }
+}
+
+/** 우리 교회 악보 드라이브 — none(신청 전) · pending(승인 대기) · approved */
+export interface ChurchDrive {
+  status: 'none' | 'pending' | 'approved'
+  folder_url: string
+  /** 앱에서 올린 악보를 폴더에 넣으려면 편집자로 추가할 서버의 Google 계정 — 모르면 '' */
+  server_account: string
+}
+
+export async function fetchChurchDrive(): Promise<ChurchDrive> {
+  return apiFetch<ChurchDrive>('/api/sheets/drive')
+}
+
+export async function requestChurchDrive(url: string): Promise<void> {
+  await apiFetch('/api/sheets/drive', { method: 'POST', body: JSON.stringify({ url }) })
 }
 
 export async function getSheetsByTitles(

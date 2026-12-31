@@ -158,6 +158,13 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 - 곡 수에 맞춰 줄 수가 가장 적고 고른 줄바꿈(쉼표 자리 우선) → 곡 사이 간격 압축 → 글자 축소 순으로 제목 칸 영역에 배치
 - 그릴 수 없는 템플릿(그룹·표·그라데이션 등)이면 `UnsupportedTemplate` → 기존 경로(Windows COM → python-pptx + LibreOffice)
 
+**교회별 악보 드라이브 (`/drive`, 2026-12-31 사용자가 정함)**
+- 드라이브 탭은 자기 교회 악보·폴더만. 고치기·휴지통·복구는 그 교회와 관리자·슈퍼 (`sheet_service.can_edit`). 응답에는 교회 이름을 넣지 않는다
+- 작업 화면(`/app` 가사 편집기의 악보)은 어느 교회에서나 `HOME_CHURCH`(기본 '서울중앙', `PORR_HOME_CHURCH`) 악보 — 거기서 업로드는 그 교회 회원만
+- 드라이브는 승인된 교회만 (`church_drives`, `church_drive_service`): 새 교회 가입 때 폴더 링크(선택)를 적었으면 가입 승인과 함께, 아니면 드라이브 탭에서 신청 → 관리자가 회원 관리에서 승인. 두 교회가 같은 폴더를 쓰지 못한다
+- 동기화는 교회마다 따로 (`gdrive_sync._sync_church`). 공개 링크는 읽기용, 폴더에 올리려면 서버의 Google 계정을 편집자로 추가. 다른 교회 폴더에서는 PDF·그림(SVG 제외)만, 50MB까지, 디스크 여유 1GB 아래면 받지 않는다
+- 처음 켤 때 한 번: 그때까지의 악보·폴더는 모두 `HOME_CHURCH` 것이 되고, 그 교회는 서버 설정의 폴더(`GDRIVE_FOLDER_ID`)를 계속 쓴다
+
 **이 노래 싫어요 (`/dislikes`, 로그인 사용자 탭)**
 - YouTube / YouTube Music 링크 등록 → 교회별 싫어요 랭킹 (동점은 같은 순위 1,2,2,4 · 먼저 등록된 곡이 위)
 - 같은 영상(URL 형태 무관, 11자 video id 기준)은 교회당 1건 — 다시 등록하면 싫어요 1표로 처리, 1인 1표
@@ -236,6 +243,8 @@ POST   /api/dislikes                         # {url, title?} 등록 (이미 있�
 PUT    /api/dislikes/{id}/vote               # 싫어요
 DELETE /api/dislikes/{id}/vote               # 싫어요 취소
 DELETE /api/dislikes/{id}                    # 삭제 — 등록자·관리자
+GET    /api/sheets/drive                     # 우리 교회 드라이브 상태 (none·pending·approved) — 로그인 필요
+POST   /api/sheets/drive                     # {url} 드라이브 신청 — 로그인 필요, 시간당 10번
 ```
 
 ### 인증 (`/auth` — Caddy가 서버로 보냄, 회원가입·로그인·비밀번호는 `server/app/api/auth.py`)
@@ -259,6 +268,8 @@ POST   /auth/admin/password-reset/{token}/reject   # 거절 — 회원에게 안
 GET    /auth/admin/church-requests           # 승인을 기다리는 새 교회 가입 신청 (오래된 것부터) — 관리자 전용 (이하 동일)
 POST   /auth/admin/church-requests/{id}/approve  # 승인 — 교회·초대 코드·회원(카카오면 연동)을 만든다, 그 사이 겹치는 게 생겼으면 409
 DELETE /auth/admin/church-requests/{id}     # 거절 — 신청을 지운다
+GET    /auth/admin/drive-requests            # 교회 드라이브 신청 — 관리자 전용 (이하 동일)
+POST   /auth/admin/drive-requests/{approve|reject}  # {church, folder_url}
 DELETE /auth/admin/users/{id}                # 회원 삭제 — 관리자·슈퍼 목록의 아이디(본인 포함)는 403. 교회 자료는 남고 적힌 아이디만 지운다
 ```
 

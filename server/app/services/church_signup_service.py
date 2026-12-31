@@ -15,7 +15,7 @@ import secrets
 import sqlite3
 from datetime import datetime, timezone
 
-from server.app.services import auth_service, church_service
+from server.app.services import auth_service, church_drive_service, church_service
 from server.app.services import db as _db  # 부를 때마다 _db.history_db_path() — 테스트가 db 모듈만 바꿔도 따라가게
 
 
@@ -90,6 +90,7 @@ def create_request(
     password_hash: str = "",
     kakao_id: str | None = None,
     kakao_nickname: str = "",
+    drive_url: str = "",
 ) -> str:
     """신청을 저장하고 id를 돌려준다. 아이디 가입은 password_hash(해시만, 평문은 받지 않는다), 카카오 가입은 kakao_id.
 
@@ -110,10 +111,10 @@ def create_request(
             raise RequestConflict("user_id")
         conn.execute(
             "INSERT INTO church_signup_requests "
-            "(id, church, user_id, nickname, email, password_hash, kakao_id, kakao_nickname, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "(id, church, user_id, nickname, email, password_hash, kakao_id, kakao_nickname, created_at, drive_url) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (request_id, church_service.visible_name(church), user_id, nickname.strip(), email.strip(), password_hash,
-             kakao_id or None, kakao_nickname, _now()),
+             kakao_id or None, kakao_nickname, _now(), drive_url),
         )
         conn.commit()
     except BaseException:
@@ -140,7 +141,7 @@ def list_requests() -> list[dict]:
     with _connect() as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
-            "SELECT id, church, user_id, nickname, email, kakao_id, kakao_nickname, created_at "
+            "SELECT id, church, user_id, nickname, email, kakao_id, kakao_nickname, created_at, drive_url "
             "FROM church_signup_requests ORDER BY created_at, rowid"
         ).fetchall()
     return [
@@ -153,6 +154,7 @@ def list_requests() -> list[dict]:
             "method": "kakao" if r["kakao_id"] else "password",
             "kakao_nickname": r["kakao_nickname"],
             "created_at": r["created_at"],
+            "drive_url": r["drive_url"],
         }
         for r in rows
     ]
@@ -172,13 +174,13 @@ def approve(request_id: str) -> dict:
     try:
         conn.execute("BEGIN IMMEDIATE")
         row = conn.execute(
-            "SELECT church, user_id, nickname, email, password_hash, kakao_id, kakao_nickname "
+            "SELECT church, user_id, nickname, email, password_hash, kakao_id, kakao_nickname, drive_url "
             "FROM church_signup_requests WHERE id = ?",
             (request_id,),
         ).fetchone()
         if row is None:
             raise LookupError(request_id)
-        church, user_id, nickname, email, password_hash, kakao_id, kakao_nickname = row
+        church, user_id, nickname, email, password_hash, kakao_id, kakao_nickname, drive_url = row
         if _same_name(conn, "SELECT name FROM churches", church):
             raise ApprovalConflict("같은 이름의 교회가 이미 있습니다.")
         if conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone():
@@ -200,6 +202,16 @@ def approve(request_id: str) -> dict:
             conn.execute(
                 "INSERT INTO user_kakao_links (kakao_id, user_id, kakao_nickname, linked_at) VALUES (?, ?, ?, ?)",
                 (kakao_id, user_id, kakao_nickname, now),
+            )
+        if drive_url:  # 가입 신청에 적은 드라이브 폴더 — 교회 승인이 드라이브 승인이다
+            url, folder_id = church_drive_service.parse_folder_link(drive_url)
+            if church_drive_service.folder_taken(folder_id, church):
+                raise ApprovalConflict("신청에 적힌 드라이브 폴더를 다른 교회가 쓰고 있습니다.")
+            conn.execute(
+                "INSERT OR REPLACE INTO church_drives "
+                "(church, folder_url, folder_id, status, requested_by, requested_at, decided_at) "
+                "VALUES (?, ?, ?, 'approved', ?, ?, ?)",
+                (church, url, folder_id, user_id, now, now),
             )
         conn.execute("DELETE FROM church_signup_requests WHERE id = ?", (request_id,))
         conn.commit()

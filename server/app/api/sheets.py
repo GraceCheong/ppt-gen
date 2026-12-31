@@ -10,13 +10,15 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from fastapi.responses import Response, StreamingResponse
 
 from server.app.api.deps import require_user
+from server.app.api.rate_limit import limiter
 from server.app.config import (
     ALLOWED_SHEET_MIME_EXACT,
     ALLOWED_SHEET_MIME_PREFIXES,
+    HOME_CHURCH,
     MAX_UPLOAD_BYTES,
 )
 from server.app.models.auth import AuthContext
-from server.app.services import auth_service, sheet_service
+from server.app.services import auth_service, church_drive_service, sheet_service
 from server.app.services import gdrive_sync
 
 router = APIRouter(prefix="/api/sheets")
@@ -57,6 +59,53 @@ def _guard(check, target_id: str, ctx: AuthContext, **kwargs) -> None:
         raise HTTPException(403, detail=str(e))
 
 
+# ── 교회별: 드라이브는 승인된 교회가 자기 것만, 작업 화면의 악보는 HOME_CHURCH 것 ─────
+
+def _require_drive(ctx: AuthContext) -> str:
+    if not church_drive_service.is_approved(ctx.church):
+        raise HTTPException(403, detail="악보 드라이브는 신청이 승인된 교회만 쓸 수 있습니다.")
+    return ctx.church
+
+
+def _visible_sheet(file_id: str, ctx: AuthContext) -> dict:
+    """우리 교회 악보이거나 HOME_CHURCH 악보(작업 화면에서 보는 것)만. 그 밖에는 없는 것처럼 404."""
+    sheet = sheet_service.get_sheet(file_id)
+    if not sheet or not (sheet["church"] in (ctx.church, HOME_CHURCH) or _is_manager(ctx)):
+        raise HTTPException(404, detail="악보를 찾을 수 없습니다.")
+    return sheet
+
+
+def _require_own_folder(folder_id: str | None, church: str) -> None:
+    if folder_id and sheet_service.folder_church(folder_id) != church:
+        raise HTTPException(404, detail="폴더를 찾을 수 없습니다.")
+
+
+@router.get("/drive")
+def get_drive(ctx: AuthContext = Depends(require_user)):
+    """우리 교회 드라이브 상태 — none(신청 전) · pending(승인 대기) · approved."""
+    drive = church_drive_service.get_drive(ctx.church)
+    return {
+        "status": drive["status"] if drive else "none",
+        "folder_url": drive["folder_url"] if drive else "",
+        "server_account": gdrive_sync.server_account(),
+    }
+
+
+@router.post("/drive")
+@limiter.limit("10/hour")
+async def request_drive(request: Request, ctx: AuthContext = Depends(require_user)):
+    if not ctx.church:
+        raise HTTPException(400, detail="교회 정보가 없습니다.")
+    data = await request.json()
+    try:
+        church_drive_service.request_drive(ctx.church, str(data.get("url") or ""), ctx.user_id)
+    except ValueError as e:
+        raise HTTPException(400, detail=str(e))
+    except PermissionError as e:
+        raise HTTPException(409, detail=str(e))
+    return {"status": "pending"}
+
+
 # ── is_super 노출 (경로 충돌 방지를 위해 /{file_id} 앞에 배치) ───────────────────
 
 @router.get("/me")
@@ -71,11 +120,13 @@ def get_me(ctx: AuthContext = Depends(require_user)):
 
 @router.get("/sync/status")
 def get_sync_status(ctx: AuthContext = Depends(require_user)):
-    return gdrive_sync.sync_status()
+    church = _require_drive(ctx)
+    return {**gdrive_sync.sync_status(), "folder_id": gdrive_sync.folder_for_church(church)}
 
 
 @router.post("/sync")
 def trigger_sync(ctx: AuthContext = Depends(require_user)):
+    _require_drive(ctx)
     import threading
     threading.Thread(target=gdrive_sync.sync_once, daemon=True).start()
     return {"message": "동기화가 시작되었습니다."}
@@ -101,6 +152,7 @@ def search_sheets(
         q=q, key_root=key_root, key_mode=key_mode, folder_id=folder_id,
         extension=extension, is_event_only=is_event_only, has_key=has_key,
         uploaded_by=uploaded_by, sort_by=sort_by, sort_dir=sort_dir,
+        church=_require_drive(ctx),
     )
     return {"items": _mark(items, ctx), "count": len(items)}
 
@@ -120,6 +172,8 @@ async def upload_sheet(
     subtitle: str = Form(""),
     ctx: AuthContext = Depends(require_user),
 ):
+    church = _require_drive(ctx)
+    _require_own_folder(folder_id, church)
     mime_type = file.content_type or ""
     if not _check_mime(mime_type):
         raise HTTPException(400, detail=f"허용되지 않는 파일 형식입니다: {mime_type}")
@@ -150,7 +204,7 @@ async def upload_sheet(
             uploaded_by=ctx.user_id,
             on_conflict=on_conflict,
             subtitle=subtitle,
-            church=ctx.church or "",
+            church=church,
             is_manager=_is_manager(ctx),
             )
     except PermissionError as e:
@@ -162,7 +216,7 @@ async def upload_sheet(
 
 @router.get("/trash")
 def list_trash(q: str = "", ctx: AuthContext = Depends(require_user)):
-    items = sheet_service.list_trash(q)
+    items = sheet_service.list_trash(q, church=_require_drive(ctx))
     return {"items": _mark(items, ctx), "count": len(items)}
 
 
@@ -170,18 +224,20 @@ def list_trash(q: str = "", ctx: AuthContext = Depends(require_user)):
 
 @router.get("/folders")
 def list_folders(parent_id: str | None = None, ctx: AuthContext = Depends(require_user)):
-    items = sheet_service.list_folders(parent_id)
+    items = sheet_service.list_folders(parent_id, church=_require_drive(ctx))
     return {"items": _mark(items, ctx)}
 
 
 @router.post("/folders")
 async def create_folder(request: Request, ctx: AuthContext = Depends(require_user)):
+    church = _require_drive(ctx)
     data = await request.json()
     name = str(data.get("name") or "").strip()
     parent_id = data.get("parent_id") or None
+    _require_own_folder(parent_id, church)
     if not name:
         raise HTTPException(400, detail="폴더 이름을 입력하세요.")
-    folder = sheet_service.create_folder(name, parent_id, created_by=ctx.user_id, church=ctx.church or "")
+    folder = sheet_service.create_folder(name, parent_id, created_by=ctx.user_id, church=church)
     return _public(folder)
 
 
@@ -232,13 +288,14 @@ def permanent_delete_folder(folder_id: str, ctx: AuthContext = Depends(require_u
 @router.get("/by-title")
 def get_sheets_by_title(title: str, ctx: AuthContext = Depends(require_user)):
     """곡 제목의 악보 — 같은 곡에 연결된 악보(띄어쓰기만 다른 이름, 합친 곡의 옛 이름)도 함께."""
-    items = sheet_service.get_sheets_for_title(title)
-    return {"items": [_public(i) for i in items]}
+    items = sheet_service.get_sheets_for_title(title, HOME_CHURCH)
+    can_upload = ctx.church == HOME_CHURCH and church_drive_service.is_approved(ctx.church)
+    return {"items": [_public(i) for i in items], "can_upload": can_upload}
 
 
 @router.get("/by-song/{title_key}")
 def get_sheets_by_song(title_key: str, ctx: AuthContext = Depends(require_user)):
-    items = sheet_service.get_sheets_by_song(title_key)
+    items = sheet_service.get_sheets_by_song(title_key, HOME_CHURCH)
     return {"items": [_public(i) for i in items]}
 
 
@@ -246,7 +303,7 @@ def get_sheets_by_song(title_key: str, ctx: AuthContext = Depends(require_user))
 async def get_sheets_by_titles(request: Request, ctx: AuthContext = Depends(require_user)):
     data = await request.json()
     title_keys = data.get("title_keys") or []
-    result = sheet_service.get_sheets_by_titles(title_keys)
+    result = sheet_service.get_sheets_by_titles(title_keys, HOME_CHURCH)
     return {key: [_public(i) for i in items] for key, items in result.items()}
 
 
@@ -258,7 +315,7 @@ def download_sheets_by_song_key(
     ctx: AuthContext = Depends(require_user),
 ):
     try:
-        files = sheet_service.download_sheets_by_song_key(title_key, key_root, key_mode)
+        files = sheet_service.download_sheets_by_song_key(title_key, key_root, key_mode, HOME_CHURCH)
     except Exception as e:
         raise HTTPException(500, detail=str(e))
 
@@ -294,10 +351,7 @@ def download_sheets_by_song_key(
 
 @router.get("/{file_id}")
 def get_sheet(file_id: str, ctx: AuthContext = Depends(require_user)):
-    sheet = sheet_service.get_sheet(file_id)
-    if not sheet:
-        raise HTTPException(404, detail="악보를 찾을 수 없습니다.")
-    return _public(sheet)
+    return _public(_visible_sheet(file_id, ctx))
 
 
 def _content_disposition(disposition: str, filename: str) -> str:
@@ -307,6 +361,7 @@ def _content_disposition(disposition: str, filename: str) -> str:
 
 @router.get("/{file_id}/download")
 def download_sheet(file_id: str, ctx: AuthContext = Depends(require_user)):
+    _visible_sheet(file_id, ctx)
     try:
         data, filename, mime = sheet_service.download_sheet(file_id)
     except FileNotFoundError as e:
@@ -320,6 +375,7 @@ def download_sheet(file_id: str, ctx: AuthContext = Depends(require_user)):
 
 @router.get("/{file_id}/preview")
 def preview_sheet(file_id: str, ctx: AuthContext = Depends(require_user)):
+    _visible_sheet(file_id, ctx)
     try:
         data, filename, mime = sheet_service.download_sheet(file_id)
     except FileNotFoundError as e:
@@ -333,6 +389,7 @@ def preview_sheet(file_id: str, ctx: AuthContext = Depends(require_user)):
 
 @router.get("/{file_id}/thumb")
 def get_sheet_thumb(file_id: str, ctx: AuthContext = Depends(require_user)):
+    _visible_sheet(file_id, ctx)
     thumb_path = sheet_service.get_thumb_path(file_id)
     if not thumb_path:
         raise HTTPException(404, detail="썸네일 없음")

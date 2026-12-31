@@ -164,12 +164,13 @@ function SheetPanel({ songTitle }: { songTitle: string }) {
   const [showUpload, setShowUpload] = useState(false)
   const [previewFile, setPreviewFile] = useState<SheetFile | null>(null)
 
-  const { data: sheets, isLoading, refetch } = useQuery({
+  const { data, isLoading, refetch } = useQuery({
     queryKey: ['sheets-by-title', songTitle],
     queryFn: () => fetchSheetsByTitle(songTitle),
     enabled: !!songTitle.trim(),
     staleTime: 60_000,
   })
+  const sheets = data?.items
 
   const keyGroups = useMemo(() => {
     if (!sheets?.length) return []
@@ -224,14 +225,16 @@ function SheetPanel({ songTitle }: { songTitle: string }) {
           </div>
         ) : (
           <div className="flex items-center gap-2 text-[10px] text-neutral-400">
-            <span>다운로드 가능한 악보가 없습니다. 업로드 하시겠습니까?</span>
-            <button
-              onClick={() => setShowUpload(true)}
-              className="flex items-center gap-0.5 text-primary-500 hover:text-primary-700 font-semibold transition-colors cursor-pointer"
-            >
-              <Upload className="w-3 h-3" />
-              업로드
-            </button>
+            <span>다운로드 가능한 악보가 없습니다.{data?.canUpload && ' 업로드 하시겠습니까?'}</span>
+            {data?.canUpload && (
+              <button
+                onClick={() => setShowUpload(true)}
+                className="flex items-center gap-0.5 text-primary-500 hover:text-primary-700 font-semibold transition-colors cursor-pointer"
+              >
+                <Upload className="w-3 h-3" />
+                업로드
+              </button>
+            )}
           </div>
         )}
       </div>

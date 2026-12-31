@@ -42,6 +42,28 @@ export interface ChurchRequestInfo {
   method: 'password' | 'kakao'
   kakao_nickname: string
   created_at: string
+  /** 신청 때 적은 악보 드라이브 폴더 링크 — 안 적었으면 '' */
+  drive_url: string
+}
+
+/** 승인을 기다리는 교회 악보 드라이브 신청 */
+export interface DriveRequestInfo {
+  church: string
+  folder_url: string
+  requested_by: string
+  requested_at: string
+}
+
+export async function fetchDriveRequests(): Promise<DriveRequestInfo[]> {
+  const data = await apiFetch<{ requests: DriveRequestInfo[] }>('/auth/admin/drive-requests')
+  return data.requests
+}
+
+export async function decideDriveRequest(req: DriveRequestInfo, approve: boolean): Promise<void> {
+  await apiFetch(`/auth/admin/drive-requests/${approve ? 'approve' : 'reject'}`, {
+    method: 'POST',
+    body: JSON.stringify({ church: req.church, folder_url: req.folder_url }),
+  })
 }
 
 export async function fetchMe(): Promise<MeResponse> {
@@ -65,6 +87,8 @@ export async function apiSignup(payload: {
   email: string
   /** 교회 회원에게 받은 초대 코드 — 그 코드의 교회로 가입한다 */
   invite_code?: string
+  /** 새 교회의 악보 드라이브 폴더 링크 (선택) */
+  drive_url?: string
 }): Promise<UserInfo> {
   const res = await apiFetch<{ ok: boolean; user: UserInfo }>('/auth/signup', {
     method: 'POST',
@@ -163,7 +187,7 @@ export async function fetchKakaoSignup(): Promise<{ nickname: string; has_email:
   return apiFetch('/auth/kakao/signup')
 }
 
-export async function apiKakaoSignup(payload: { church: string; nickname: string; invite_code?: string }): Promise<void> {
+export async function apiKakaoSignup(payload: { church: string; nickname: string; invite_code?: string; drive_url?: string }): Promise<void> {
   await apiFetch('/auth/kakao/signup', { method: 'POST', body: JSON.stringify(payload) })
 }
 

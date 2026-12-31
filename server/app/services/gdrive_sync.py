@@ -13,6 +13,7 @@ import logging
 import mimetypes
 import os
 import re
+import shutil
 import sqlite3
 import unicodedata
 from datetime import datetime, timezone
@@ -40,6 +41,10 @@ except Exception as _google_import_err:
     _GOOGLE_AVAILABLE = False
 
 from server.app.config import (
+    ALLOWED_SHEET_MIME_EXACT,
+    ALLOWED_SHEET_MIME_PREFIXES,
+    HOME_CHURCH,
+    MAX_UPLOAD_BYTES,
     GDRIVE_AUTH_MODE,
     GDRIVE_FOLDER_ID,
     GDRIVE_OAUTH_CLIENT_JSON,
@@ -47,12 +52,15 @@ from server.app.config import (
     GDRIVE_SYNC_ENABLED,
     SHEET_DRIVE_DIR,
 )
+from server.app.services import church_drive_service
 from server.app.services.db import history_db_path
 
 logger = logging.getLogger("ppt_gen.gdrive")
 
 SCOPES = ["https://www.googleapis.com/auth/drive"]
 _SKIP_NAMES = {".gdrive_oauth_token.json"}
+# 이보다 디스크 여유가 적어지면 받지 않는다 (서버 디스크가 작다)
+MIN_FREE_DISK_BYTES = 1024 * 1024 * 1024
 
 # Drive Google Apps 형식은 다운로드 불가 — 건너뜀
 _GDRIVE_NATIVE_PREFIX = "application/vnd.google-apps"
@@ -247,6 +255,7 @@ def _register_file_in_db(
     drive_file_id: str,
     drive_web_view_link: str | None,
     uploaded_by: str = "드라이브",
+    church: str = HOME_CHURCH,
 ) -> str | None:
     """Drive에서 다운로드한 파일을 sheet_files DB에 등록. 이미 있으면 drive_file_id만 갱신. file_id 반환."""
     from server.app.services.sheet_service import normalize_title
@@ -264,19 +273,19 @@ def _register_file_in_db(
     try:
         # 이미 drive_file_id로 등록된 경우
         existing = conn.execute(
-            "SELECT id FROM sheet_files WHERE drive_file_id=?", (drive_file_id,)
+            "SELECT id FROM sheet_files WHERE drive_file_id=? AND church=?", (drive_file_id, church)
         ).fetchone()
         if existing:
             conn.execute(
-                "UPDATE sheet_files SET drive_web_view_link=?, updated_at=? WHERE drive_file_id=?",
-                (drive_web_view_link, _now_iso(), drive_file_id),
+                "UPDATE sheet_files SET drive_web_view_link=?, updated_at=? WHERE drive_file_id=? AND church=?",
+                (drive_web_view_link, _now_iso(), drive_file_id, church),
             )
             conn.commit()
             return existing["id"]
 
         # sha256로 중복 확인
         existing = conn.execute(
-            "SELECT id FROM sheet_files WHERE sha256=? AND status='active'", (sha,)
+            "SELECT id FROM sheet_files WHERE sha256=? AND status='active' AND church=?", (sha, church)
         ).fetchone()
         if existing:
             conn.execute(
@@ -299,8 +308,8 @@ def _register_file_in_db(
         # 기존 active 중 같은 title_key/key_root/key_mode/page_number인 것의 최대 version 확인
         ver_row = conn.execute(
             "SELECT MAX(version) FROM sheet_files WHERE song_title_key=? AND key_root=? AND key_mode=? "
-            "AND page_number=? AND status='active'",
-            (title_key, key_root or "", key_mode or "", page_number),
+            "AND page_number=? AND status='active' AND church=?",
+            (title_key, key_root or "", key_mode or "", page_number, church),
         ).fetchone()
         version = (ver_row[0] or 0) + 1
 
@@ -313,9 +322,9 @@ def _register_file_in_db(
                  mime_type, extension, size_bytes, sha256,
                  status, uploaded_by, uploaded_at, updated_at,
                  deleted_by, deleted_at, replaced_file_id,
-                 drive_file_id, drive_web_view_link, song_key)
+                 drive_file_id, drive_web_view_link, song_key, church)
             VALUES (?, NULL, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?,
-                    'active', ?, ?, ?, NULL, NULL, NULL, ?, ?, ?)
+                    'active', ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?)
             """,
             (
                 file_id, title_key, display_title, normalize_title(display_title),
@@ -323,7 +332,7 @@ def _register_file_in_db(
                 original_filename, stored_filename, storage_path,
                 mime_type, ext, len(data), sha,
                 uploaded_by, now, now,
-                drive_file_id, drive_web_view_link, song_key,
+                drive_file_id, drive_web_view_link, song_key, church,
             ),
         )
         conn.commit()
@@ -333,14 +342,15 @@ def _register_file_in_db(
         conn.close()
 
 
-def _get_unsynced_files() -> list[dict]:
+def _get_unsynced_files(church: str) -> list[dict]:
     """drive_file_id가 없는 active sheet_files 목록 반환."""
     conn = sqlite3.connect(history_db_path())
     conn.row_factory = sqlite3.Row
     try:
         rows = conn.execute(
             "SELECT id, storage_path, original_filename, mime_type "
-            "FROM sheet_files WHERE status='active' AND (drive_file_id IS NULL OR drive_file_id='')"
+            "FROM sheet_files WHERE status='active' AND church=? AND (drive_file_id IS NULL OR drive_file_id='')",
+            (church,),
         ).fetchall()
         return [dict(r) for r in rows]
     finally:
@@ -371,6 +381,45 @@ def sync_status() -> dict:
     }
 
 
+_account_cache: dict[str, str] = {}
+
+
+def server_account() -> str:
+    """교회가 폴더에 편집자로 추가할 서버의 Google 계정 — 동기화를 쓰지 않거나 알 수 없으면 ''."""
+    if not GDRIVE_SYNC_ENABLED or not os.path.exists(GDRIVE_OAUTH_TOKEN_PATH):
+        return ""  # 토큰이 없으면 _build_service가 브라우저 인증을 기다린다 — 화면 요청에서는 하지 않는다
+    if "email" not in _account_cache:
+        try:
+            service = _build_service()
+            if not service:
+                return ""
+            about = service.about().get(fields="user(emailAddress)").execute()
+            _account_cache["email"] = about["user"]["emailAddress"]
+        except Exception as e:
+            logger.warning("gdrive: 계정 확인 실패 — %s", e)
+            return ""
+    return _account_cache["email"]
+
+
+def folder_for_church(church: str | None) -> str | None:
+    """승인된 교회의 Drive 폴더 id. HOME_CHURCH가 따로 신청한 폴더가 없으면 서버 설정의 폴더."""
+    drive = church_drive_service.get_drive(church)
+    if not drive or drive["status"] != "approved":
+        return None
+    if drive["folder_id"]:
+        return drive["folder_id"]
+    return _extract_folder_id(GDRIVE_FOLDER_ID) if church == HOME_CHURCH else None
+
+
+def _syncable(item: dict) -> bool:
+    """다른 교회 폴더에서는 PDF와 그림만, 올리기와 같은 크기까지만 받는다 (SVG는 스크립트를 담을 수 있어 뺀다)."""
+    mime = item.get("mimeType", "").lower()
+    allowed = mime in ALLOWED_SHEET_MIME_EXACT or (
+        mime.startswith(ALLOWED_SHEET_MIME_PREFIXES) and mime != "image/svg+xml"
+    )
+    return allowed and int(item.get("size") or 0) <= MAX_UPLOAD_BYTES
+
+
 def rename_drive_file(drive_file_id: str, new_display_title: str, key_root: str, key_mode: str, extension: str) -> bool:
     """Drive 파일 이름을 '{제목}_{key}.{ext}' 형식으로 변경. 성공 여부 반환."""
     if not GDRIVE_SYNC_ENABLED:
@@ -398,7 +447,9 @@ def upload_to_drive(file_id: str, storage_path: str, filename: str) -> dict | No
     """단일 파일을 Drive에 업로드하고 drive_file_id를 DB에 저장. 결과 dict 반환."""
     if not GDRIVE_SYNC_ENABLED:
         return None
-    folder_id = _extract_folder_id(GDRIVE_FOLDER_ID)
+    with sqlite3.connect(history_db_path()) as conn:
+        row = conn.execute("SELECT church FROM sheet_files WHERE id=?", (file_id,)).fetchone()
+    folder_id = folder_for_church(row[0]) if row else None
     if not folder_id:
         return None
     service = _build_service()
@@ -429,8 +480,11 @@ def sync_once() -> dict:
         result["errors"].append("GDRIVE_SYNC_ENABLED가 비활성화 상태입니다.")
         return result
 
-    folder_id = _extract_folder_id(GDRIVE_FOLDER_ID)
-    if not folder_id:
+    targets = [
+        (d["church"], folder_for_church(d["church"])) for d in church_drive_service.approved_drives()
+    ]
+    targets = [(church, folder_id) for church, folder_id in targets if folder_id]
+    if not targets:
         result["errors"].append("GDRIVE_FOLDER_ID가 설정되지 않았습니다.")
         return result
 
@@ -440,21 +494,37 @@ def sync_once() -> dict:
         return result
 
     os.makedirs(SHEET_DRIVE_DIR, exist_ok=True)
+    for church, folder_id in targets:
+        _sync_church(service, church, folder_id, result)
 
+    logger.info(
+        "gdrive: sync 완료 — 다운로드=%d 업로드=%d DB등록=%d 오류=%d",
+        result["downloaded"], result["uploaded"], result["registered"], len(result["errors"]),
+    )
+    return result
+
+
+def _sync_church(service, church: str, folder_id: str, result: dict) -> None:
+    """교회 하나의 폴더와 그 교회 악보를 맞춘다. 다른 교회의 악보는 보지도 바꾸지도 않는다."""
     # ── 1. Drive → 로컬 ────────────────────────────────────────────────────────
     try:
         drive_items = _list_drive_items_recursive(service, folder_id)
     except Exception as e:
-        result["errors"].append(f"Drive 목록 조회 실패: {e}")
-        return result
+        result["errors"].append(f"Drive 목록 조회 실패({church}): {e}")
+        return
 
     # Drive MD5 집합 (중복 방지용)
     drive_md5_set = {it.get("md5Checksum") for it in drive_items if it.get("md5Checksum")}
 
     # 로컬 파일 MD5 집합
     local_md5s: dict[str, str] = {}
+    with sqlite3.connect(history_db_path()) as conn:
+        rows = conn.execute("SELECT stored_filename, church FROM sheet_files").fetchall()
+    mine = {name for name, owner in rows if owner == church}
+    others = {name for name, owner in rows if owner != church} - mine
     for fname in os.listdir(SHEET_DRIVE_DIR):
-        if fname in _SKIP_NAMES:
+        # HOME_CHURCH는 전처럼 DB에 없는 파일도 이미 받은 것으로 본다
+        if fname in _SKIP_NAMES or (fname in others if church == HOME_CHURCH else fname not in mine):
             continue
         fpath = os.path.join(SHEET_DRIVE_DIR, fname)
         if os.path.isfile(fpath):
@@ -469,6 +539,8 @@ def sync_once() -> dict:
         drive_id = item.get("id")
         drive_name = _normalize_fname(item.get("name", ""))
         drive_md5 = item.get("md5Checksum")
+        if church != HOME_CHURCH and not _syncable(item):
+            continue
 
         # 이미 로컬에 있는 파일인지 확인
         if drive_md5 and drive_md5 in local_md5s:
@@ -480,8 +552,8 @@ def sync_once() -> dict:
             conn.row_factory = sqlite3.Row
             try:
                 row = conn.execute(
-                    "SELECT id, drive_file_id FROM sheet_files WHERE stored_filename=? AND status='active'",
-                    (local_fname,),
+                    "SELECT id, drive_file_id FROM sheet_files WHERE stored_filename=? AND status='active' AND church=?",
+                    (local_fname, church),
                 ).fetchone()
                 if row and not row["drive_file_id"]:
                     conn.execute(
@@ -497,6 +569,9 @@ def sync_once() -> dict:
         ext = Path(drive_name).suffix or ""
         dest_name = f"{uuid4()}{ext}"
         dest_path = os.path.join(SHEET_DRIVE_DIR, dest_name)
+        if shutil.disk_usage(SHEET_DRIVE_DIR).free - int(item.get("size") or 0) < MIN_FREE_DISK_BYTES:
+            result["errors"].append(f"디스크 여유가 부족해 받지 않음: {drive_name}")
+            continue
         try:
             _download_file(service, drive_id, dest_path)
             result["downloaded"] += 1
@@ -508,6 +583,7 @@ def sync_once() -> dict:
                 mime_type=detected_mime,
                 drive_file_id=drive_id,
                 drive_web_view_link=item.get("webViewLink"),
+                church=church,
             )
             if registered_id:
                 result["registered"] += 1
@@ -519,7 +595,7 @@ def sync_once() -> dict:
             result["errors"].append(f"다운로드 실패: {drive_name} — {e}")
 
     # ── 2. 로컬 → Drive (drive_file_id 없는 파일) ─────────────────────────────
-    unsynced = _get_unsynced_files()
+    unsynced = _get_unsynced_files(church)
     for row in unsynced:
         path = row["storage_path"]
         if not os.path.exists(path):
@@ -537,9 +613,3 @@ def sync_once() -> dict:
         except Exception as e:
             logger.error("gdrive: 업로드 실패 %s — %s", fname, e)
             result["errors"].append(f"업로드 실패: {fname} — {e}")
-
-    logger.info(
-        "gdrive: sync 완료 — 다운로드=%d 업로드=%d DB등록=%d 오류=%d",
-        result["downloaded"], result["uploaded"], result["registered"], len(result["errors"]),
-    )
-    return result

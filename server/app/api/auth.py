@@ -12,7 +12,7 @@ from server.app.api.deps import require_admin, require_user
 from server.app.api.rate_limit import limiter
 from server.app.config import HTTPS_MODE, PASSWORD_RESET_TTL_HOURS, PUBLIC_BASE_URL
 from server.app.models.auth import AuthContext
-from server.app.services import auth_service, church_service, church_signup_service, email_service
+from server.app.services import auth_service, church_drive_service, church_service, church_signup_service, email_service
 
 router = APIRouter()
 
@@ -100,6 +100,17 @@ def store_church_request(**fields) -> None:
         # 'kakao' — 이 카카오 계정은 이미 신청했다: 승인을 기다리라는 같은 안내
 
 
+def signup_drive_url(data: dict) -> str:
+    """새 교회 가입 때 선택으로 적는 드라이브 폴더 링크 — 비었으면 '', 폴더 링크가 아니면 400."""
+    link = str(data.get("drive_url") or "").strip()
+    if not link:
+        return ""
+    try:
+        return church_drive_service.parse_folder_link(link)[0]
+    except ValueError as e:
+        raise HTTPException(400, detail=str(e))
+
+
 def pending_response() -> JSONResponse:
     """신청을 받았다 — 403과 PENDING_APPROVAL, 세션은 주지 않는다.
 
@@ -177,7 +188,7 @@ async def signup(request: Request, response: Response):
     church, is_new = signup_church(church, invite_code)
     if is_new:
         store_church_request(church=church, user_id=user_id, nickname=nickname, email=email,
-                             password_hash=auth_service.hash_password(pw))
+                             password_hash=auth_service.hash_password(pw), drive_url=signup_drive_url(data))
         return pending_response()
 
     auth_service.create_user(user_id, church, nickname, pw, email)
@@ -469,6 +480,25 @@ def admin_reject_church_request(request_id: str, ctx: AuthContext = Depends(requ
     """관리자 전용 — 거절: 신청을 지운다. 교회도 회원도 만들지 않는다."""
     if not church_signup_service.reject(request_id):
         raise HTTPException(404, detail="없거나 이미 처리한 신청입니다.")
+    return {"ok": True}
+
+
+@router.get("/auth/admin/drive-requests")
+def admin_list_drive_requests(ctx: AuthContext = Depends(require_admin)):
+    """관리자 전용 — 승인을 기다리는 교회 드라이브 신청."""
+    return {"requests": church_drive_service.pending_requests()}
+
+
+@router.post("/auth/admin/drive-requests/{decision}")
+async def admin_decide_drive_request(decision: str, request: Request, ctx: AuthContext = Depends(require_admin)):
+    """관리자 전용 — approve 또는 reject. {church, folder_url}: 화면에서 본 링크가 그대로일 때만 처리한다."""
+    if decision not in ("approve", "reject"):
+        raise HTTPException(404)
+    data = await request.json()
+    church = str(data.get("church") or "")
+    folder_url = str(data.get("folder_url") or "")
+    if not church_drive_service.decide(church, decision == "approve", folder_url):
+        raise HTTPException(404, detail="없거나 이미 처리한 신청입니다. 새로고침해 주세요.")
     return {"ok": True}
 
 

@@ -28,9 +28,9 @@ interface AuthState {
   checkSession: () => Promise<void>
   /** 로그인 상태는 그대로 두고 회원 정보만 다시 받는다 (내 정보 — 카카오 연동 상태) */
   refreshUser: () => Promise<void>
-  kakaoSignup: (payload: { church: string; nickname: string; invite_code?: string }) => Promise<void>
+  kakaoSignup: (payload: { church: string; nickname: string; invite_code?: string; drive_url?: string }) => Promise<void>
   login: (id: string, pw: string) => Promise<void>
-  signup: (payload: { church: string; nickname: string; id: string; pw: string; email: string; invite_code?: string }) => Promise<void>
+  signup: (payload: { church: string; nickname: string; id: string; pw: string; email: string; invite_code?: string; drive_url?: string }) => Promise<void>
   logout: () => Promise<void>
   enterGuestMode: () => void
   changePassword: (oldPw: string, newPw: string) => Promise<void>

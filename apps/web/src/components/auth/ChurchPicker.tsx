@@ -52,9 +52,21 @@ export function ChurchPicker({ choice }: { choice: ChurchChoice }) {
             aria-label="교회 이름"
             value={choice.newChurch}
             onChange={e => choice.setNewChurch(e.target.value)}
-            placeholder="예: 서울중앙"
+            placeholder="예: 서울교회"
             className={INPUT}
           />
+          <label className="block text-xs font-semibold text-neutral-600 mt-2 mb-1.5">
+            악보 드라이브 폴더 링크 <span className="font-normal text-neutral-400">(선택)</span>
+          </label>
+          <input
+            type="url"
+            aria-label="악보 드라이브 폴더 링크"
+            value={choice.driveUrl}
+            onChange={e => choice.setDriveUrl(e.target.value)}
+            placeholder="https://drive.google.com/drive/folders/…"
+            className={INPUT}
+          />
+          <p className="text-[10px] text-neutral-400 mt-1">링크가 있는 사용자가 볼 수 있는 교회 폴더예요. 나중에 악보 드라이브에서 신청해도 돼요.</p>
           {choice.existing && (
             <div role="alert" className="mt-2 rounded-lg border border-warning-100 bg-warning-50 p-2.5">
               <p className="text-xs font-medium text-warning-600">이미 있는 교회예요. 교회 멤버에게 초대 코드를 받아 가입해 주세요.</p>
