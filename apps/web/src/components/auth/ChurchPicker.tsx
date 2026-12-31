@@ -52,7 +52,7 @@ export function ChurchPicker({ choice }: { choice: ChurchChoice }) {
             aria-label="교회 이름"
             value={choice.newChurch}
             onChange={e => choice.setNewChurch(e.target.value)}
-            placeholder="예: 서울중앙"
+            placeholder="예: 서울교회"
             className={INPUT}
           />
           <label className="block text-xs font-semibold text-neutral-600 mt-2 mb-1.5">
