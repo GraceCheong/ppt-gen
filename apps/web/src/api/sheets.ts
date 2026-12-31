@@ -31,6 +31,8 @@ export interface SheetFile {
   replaced_file_id: string | null
   is_event_only: boolean
   subtitle: string
+  /** 수정·휴지통·복구를 할 수 있는지 (올린 교회와 관리자만) — 검색·휴지통 목록에서만 온다 */
+  can_edit?: boolean
   /** 곡 마스터(songs) 연결 — 띄어쓰기만 다른 제목('거룩 영원히'/'거룩영원히')도 같은 곡 */
   song_key?: string | null
   /** 곡 제목 (songs.display_title) — 목록 조회에서만 온다 */
@@ -57,6 +59,7 @@ export interface SheetFolder {
   updated_at: string
   deleted_by: string | null
   deleted_at: string | null
+  can_edit?: boolean
 }
 
 export interface UploadConflict {
@@ -66,6 +69,8 @@ export interface UploadConflict {
   key_root: string
   key_mode: string
   page_number: number
+  /** 있던 악보를 바꿀 수 있는지 — 다른 교회 악보면 false */
+  can_replace?: boolean
 }
 
 export interface MeResponse {

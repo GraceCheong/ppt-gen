@@ -16,7 +16,7 @@ from server.app.config import (
     MAX_UPLOAD_BYTES,
 )
 from server.app.models.auth import AuthContext
-from server.app.services import sheet_service
+from server.app.services import auth_service, sheet_service
 from server.app.services import gdrive_sync
 
 router = APIRouter(prefix="/api/sheets")
@@ -29,6 +29,32 @@ def _check_mime(mime_type: str) -> bool:
         if mime_type.startswith(prefix):
             return True
     return False
+
+
+# ── 권한: 고치기·휴지통·복구는 올린 교회와 관리자만 (sheet_service.can_edit) ─────
+
+def _is_manager(ctx: AuthContext) -> bool:
+    return auth_service.is_admin(ctx.user_id) or sheet_service.is_super(ctx.user_id)
+
+
+def _public(item: dict) -> dict:
+    """응답에서 올린 교회 이름을 뺀다 — 다른 교회에 교회 이름을 보이지 않는다 (2026-12-28 결정)."""
+    return {k: v for k, v in item.items() if k != "church"}
+
+
+def _mark(items: list[dict], ctx: AuthContext) -> list[dict]:
+    """화면이 수정·휴지통 버튼을 가릴 수 있게 can_edit를 붙이고 교회 이름은 뺀다."""
+    manager = _is_manager(ctx)
+    return [{**_public(item), "can_edit": sheet_service.can_edit(item, ctx.church, manager)} for item in items]
+
+
+def _guard(check, target_id: str, ctx: AuthContext, **kwargs) -> None:
+    try:
+        check(target_id, ctx.church, _is_manager(ctx), **kwargs)
+    except FileNotFoundError as e:
+        raise HTTPException(404, detail=str(e))
+    except PermissionError as e:
+        raise HTTPException(403, detail=str(e))
 
 
 # ── is_super 노출 (경로 충돌 방지를 위해 /{file_id} 앞에 배치) ───────────────────
@@ -76,7 +102,7 @@ def search_sheets(
         extension=extension, is_event_only=is_event_only, has_key=has_key,
         uploaded_by=uploaded_by, sort_by=sort_by, sort_dir=sort_dir,
     )
-    return {"items": items, "count": len(items)}
+    return {"items": _mark(items, ctx), "count": len(items)}
 
 
 # ── 업로드 ─────────────────────────────────────────────────────────────────────
@@ -110,21 +136,26 @@ async def upload_sheet(
     if on_conflict not in ("error", "replace", "version"):
         on_conflict = "error"
 
-    result = sheet_service.upload_sheet(
-        display_title=title,
-        key_root=key_root,
-        key_mode=key_mode,
-        page_number=page_number,
-        page_count=page_count,
-        folder_id=folder_id or None,
-        file_bytes=file_bytes,
-        original_filename=file.filename or "upload",
-        mime_type=mime_type,
-        uploaded_by=ctx.user_id,
-        on_conflict=on_conflict,
-        subtitle=subtitle,
-    )
-    return result
+    try:
+        result = sheet_service.upload_sheet(
+            display_title=title,
+            key_root=key_root,
+            key_mode=key_mode,
+            page_number=page_number,
+            page_count=page_count,
+            folder_id=folder_id or None,
+            file_bytes=file_bytes,
+            original_filename=file.filename or "upload",
+            mime_type=mime_type,
+            uploaded_by=ctx.user_id,
+            on_conflict=on_conflict,
+            subtitle=subtitle,
+            church=ctx.church or "",
+            is_manager=_is_manager(ctx),
+            )
+    except PermissionError as e:
+        raise HTTPException(403, detail=str(e))
+    return _public(result)
 
 
 # ── 휴지통 (경로 충돌 방지를 위해 {file_id} 앞에 배치) ───────────────────────────
@@ -132,7 +163,7 @@ async def upload_sheet(
 @router.get("/trash")
 def list_trash(q: str = "", ctx: AuthContext = Depends(require_user)):
     items = sheet_service.list_trash(q)
-    return {"items": items, "count": len(items)}
+    return {"items": _mark(items, ctx), "count": len(items)}
 
 
 # ── 폴더 ────────────────────────────────────────────────────────────────────────
@@ -140,7 +171,7 @@ def list_trash(q: str = "", ctx: AuthContext = Depends(require_user)):
 @router.get("/folders")
 def list_folders(parent_id: str | None = None, ctx: AuthContext = Depends(require_user)):
     items = sheet_service.list_folders(parent_id)
-    return {"items": items}
+    return {"items": _mark(items, ctx)}
 
 
 @router.post("/folders")
@@ -150,8 +181,8 @@ async def create_folder(request: Request, ctx: AuthContext = Depends(require_use
     parent_id = data.get("parent_id") or None
     if not name:
         raise HTTPException(400, detail="폴더 이름을 입력하세요.")
-    folder = sheet_service.create_folder(name, parent_id, created_by=ctx.user_id)
-    return folder
+    folder = sheet_service.create_folder(name, parent_id, created_by=ctx.user_id, church=ctx.church or "")
+    return _public(folder)
 
 
 @router.patch("/folders/{folder_id}")
@@ -160,21 +191,24 @@ async def rename_folder(folder_id: str, request: Request, ctx: AuthContext = Dep
     name = str(data.get("name") or "").strip()
     if not name:
         raise HTTPException(400, detail="폴더 이름을 입력하세요.")
+    _guard(sheet_service.ensure_can_edit_folder, folder_id, ctx)
     try:
         folder = sheet_service.rename_folder(folder_id, name)
     except FileNotFoundError as e:
         raise HTTPException(404, detail=str(e))
-    return folder
+    return _public(folder)
 
 
 @router.delete("/folders/{folder_id}")
 def delete_folder(folder_id: str, ctx: AuthContext = Depends(require_user)):
+    _guard(sheet_service.ensure_can_edit_folder, folder_id, ctx, with_contents=True)
     sheet_service.delete_folder(folder_id, deleted_by=ctx.user_id)
     return {"ok": True}
 
 
 @router.post("/folders/{folder_id}/restore")
 def restore_folder(folder_id: str, ctx: AuthContext = Depends(require_user)):
+    _guard(sheet_service.ensure_can_edit_folder, folder_id, ctx)
     try:
         sheet_service.restore_folder(folder_id)
     except FileNotFoundError as e:
@@ -199,13 +233,13 @@ def permanent_delete_folder(folder_id: str, ctx: AuthContext = Depends(require_u
 def get_sheets_by_title(title: str, ctx: AuthContext = Depends(require_user)):
     """곡 제목의 악보 — 같은 곡에 연결된 악보(띄어쓰기만 다른 이름, 합친 곡의 옛 이름)도 함께."""
     items = sheet_service.get_sheets_for_title(title)
-    return {"items": items}
+    return {"items": [_public(i) for i in items]}
 
 
 @router.get("/by-song/{title_key}")
 def get_sheets_by_song(title_key: str, ctx: AuthContext = Depends(require_user)):
     items = sheet_service.get_sheets_by_song(title_key)
-    return {"items": items}
+    return {"items": [_public(i) for i in items]}
 
 
 @router.post("/by-titles")
@@ -213,7 +247,7 @@ async def get_sheets_by_titles(request: Request, ctx: AuthContext = Depends(requ
     data = await request.json()
     title_keys = data.get("title_keys") or []
     result = sheet_service.get_sheets_by_titles(title_keys)
-    return result
+    return {key: [_public(i) for i in items] for key, items in result.items()}
 
 
 @router.get("/by-song/{title_key}/download")
@@ -263,7 +297,7 @@ def get_sheet(file_id: str, ctx: AuthContext = Depends(require_user)):
     sheet = sheet_service.get_sheet(file_id)
     if not sheet:
         raise HTTPException(404, detail="악보를 찾을 수 없습니다.")
-    return sheet
+    return _public(sheet)
 
 
 def _content_disposition(disposition: str, filename: str) -> str:
@@ -313,6 +347,7 @@ def get_sheet_thumb(file_id: str, ctx: AuthContext = Depends(require_user)):
 
 @router.patch("/{file_id}")
 async def update_sheet(file_id: str, request: Request, ctx: AuthContext = Depends(require_user)):
+    _guard(sheet_service.ensure_can_edit_sheet, file_id, ctx)
     data = await request.json()
     try:
         is_event_only = data.get("is_event_only")
@@ -328,11 +363,12 @@ async def update_sheet(file_id: str, request: Request, ctx: AuthContext = Depend
         )
     except FileNotFoundError as e:
         raise HTTPException(404, detail=str(e))
-    return updated
+    return _public(updated)
 
 
 @router.delete("/{file_id}")
 def delete_sheet(file_id: str, ctx: AuthContext = Depends(require_user)):
+    _guard(sheet_service.ensure_can_edit_sheet, file_id, ctx)
     try:
         sheet_service.delete_sheet(file_id, deleted_by=ctx.user_id)
     except FileNotFoundError as e:
@@ -342,11 +378,12 @@ def delete_sheet(file_id: str, ctx: AuthContext = Depends(require_user)):
 
 @router.post("/{file_id}/restore")
 def restore_sheet(file_id: str, ctx: AuthContext = Depends(require_user)):
+    _guard(sheet_service.ensure_can_edit_sheet, file_id, ctx)
     try:
         result = sheet_service.restore_sheet(file_id)
     except FileNotFoundError as e:
         raise HTTPException(404, detail=str(e))
-    return result
+    return _public(result)
 
 
 @router.delete("/{file_id}/permanent")

@@ -459,11 +459,13 @@ export function DrivePage() {
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteSheet(id),
+    onError: e => alert(errorText(e, '휴지통으로 옮기지 못했습니다')),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['sheets'] }),
   })
 
   const restoreMutation = useMutation({
     mutationFn: (id: string) => restoreSheet(id),
+    onError: e => alert(errorText(e, '복구하지 못했습니다')),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['sheets'] })
       qc.invalidateQueries({ queryKey: ['sheets-trash'] })
@@ -477,6 +479,7 @@ export function DrivePage() {
 
   const deleteFolderMutation = useMutation({
     mutationFn: (id: string) => deleteFolder(id),
+    onError: e => alert(errorText(e, '휴지통으로 옮기지 못했습니다')),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['sheets-folders'] }),
   })
 
@@ -774,13 +777,15 @@ export function DrivePage() {
                   <td className="px-3 py-3 hidden lg:table-cell text-neutral-400">{formatDate(folder.created_at)}</td>
                   <td className="px-3 py-3 hidden lg:table-cell text-neutral-400">{personName(folder.created_by)}</td>
                   <td className="px-3 py-3 text-right">
-                    <button
-                      onClick={() => deleteFolderMutation.mutate(folder.id)}
-                      className="text-neutral-400 hover:text-danger-500 transition-colors cursor-pointer p-1"
-                      title="휴지통으로 이동"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {folder.can_edit !== false && (
+                      <button
+                        onClick={() => deleteFolderMutation.mutate(folder.id)}
+                        className="text-neutral-400 hover:text-danger-500 transition-colors cursor-pointer p-1"
+                        title="휴지통으로 이동"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -870,9 +875,9 @@ export function DrivePage() {
                     {!hasMultiple && (
                       <div className="flex items-center justify-end gap-1">
                         <button onClick={() => openPreview(rep, groupAllFiles)} className="text-neutral-400 hover:text-neutral-600 transition-colors cursor-pointer p-1" title="미리보기"><Eye className="w-3.5 h-3.5" /></button>
-                        <button onClick={() => setEditingFile(rep)} className="text-neutral-400 hover:text-primary-500 transition-colors cursor-pointer p-1 hidden sm:inline-block" title="수정"><Pencil className="w-3.5 h-3.5" /></button>
+                        {rep.can_edit !== false && <button onClick={() => setEditingFile(rep)} className="text-neutral-400 hover:text-primary-500 transition-colors cursor-pointer p-1 hidden sm:inline-block" title="수정"><Pencil className="w-3.5 h-3.5" /></button>}
                         <button onClick={() => downloadSheetFile(rep.id)} className="text-neutral-400 hover:text-primary-500 transition-colors cursor-pointer p-1 hidden sm:inline-block" title="다운로드"><Download className="w-3.5 h-3.5" /></button>
-                        <button onClick={() => deleteMutation.mutate(rep.id)} className="text-neutral-400 hover:text-danger-500 transition-colors cursor-pointer p-1" title="휴지통으로 이동"><Trash2 className="w-3.5 h-3.5" /></button>
+                        {rep.can_edit !== false && <button onClick={() => deleteMutation.mutate(rep.id)} className="text-neutral-400 hover:text-danger-500 transition-colors cursor-pointer p-1" title="휴지통으로 이동"><Trash2 className="w-3.5 h-3.5" /></button>}
                       </div>
                     )}
                   </td>
@@ -912,9 +917,9 @@ export function DrivePage() {
                     <td className="px-3 py-2 text-right">
                       <div className="flex items-center justify-end gap-1">
                         <button onClick={() => openPreview(sg.latest, groupAllFiles)} className="text-neutral-400 hover:text-neutral-600 cursor-pointer p-1" title="미리보기"><Eye className="w-3 h-3" /></button>
-                        <button onClick={() => setEditingFile(sg.latest)} className="text-neutral-400 hover:text-primary-500 cursor-pointer p-1 hidden sm:inline-block" title="수정"><Pencil className="w-3 h-3" /></button>
+                        {sg.latest.can_edit !== false && <button onClick={() => setEditingFile(sg.latest)} className="text-neutral-400 hover:text-primary-500 cursor-pointer p-1 hidden sm:inline-block" title="수정"><Pencil className="w-3 h-3" /></button>}
                         <button onClick={() => downloadSheetFile(sg.latest.id)} className="text-neutral-400 hover:text-primary-500 cursor-pointer p-1 hidden sm:inline-block" title="다운로드"><Download className="w-3 h-3" /></button>
-                        <button onClick={() => deleteMutation.mutate(sg.latest.id)} className="text-neutral-400 hover:text-danger-500 cursor-pointer p-1" title="휴지통으로 이동"><Trash2 className="w-3 h-3" /></button>
+                        {sg.latest.can_edit !== false && <button onClick={() => deleteMutation.mutate(sg.latest.id)} className="text-neutral-400 hover:text-danger-500 cursor-pointer p-1" title="휴지통으로 이동"><Trash2 className="w-3 h-3" /></button>}
                       </div>
                     </td>
                   </tr>
@@ -951,12 +956,14 @@ export function DrivePage() {
                   </div>
                   <p className="text-xs font-semibold text-neutral-700 leading-snug line-clamp-2">{folder.name}</p>
                   <p className="text-[10px] text-neutral-400">{formatDate(folder.created_at)}</p>
-                  <button
-                    onClick={e => { e.stopPropagation(); deleteFolderMutation.mutate(folder.id) }}
-                    className="absolute top-2 right-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 p-1 text-neutral-300 hover:text-danger-500 transition-all cursor-pointer"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
+                  {folder.can_edit !== false && (
+                    <button
+                      onClick={e => { e.stopPropagation(); deleteFolderMutation.mutate(folder.id) }}
+                      className="absolute top-2 right-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 p-1 text-neutral-300 hover:text-danger-500 transition-all cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
                 </button>
               ))}
             </div>
@@ -1017,7 +1024,7 @@ export function DrivePage() {
                     onClick={e => e.stopPropagation()}
                   >
                     <button onClick={() => openPreview(rep, groupAllFiles)} className="flex items-center gap-0.5 text-[10px] font-semibold text-neutral-600 hover:text-neutral-800 cursor-pointer px-2 py-1 rounded hover:bg-neutral-100"><Eye className="w-3 h-3" />보기</button>
-                    <button onClick={() => setEditingFile(rep)} className="flex items-center gap-0.5 text-[10px] font-semibold text-primary-600 cursor-pointer px-2 py-1 rounded hover:bg-primary-50"><Pencil className="w-3 h-3" />수정</button>
+                    {rep.can_edit !== false && <button onClick={() => setEditingFile(rep)} className="flex items-center gap-0.5 text-[10px] font-semibold text-primary-600 cursor-pointer px-2 py-1 rounded hover:bg-primary-50"><Pencil className="w-3 h-3" />수정</button>}
                     <button onClick={() => downloadSheetFile(rep.id)} className="text-neutral-400 hover:text-neutral-600 cursor-pointer px-2 py-1 rounded hover:bg-neutral-50"><Download className="w-3 h-3" /></button>
                   </div>
                 </div>
@@ -1070,13 +1077,15 @@ export function DrivePage() {
                   <td className="px-3 py-3 hidden lg:table-cell text-neutral-400">{personName(file.deleted_by)}</td>
                   <td className="px-3 py-3 text-right">
                     <div className="flex items-center justify-end gap-1">
-                      <button
-                        onClick={() => restoreMutation.mutate(file.id)}
-                        className="text-neutral-400 hover:text-success-500 transition-colors cursor-pointer p-1"
-                        title="복구"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                      </button>
+                      {file.can_edit !== false && (
+                        <button
+                          onClick={() => restoreMutation.mutate(file.id)}
+                          className="text-neutral-400 hover:text-success-500 transition-colors cursor-pointer p-1"
+                          title="복구"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       {isSuper && (
                         <button
                           onClick={() => {
@@ -1133,7 +1142,7 @@ export function DrivePage() {
           file={previewFile}
           versions={previewVersions}
           onClose={() => setPreviewFile(null)}
-          onEdit={() => { setEditingFile(previewFile); setPreviewFile(null) }}
+          onEdit={previewFile.can_edit === false ? undefined : () => { setEditingFile(previewFile); setPreviewFile(null) }}
         />
       )}
     </div>
