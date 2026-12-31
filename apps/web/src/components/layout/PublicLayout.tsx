@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
+import { leavesAdPage } from '../../lib/adScript'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { CONTACT_EMAIL } from '../../constants/site'
+import { CONTACT_EMAIL, isAppHost } from '../../constants/site'
 
 interface PublicLayoutProps {
   children: ReactNode
@@ -42,7 +43,7 @@ export function PublicLayout({ children, title, landing = false, backdrop }: Pub
       )}
       <header className={landing ? undefined : 'sticky top-0 z-10 border-b border-neutral-200 bg-white/95 backdrop-blur'}>
         <div className="mx-auto flex max-w-4xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
-          <Link to="/" className="flex items-center gap-2">
+          <Link to="/" reloadDocument={isAppHost()} className="flex items-center gap-2">
             <img src="/atempo.ico" alt="" className="h-8 w-8 rounded-lg object-contain shadow-sm" />
             <span className="text-lg font-bold tracking-tight text-neutral-900">PO,RR</span>
           </Link>
@@ -52,6 +53,7 @@ export function PublicLayout({ children, title, landing = false, backdrop }: Pub
               <NavLink
                 key={item.to}
                 to={item.to}
+                reloadDocument={isAppHost()}
                 className={({ isActive }) => `rounded-lg px-2 py-1.5 hover:text-neutral-900 sm:px-3 ${isActive ? 'font-semibold text-primary-700' : 'text-neutral-600'}`}
               >
                 {item.label}
@@ -61,6 +63,7 @@ export function PublicLayout({ children, title, landing = false, backdrop }: Pub
           {!landing && (
             <Link
               to="/app"
+              reloadDocument={leavesAdPage()}
               className="ml-auto rounded-lg bg-primary-600 px-3.5 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-primary-700 sm:ml-0"
             >
               시작하기
@@ -74,8 +77,9 @@ export function PublicLayout({ children, title, landing = false, backdrop }: Pub
       <footer className="border-t border-neutral-200 bg-white">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-5 text-xs text-neutral-500">
           <span>© PO,RR</span>
-          <Link to="/" className="hover:text-neutral-800">첫 화면</Link>
-          {NAV.map(item => <Link key={item.to} to={item.to} className="hover:text-neutral-800">{item.label}</Link>)}
+          <Link to="/" reloadDocument={isAppHost()} className="hover:text-neutral-800">첫 화면</Link>
+          {NAV.map(item => <Link key={item.to} to={item.to} reloadDocument={isAppHost()} className="hover:text-neutral-800">{item.label}</Link>)}
+          <Link to="/terms" className="hover:text-neutral-800">이용약관</Link>
           <Link to="/privacy" className="font-semibold text-neutral-700 hover:text-neutral-900">개인정보처리방침</Link>
           {CONTACT_EMAIL && (
             <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-neutral-800">문의 {CONTACT_EMAIL}</a>

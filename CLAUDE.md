@@ -68,6 +68,7 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 **셋리스트 패널**
 - dnd-kit 드래그 정렬 + 모바일 ▲▼ 버튼 (`SetlistPanel`, `SongCard`)
 - 가사 편집기(입력이 0.4초 멈추면 저장, 화면이 닫히면 바로 저장), 진행 순서 입력 (텍스트 입력 + 파트 배지 — 클릭해 파트를 붙이던 프리셋/삭제 버튼은 제거)
+- 휴대폰(768px 미만)의 가사 입력 칸은 늘 첫 화면의 55%(`min-h-[55svh]`)다. 편집기 칸은 화면의 65%에서 시작해 내용만큼 늘고 화면 전체가 스크롤된다 (2026-12-30 사용자 요청 — 그 전에는 65%에 고정돼 태그·파트·악보가 많으면 가사 칸이 30px였다)
 - 작업 중인 셋리스트(곡·고른 곡·템플릿·PPT 설정)는 계정마다 따로, 손님도 따로다 (`store/projectStore.ts`, 2026-12-30 사용자가 정함 — 그 전에는 한 브라우저의 모든 계정이 한 칸을 같이 써서, 로그아웃하고 다른 사람이 로그인하면 앞 사람의 셋리스트가 보였다)
   - 이 브라우저에만 저장한다(기기 사이에 이어지지 않는다). 로그아웃해도 남아 있고 다시 로그인하면 그대로다. 새 계정은 빈 셋리스트·기본 설정으로 시작한다
   - 손님으로 만들던 곡은 세 가지가 모두 맞을 때만 로그인·가입한 계정으로 옮긴다: 이 탭에서 손님으로 쓰다가 들어왔고(sessionStorage 표시), 손님에게 곡이 있고, 그 계정에 곡이 없을 때. 곡 목록과 고른 곡만 옮기고 손님 칸에서는 뺀다 — 교회 컴퓨터에서 앞 손님의 셋리스트를 받지 않게, 템플릿은 교회 기본이 골라지게
@@ -174,14 +175,16 @@ React Web App (apps/web/)   —  Vite + TypeScript + Tailwind v4
 
 **공개 페이지 · Google AdSense** (설정·확인 방법은 `docs/AdSense.md`)
 - 로그인 없이 열리는 페이지: 첫 화면 `/`(서비스 소개, `HomePage`), 가이드 `/guide`·`/guide/:slug`, `/faq`, `/about`(소개·문의), `/privacy`(개인정보처리방침 — AdSense 쿠키 고지, 위탁·국외 이전, 보유 기간). 라우터에서 `AuthGate` 밖에 있다
+- 이용약관 `/terms`(`TermsPage`, 시행일은 그 파일의 `EFFECTIVE_DATE`): 광고 스크립트를 넣지 않고, 공개 페이지 바닥글과 가입 화면에서 연결한다. 가입·탈퇴·올린 자료를 함께 쓰는 범위가 바뀌면 약관도 고친다
 - 공개 글(간결한 요체 — 2026-12-30 사용자가 정함)은 `src/content/guides/`(사용법 `howto.ts`, 예배 준비 `worship.ts`)의 데이터 — 글을 더하면 목록·미리 그린 HTML·사이트맵에 함께 들어간다. 직접 쓴 글만 두고 **실제 찬양 가사·악보는 쓰지 않는다**(저작권 — 예시 가사는 지은 것). 화면이 바뀌면 사용법 글과 `public/guide-images`의 화면 사진도 고친다 (`tests/publicPages.test.ts`가 링크·그림을 확인)
 - 첫 화면의 처음 한 화면: 제목·한 줄 소개·가운데 큰 '시작하기' 버튼·기능 칩 (`PublicLayout landing` — 머리글에는 '시작하기'가 없다). 화면이 낮으면 기능 칩부터 숨긴다. 아래로 내리면 쓰는 순서·슬라이드 예시·로그인하면 되는 것·가이드 (2026-12-29 — 그 전에는 스크롤 없는 한 화면이었는데 애드센스 심사에 떨어져 내용을 늘렸다). 배경 효과는 `LandingBackdrop`(`PublicLayout backdrop`): 떠다니는 색 번짐 세 개 + 왼쪽으로 흐르는 오선, CSS 애니메이션만 쓰고(`index.css`의 `--animate-landing-*`) 기기의 '동작 줄이기' 설정이면 멈춘다
 - `/`는 로그인했거나 Guest Mode면 `/app`으로, `/?kakao=…`(카카오 로그인 실패 알림)는 `/app?kakao=…`로 보낸다. 로그인 화면은 `/app` 등 앱 경로에서 나온다
 - `AuthGate`는 mode가 'loading'일 때만 세션을 확인한다 — 공개 페이지와 앱을 오가도 Guest Mode가 풀리지 않게
 - 빌드(`npm run build`) 마지막에 공개 페이지를 모두 HTML로 미리 그린다: `src/prerender.tsx`(SSR 번들) → `scripts/prerender.mjs` → `dist/home.html`, `dist/privacy/index.html`, `dist/guide/…`, `dist/404.html`, `dist/sitemap.xml`. 브라우저에서는 `createRoot`가 다시 그린다. 공개 페이지 컴포넌트는 브라우저 전용 API·서버 요청 없이 그려져야 한다
-- `index.html` `<head>`에 AdSense 스크립트·`google-adsense-account` 메타(`ca-pub-4380367797710421`), `public/ads.txt`·`robots.txt` (루트 `.gitignore`의 `*.txt` 예외)
+- AdSense 스크립트는 `index.html`에 없다 (2026-12-30, '게시자 콘텐츠 없는 화면의 광고'로 거절돼서) — 빌드 때 공개 글 페이지 HTML에만 넣는다 (`site.ts`의 `hasAds`: `/`·`/guide…`·`/faq`·`/about`). 그 페이지에서 앱으로 가는 링크는 새로 연다 (`lib/adScript.ts`의 `leavesAdPage`). `index.html`에는 `google-adsense-account` 메타(`ca-pub-4380367797710421`)만 남고, `public/ads.txt`·`robots.txt`는 그대로 (루트 `.gitignore`의 `*.txt` 예외)
+- 앱 주소(porr)의 HTML에는 광고 코드가 없다 (2026-12-30): Caddy가 porr의 `/`를 로그인 쿠키(`session`)나 `?kakao=`가 있으면 `/app`, 아니면 `sccatempo.app`으로 보내고(302, no-store), `/home.html`·`/guide…`·`/faq`·`/about`은 `sccatempo.app`으로 301. `/privacy`는 그대로. porr에서 열린 공개 페이지의 링크는 새로 연다(`isAppHost`). 광고가 있는 공개 글 페이지를 더하면 Caddyfile의 `@articles`, `prerender.mjs`의 `AD_PAGE`도 고친다
 - 주소: 루트 도메인 `sccatempo.app`이 AdSense 사이트 — 같은 빌드를 서빙하고, 앱 화면을 열면 `AppGate`가 `porr.sccatempo.app`으로 보낸다 (`constants/site.ts`). `www`는 Caddy가 루트로 301. 운영 Caddy 설정은 `deploy/Caddyfile` (`/`→home.html, `/privacy`→privacy/index.html, 있는 파일은 그대로, 나머지는 index.html. 루트 도메인에서 앱 화면도 파일도 아닌 주소는 404.html + 404 — 앱 화면 경로를 더하면 `site.ts`의 `APP_PATHS`와 Caddyfile `@unknown`을 함께 고친다)
-- `AdSenseBanner`(`components/ads/`): 광고 단위 한 칸, 경로가 바뀌면 다시 요청. 아직 어느 화면에도 두지 않았다 — 로그인·가입, 가사 편집기, 악보 드라이브(저작권 있는 내용)에는 두지 않는다
+- `AdSenseBanner`(`components/ads/`): 광고 단위 한 칸, 경로가 바뀌면 다시 요청. 작업 화면 맨 아래 한 칸만 자리를 만들어 뒀다 — `APP_AD_SLOT`이 비어 있어 꺼져 있고(승인 뒤 ID를 넣는다), ID가 있을 때만 스크립트를 불러온다. 로그인·가입, 버튼·가사 편집칸 바로 옆, 악보 드라이브(저작권 있는 내용)에는 두지 않는다
 - 개인정보 보호책임자 이메일은 `CONTACT_EMAIL`, 방침 시행일은 `PrivacyPage.tsx`의 `EFFECTIVE_DATE`. 회원 정보·쿠키·브라우저 저장소·위탁 업체가 바뀌면 방침도 고친다
 
 **카카오 로그인 · 내 정보 (`/me`)**

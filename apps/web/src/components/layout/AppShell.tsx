@@ -26,7 +26,7 @@ export function AppShell({ left, center, right }: AppShellProps) {
       <div className="md:hidden flex flex-col divide-y divide-neutral-200 bg-neutral-50">
         {/* '목록 붙여넣기' 입력칸이 열려 있는 동안은 내용만큼 늘린다 — 낮은 화면에서 '추가' 버튼이 다음 칸에 가려 눌리지 않았다 */}
         <div className="h-[45dvh] has-[textarea]:h-auto bg-white flex flex-col">{left}</div>
-        <div className="h-[65dvh] bg-white flex flex-col">{center}</div>
+        <div className="min-h-[65dvh] bg-white flex flex-col">{center}</div>
         <div className="bg-white flex flex-col">{right}</div>
       </div>
     </>

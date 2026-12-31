@@ -13,6 +13,7 @@ import { AdminPage } from './pages/AdminPage'
 import { MyPage } from './pages/MyPage'
 import { HomePage } from './pages/HomePage'
 import { PrivacyPage } from './pages/PrivacyPage'
+import { TermsPage } from './pages/TermsPage'
 import { AboutPage } from './pages/AboutPage'
 import { FaqPage } from './pages/FaqPage'
 import { GuideListPage } from './pages/GuideListPage'
@@ -106,6 +107,7 @@ function App() {
         <Route path="/faq" element={<FaqPage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/terms" element={<TermsPage />} />
         <Route element={<AppGate />}>
           <Route element={<RootLayout />}>
             <Route path="/app" element={<AppPage />} />

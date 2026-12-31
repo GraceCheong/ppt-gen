@@ -9,12 +9,13 @@ import { renderToString } from 'react-dom/server'
 import { Route, Routes, StaticRouter } from 'react-router-dom'
 import { LandingPage } from './pages/HomePage'
 import { PrivacyPage } from './pages/PrivacyPage'
+import { TermsPage } from './pages/TermsPage'
 import { AboutPage } from './pages/AboutPage'
 import { FaqPage } from './pages/FaqPage'
 import { GuideListPage } from './pages/GuideListPage'
 import { GuidePage } from './pages/GuidePage'
 import { NotFoundPage } from './pages/NotFoundPage'
-import { SITE_ORIGIN } from './constants/site'
+import { ADSENSE_SCRIPT_URL, SITE_ORIGIN, hasAds } from './constants/site'
 import { GUIDES } from './content/guides'
 
 export interface PublicPage {
@@ -46,6 +47,13 @@ export const PUBLIC_PAGES: PublicPage[] = [
     title: '개인정보처리방침 — PO,RR',
     description: 'PO,RR이 처리하는 개인정보 항목, 목적, 보유 기간, 쿠키와 Google AdSense 광고에 대한 안내',
     element: <PrivacyPage />,
+  },
+  {
+    path: '/terms',
+    file: 'terms/index.html',
+    title: '이용약관 — PO,RR',
+    description: 'PO,RR 가입, 계정, 올린 자료의 저작권, 금지하는 일, 탈퇴에 관한 약속',
+    element: <TermsPage />,
   },
   {
     path: '/guide',
@@ -89,9 +97,10 @@ export const PUBLIC_PAGES: PublicPage[] = [
 
 /** 페이지마다 <head>에 넣을 태그 — porr에서도 같은 페이지가 열리므로 대표 주소를 루트 도메인으로 알린다 */
 export function headTags(page: PublicPage): string {
-  return page.notFound
-    ? '<meta name="robots" content="noindex" />'
-    : `<link rel="canonical" href="${SITE_ORIGIN}${page.path}" />`
+  if (page.notFound) return '<meta name="robots" content="noindex" />'
+  const canonical = `<link rel="canonical" href="${SITE_ORIGIN}${page.path}" />`
+  if (!hasAds(page.path)) return canonical
+  return `${canonical}\n    <script async src="${ADSENSE_SCRIPT_URL}" crossorigin="anonymous"></script>`
 }
 
 /** dist/sitemap.xml — public/robots.txt가 가리킨다 */
