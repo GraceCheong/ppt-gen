@@ -587,13 +587,45 @@ function AddMenu({ onAddSchedule, onAddEntry }: { onAddSchedule: () => void; onA
   )
 }
 
+// ── 불러오기 전에 묻기 ────────────────────────────────────────────────────────
+
+function LoadChoiceDialog({ count, onPick, onClose }: {
+  count: number
+  onPick: (how: 'replace' | 'append') => void
+  onClose: () => void
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 backdrop-blur-xs px-4" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="셋리스트 불러오기"
+        className="bg-white border border-neutral-200/80 rounded-2xl shadow-2xl w-full max-w-xs p-5 flex flex-col gap-2"
+        onClick={e => e.stopPropagation()}
+        onKeyDown={e => { if (e.key === 'Escape') onClose() }}
+      >
+        <p className="text-sm font-bold text-neutral-900 mb-1">작업 중인 곡이 {count}곡 있어요</p>
+        <button onClick={() => onPick('replace')} className="text-sm font-bold bg-primary-600 text-white hover:bg-primary-700 rounded-xl px-3 py-2.5 cursor-pointer transition-colors">
+          바꾸기
+        </button>
+        <button onClick={() => onPick('append')} className="text-sm font-bold border border-neutral-200 text-neutral-800 hover:bg-neutral-50 rounded-xl px-3 py-2.5 cursor-pointer transition-colors">
+          뒤에 붙이기
+        </button>
+        <button autoFocus onClick={onClose} className="text-sm font-bold text-neutral-500 hover:text-neutral-800 rounded-xl px-3 py-2 cursor-pointer">
+          취소
+        </button>
+      </div>
+    </div>
+  )
+}
+
 // ── 페이지 ───────────────────────────────────────────────────────────────────
 
 type ViewMode = 'calendar' | 'list'
 
 export function HistoryPage() {
   const navigate = useNavigate()
-  const { loadSongs } = useProjectStore()
+  const { songs, loadSongs, addSongs } = useProjectStore()
   const { mode: authMode } = useAuthStore()
   const queryClient = useQueryClient()
   /** 셋리스트 새로 적기 — 값은 처음 날짜 (null이면 닫힘, ''이면 다가오는 토요일) */
@@ -601,6 +633,8 @@ export function HistoryPage() {
   const [showAddSchedule, setShowAddSchedule] = useState(false)
   const [editingItem, setEditingItem] = useState<WeeklyHistoryItem | null>(null)
   const [viewMode, setViewMode] = useState<ViewMode>('calendar')
+  /** 지금 셋리스트에 곡이 있어, 어떻게 불러올지 묻는 중인 기록 */
+  const [loadingItem, setLoadingItem] = useState<WeeklyHistoryItem | null>(null)
 
   const { data = [], isLoading, isError } = useQuery({
     queryKey: ['history'],
@@ -630,16 +664,22 @@ export function HistoryPage() {
     )
   }
 
-  function handleLoad(item: WeeklyHistoryItem) {
-    loadSongs(
-      item.sequence_entries.map((e, i) => ({
-        id: `hist_${item.week_end_date}_${i}`,
-        title: e.title,
-        sequence: e.sequence,
-        lyrics: item.lyrics_by_title[e.title] ?? '',
-      }))
-    )
+  /** 이력의 곡을 작업 화면으로 — 바꾸기(replace) 또는 지금 곡 뒤에 붙이기(append) */
+  function applyLoad(item: WeeklyHistoryItem, how: 'replace' | 'append') {
+    const loaded = item.sequence_entries.map((e, i) => ({
+      id: `hist_${item.week_end_date}_${i}`,
+      title: e.title,
+      sequence: e.sequence,
+      lyrics: item.lyrics_by_title[e.title] ?? '',
+    }))
+    if (how === 'replace') loadSongs(loaded)
+    else addSongs(loaded.map(({ title, sequence, lyrics }) => ({ title, sequence, lyrics })))
     navigate('/app')
+  }
+
+  function handleLoad(item: WeeklyHistoryItem) {
+    if (songs.length) setLoadingItem(item)
+    else applyLoad(item, 'replace')
   }
 
   function handleSaved() {
@@ -724,6 +764,14 @@ export function HistoryPage() {
           initialDate={addEntryDate || undefined}
           onClose={() => setAddEntryDate(null)}
           onSaved={handleSaved}
+        />
+      )}
+
+      {loadingItem && (
+        <LoadChoiceDialog
+          count={songs.length}
+          onPick={(how) => applyLoad(loadingItem, how)}
+          onClose={() => setLoadingItem(null)}
         />
       )}
 
