@@ -45,11 +45,13 @@ interface HistoryEntryModalProps {
   existing?: WeeklyHistoryItem
   /** 새로 적을 때 처음 날짜 — 캘린더에서 고른 토요일 */
   initialDate?: string
+  /** 새로 적을 때 — 그 날짜에 이미 적은 셋리스트가 있는지 본다 */
+  history?: WeeklyHistoryItem[]
   onClose: () => void
   onSaved: () => void
 }
 
-function HistoryEntryModal({ existing, initialDate, onClose, onSaved }: HistoryEntryModalProps) {
+function HistoryEntryModal({ existing, initialDate, history = [], onClose, onSaved }: HistoryEntryModalProps) {
   const isEdit = !!existing
   const [date, setDate] = useState(() =>
     existing ? existing.week_end_date : (initialDate ?? thisOrNextSaturday())
@@ -82,6 +84,12 @@ function HistoryEntryModal({ existing, initialDate, onClose, onSaved }: HistoryE
   async function handleSave() {
     const valid = entries.filter(e => e.title.trim())
     if (!valid.length) { setError('곡을 하나 이상 입력하세요.'); return }
+    // 새로 적는 날짜에 이미 셋리스트가 있으면 덮기 전에 묻는다
+    const before = isEdit ? 0 : (history.find(h => h.week_end_date === date)?.sequence_entries.length ?? 0)
+    if (before) {
+      const [, m, d] = date.split('-').map(Number)
+      if (!window.confirm(`${m}월 ${d}일에는 이미 ${before}곡이 적혀 있어요.\n지우고 새로 저장할까요?`)) return
+    }
     setSaving(true); setError(null)
     try {
       const cleaned = valid.map(e => ({ title: e.title.trim(), sequence: e.sequence.trim() }))
@@ -722,6 +730,7 @@ export function HistoryPage() {
       {addEntryDate !== null && (
         <HistoryEntryModal
           initialDate={addEntryDate || undefined}
+          history={data}
           onClose={() => setAddEntryDate(null)}
           onSaved={handleSaved}
         />
