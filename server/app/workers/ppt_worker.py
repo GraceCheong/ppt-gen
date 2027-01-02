@@ -14,6 +14,15 @@ from server.app.storage.local_storage import get_generated_pptx_path
 logger = logging.getLogger("ppt_gen.server")
 
 
+def done_message(result: dict) -> str:
+    """완료 문구 — 가사가 없어 PPT에서 빠진 곡이 있으면 제목을 함께 알린다."""
+    message = f"PPT 생성 완료 ({result['appended_count']}곡)"
+    skipped = result.get("skipped_titles")
+    if skipped:
+        message += f" · 가사가 없어 빠진 곡: {', '.join(skipped)}"
+    return message
+
+
 async def run_pptx_job(
     job_id: str,
     template_path: str,
@@ -54,7 +63,7 @@ async def run_pptx_job(
             job_id,
             status=JobStatus.succeeded,
             progress=100,
-            message=f"PPT 생성 완료 ({result['appended_count']}곡)",
+            message=done_message(result),
             output_path=output_path,
             download_url=f"/api/jobs/{job_id}/download",
         )

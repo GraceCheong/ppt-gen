@@ -77,7 +77,7 @@ export function JobProgressDialog({ jobId, label = 'PPT', onClose, onSaveReperto
         </div>
 
         {job?.message && (
-          <p className="text-xs text-neutral-500 leading-normal">{job.message}</p>
+          <p className="text-xs text-neutral-500 leading-normal break-words">{job.message}</p>
         )}
 
         {status === 'failed' && job?.error && (
